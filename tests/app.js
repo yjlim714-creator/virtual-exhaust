@@ -13,18 +13,18 @@ const open=async(b,init)=>{const p=await b.newPage({viewport:{width:1100,height:
  await p.keyboard.down('ArrowUp');await p.waitForTimeout(3000);const s=await p.evaluate(()=>({v:S.v*3.6,rpm:S.rpm,ctx:A.ctx.state}));await p.keyboard.up('ArrowUp');
  check('가상 주행: 가속하고 소리가 재생 중이다',s.v>40&&s.ctx==='running',s);
  // 2. 소리 조절
- await p.click('#tuneBox summary');await p.evaluate(()=>{for(const k of ['col','bright','rasp','cam','pop','wet']){const e=document.getElementById('t-'+k);e.value=85;e.dispatchEvent(new Event('input'))}});
+ await p.evaluate(()=>{for(const k of ['col','bright','rasp','cam','pop','wet']){const e=document.getElementById('t-'+k);e.value=85;e.dispatchEvent(new Event('input'))}});
  await p.waitForTimeout(300);
  const t=await p.evaluate(()=>({tune:S.tune.v8,ex:S.ex.v8,saved:JSON.parse(localStorage.getItem('exhaust-sim'))}));
  check('소리 조절: 값이 적용되고 저장된다',t.tune.col===85&&t.saved.tune.v8.pop===85,t.tune);
  // 브랜드 풍 프리셋, 팝콘음 최대, 바이크 음색
- await p.selectOption('#exType','b:atak');await p.waitForTimeout(200);const br=await p.evaluate(()=>({brand:S.brand.v8,ex:S.ex.v8,hype:S.tune.v8.hype,shown:document.getElementById('t-hype').value}));
+ await p.click('[data-brand="b:atak"]');await p.waitForTimeout(200);const br=await p.evaluate(()=>({brand:S.brand.v8,ex:S.ex.v8,hype:S.tune.v8.hype,shown:document.getElementById('t-hype').value}));
  check('브랜드 풍 프리셋: 배기 구성과 슬라이더가 함께 바뀐다',br.brand==='atak'&&br.ex==='straight'&&br.hype===72&&br.shown==='72',br);
- check('기본 구성 항목이 없고 순정과 브랜드만 있다',await p.evaluate(()=>[...document.querySelectorAll('#exType option')].every(o=>o.value==='base'||o.value.startsWith('b:'))));
+ check('배기 고르기: 순정과 브랜드만 있고 현재 선택이 표시된다',await p.evaluate(()=>{const b=[...document.querySelectorAll('#brandChips button')];return b.length===11&&b[0].dataset.brand==='base'&&document.getElementById('tuneNow').textContent.includes('볼라 ATAK')}));
  await p.evaluate(()=>{for(const [k,v] of [['pop',100],['hype',100],['tunnel',100]]){const e=document.getElementById('t-'+k);e.value=v;e.dispatchEvent(new Event('input'))}
   const r=document.getElementById('p-r6');r.checked=true;r.dispatchEvent(new Event('change'))});
  await p.evaluate(()=>{const e=document.getElementById('m-p');e.checked=true;e.dispatchEvent(new Event('change'))});
- await p.keyboard.down('w');await p.waitForTimeout(1800);const r6=await p.evaluate(()=>({rpm:Math.round(S.rpm),opts:document.getElementById('exBrand').children.length}));await p.keyboard.up('w');await p.waitForTimeout(500);
+ await p.keyboard.down('w');await p.waitForTimeout(1800);const r6=await p.evaluate(()=>({rpm:Math.round(S.rpm),opts:document.querySelectorAll('#brandChips button').length-1}));await p.keyboard.up('w');await p.waitForTimeout(500);
  check('바이크 음색: 고회전까지 돌고 전용 프리셋이 보인다',r6.rpm>13000&&r6.opts===7,r6);
  check('오류 없음 (가상 주행)',p.errs.length===0,p.errs);await p.close();
  // 3. 가짜 동글

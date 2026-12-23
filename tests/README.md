@@ -7,6 +7,7 @@ node tests/levels.js   # 음색별 음량, 페달을 뗐을 때와 밟았을 때
 node tests/pops.js     # 팝콘음이 배경음 대비 얼마나 큰지
 node tests/punch.js    # 페달을 밟는 순간의 강약이 살아 있는지
 node tests/hiss.js     # 시시거리는 고음 잡음이 얼마나 섞였는지
+node tests/clip.js     # 출력이 한계에 눌려 잘리는지
 node tests/app.js      # 브라우저: 시동 순서, 가상 주행, 소리 조절, 가짜 동글 연결
 ```
 

@@ -65,6 +65,15 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .mapbox{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:14px}
 .mapbox input[type=number]{width:84px;font:inherit;color:inherit;background:transparent;border:1px solid var(--muted);border-radius:8px;padding:6px 8px}
 .mapbox .hint{flex-basis:100%;margin:0}
+.step{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}
+.step b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#06121c;font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:2px}
+.chips button{font:inherit;font-size:13px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:8px 12px;cursor:pointer;text-align:left}
+.chips button[aria-checked=true]{border-color:var(--accent);color:var(--accent);background:#132231}
+.chips button small{color:var(--muted);margin-left:4px}
+details.note summary{cursor:pointer}
+details.note p{margin:8px 0 0}
+.tune .tbar .hint{flex:1;min-width:180px}
 .tune summary{cursor:pointer;font-weight:600;padding:4px 0}
 .tune .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 22px;margin-top:14px}
 .tune .ends{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
@@ -98,7 +107,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div class="wrap">
   <header>
     <h1>가상 배기음 시뮬레이터</h1>
-    <p>시동을 걸고 가속 페달을 누르면 소리가 납니다</p>
+    <p>차를 고르고, 배기를 고르고, 시동을 걸어 밟아 보세요</p>
   </header>
 
   <div class="grid">
@@ -114,15 +123,13 @@ button{font:inherit;color:inherit;cursor:pointer}
       <div class="readouts">
         <div class="ro"><b id="rpmTxt">0</b><span>RPM</span></div>
         <div class="ro"><b id="thrTxt">0%</b><span>가속 페달</span><div class="bar"><i id="thrBar"></i></div></div>
-        <div class="ro"><b id="hzTxt">0</b><span>폭발 주파수 Hz</span></div>
+        <div class="ro"><b id="hzTxt">0</b><span>초당 폭발 횟수</span></div>
       </div>
     </section>
 
     <section class="panel controls" aria-label="조작부">
-      <button id="power" type="button" aria-pressed="false">시동 걸기</button>
-
       <div class="row">
-        <span class="label" id="lblPreset">음색</span>
+        <span class="step" id="lblPreset"><b>1</b>차 고르기</span>
         <div class="seg wrap4" role="radiogroup" aria-labelledby="lblPreset">
           <label><input type="radio" name="preset" id="p-i4" value="i4" checked><span>직렬 4기통 터보<small>아반떼 N 풍</small></span></label>
           <label><input type="radio" name="preset" id="p-v6" value="v6"><span>직렬 6기통<small>E46 M3 풍</small></span></label>
@@ -135,10 +142,21 @@ button{font:inherit;color:inherit;cursor:pointer}
       </div>
 
       <div class="row">
+        <span class="step" id="lblBrand"><b>2</b>배기 고르기</span>
+        <div class="chips" id="brandChips" role="radiogroup" aria-labelledby="lblBrand"></div>
+        <p class="hint" id="brandHint"></p>
+      </div>
+
+      <div class="row">
+        <span class="step"><b>3</b>시동 걸고 밟기</span>
+        <button id="power" type="button" aria-pressed="false">시동 걸기</button>
+      </div>
+
+      <div class="row">
         <span class="label" id="lblMode">변속 레버</span>
         <div class="seg" role="radiogroup" aria-labelledby="lblMode">
-          <label><input type="radio" name="mode" id="m-p" value="P"><span>P 공회전</span></label>
-          <label><input type="radio" name="mode" id="m-d" value="D" checked><span>D 주행</span></label>
+          <label><input type="radio" name="mode" id="m-p" value="P"><span>P 제자리에서 밟기</span></label>
+          <label><input type="radio" name="mode" id="m-d" value="D" checked><span>D 달리기</span></label>
         </div>
       </div>
 
@@ -149,7 +167,7 @@ button{font:inherit;color:inherit;cursor:pointer}
       <p class="hint">키보드: ↑ 또는 W 가속, ↓ 또는 S 브레이크</p>
 
       <div class="inline">
-        <label class="check" for="pops"><input type="checkbox" id="pops" checked>팝콘음 (가속 페달을 뗄 때)</label>
+        <label class="check" for="pops"><input type="checkbox" id="pops" checked>팝콘음 켜기 (페달을 뗄 때 팡팡)</label>
       </div>
       <div class="row">
         <label class="label" for="vol">음량</label>
@@ -159,18 +177,14 @@ button{font:inherit;color:inherit;cursor:pointer}
   </div>
 
   <section class="panel tune" aria-label="소리 조절">
-    <details id="tuneBox">
-      <summary>소리 조절 (귀로 맞추기)</summary>
+    <details id="tuneBox" open>
+      <summary>소리 다듬기</summary>
       <div class="tbar">
-        <label class="label" for="exType">배기 프리셋</label>
-        <select id="exType">
-          <option value="base">순정</option>
-          <optgroup label="브랜드 풍" id="exBrand"></optgroup>
-        </select>
-        <button type="button" id="tuneReset">이 음색 초기화</button>
+        <p class="hint" id="tuneNow"></p>
+        <button type="button" id="tuneReset">처음 값으로</button>
       </div>
       <div class="grid" id="tuneGrid"></div>
-      <details id="tuneAdvBox" style="margin-top:16px"><summary>세부 조절 (7가지 더)</summary><div class="grid" id="tuneAdv"></div></details>
+      <details id="tuneAdvBox" style="margin-top:16px"><summary>더 세밀하게 (7가지)</summary><div class="grid" id="tuneAdv"></div></details>
       <p class="label" id="tuneNote" style="margin-top:12px">가운데가 기본값입니다. 음색마다 따로 저장됩니다.</p>
     </details>
   </section>
@@ -178,19 +192,19 @@ button{font:inherit;color:inherit;cursor:pointer}
   <section class="panel live" aria-label="실차 연결">
     <div class="inline">
       <div><b class="ttl">실차 연결</b>
-        <p class="hint" id="obdStatus">OBD2 블루투스(BLE) 동글을 꽂고 차 시동을 건 뒤 연결하세요. 연결하면 가상 주행 대신 실제 RPM으로 소리를 냅니다.</p>
+        <p class="hint" id="obdStatus">① 동글을 차에 꽂고 ② 차 시동을 건 뒤 ③ 오른쪽 버튼을 누르세요. 연결되면 페달 대신 실제 차의 회전수로 소리가 납니다.</p>
         <p class="hint" id="obdRate"></p></div>
       <button id="obdBtn" type="button">동글 연결</button>
     </div>
     <div class="mapbox">
-      <label class="check" for="mapOn"><input type="checkbox" id="mapOn" checked>회전수 변환 (내 차의 회전 범위를 음색의 범위로 늘림)</label>
+      <label class="check" for="mapOn"><input type="checkbox" id="mapOn" checked>회전수 늘리기 (조금만 밟아도 스포츠카처럼 높게 돌게)</label>
       <label class="label" for="carIdle">내 차 공회전 <input type="number" id="carIdle" min="400" max="1500" step="50" inputmode="numeric"> rpm</label>
       <label class="label" for="carMax">내 차 최대 회전수 <input type="number" id="carMax" min="2500" max="9000" step="100" inputmode="numeric"> rpm</label>
       <p class="hint" id="mapHint"></p>
     </div>
   </section>
 
-  <p class="note"><b>실차 연결은 일반 웹 주소에서만 됩니다.</b> 이 화면 안에서는 블루투스 접근이 막혀 있어 동글 연결 버튼이 동작하지 않고, 같은 파일을 일반 웹 주소에 올려 안드로이드 크롬으로 열어야 합니다. 연결하지 않은 상태의 속도와 변속은 화면 안에서 계산한 가상 주행입니다. 가속감과 기어비는 고성능 전기차를 가정한 근사값입니다. 음색은 각 엔진의 알려진 특성(기통 수, 점화 간격, 회전 한계, 흡배기 구조)에 맞춘 합성음이고 실제 차량 녹음이 아닙니다. 엔진음은 실린더 안의 흡기·압축·연소·배기와 배기관의 압력파를 실시간으로 계산해 만듭니다.</p>
+  <details class="note"><summary>도움말과 주의사항</summary>  <p><b>실차 연결은 일반 웹 주소에서만 됩니다.</b> 이 화면 안에서는 블루투스 접근이 막혀 있어 동글 연결 버튼이 동작하지 않고, 같은 파일을 일반 웹 주소에 올려 안드로이드 크롬으로 열어야 합니다. 연결하지 않은 상태의 속도와 변속은 화면 안에서 계산한 가상 주행입니다. 가속감과 기어비는 고성능 전기차를 가정한 근사값입니다. 음색은 각 엔진의 알려진 특성(기통 수, 점화 간격, 회전 한계, 흡배기 구조)에 맞춘 합성음이고 실제 차량 녹음이 아닙니다. 엔진음은 실린더 안의 흡기·압축·연소·배기와 배기관의 압력파를 실시간으로 계산해 만듭니다.</p></details>
 </div>
 
 <script>
@@ -302,7 +316,7 @@ class EnginePhys{
   }
   process(L,R,len){
     const c=this.c, sr=this.sr, dt=1/sr, cy=this.cy, n=cy.length, bk=this.bk, nb=bk.length, PA=101325, Zm=this.Zm;
-    const ks=1-Math.exp(-1/(.025*sr)), ksp=1-Math.exp(-1/(.45*sr)), kEnv=1-Math.exp(-1/(.12*sr)), kUp=1-Math.exp(-1/(.45*sr)), kG=1-Math.exp(-1/(.03*sr));
+    const ks=1-Math.exp(-1/(.025*sr)), ksp=1-Math.exp(-1/(.45*sr)), kEnv=1-Math.exp(-1/(.12*sr)), kUp=1-Math.exp(-1/(.22*sr)), kG=1-Math.exp(-1/(.03*sr));
     const mA=Math.max(1.01,c.muf||4), R1=(1-mA)/(1+mA), kAb=1-Math.exp(-6.2832*(c.mufLp||2500)/sr);
     const kPk=Math.exp(-1/(.009*sr)), kR=1-Math.exp(-6.2832*(c.endLp||900)/sr), dN=sr/1885, Yc=c.yc||2.2, Rp=c.rp||.93, Rend=c.rend||.7;
     const evo=this.evo, evc=this.evc, ivo=this.ivo, ivc=this.ivc, Aex=this.Aex, Ain=this.Ain;
@@ -379,7 +393,7 @@ class EnginePhys{
       { const e=(l*l+r*r)*.5; this.env+=(e-this.env)*(e>this.env?kUp:kEnv); }                               // 자동 음량: 평균 크기만 천천히 맞추고, 밟는 순간의 큰 소리는 그대로 지나가게 둔다
       const tgt=c.level*(c.offG+(1-c.offG)*thr)*(.5+.5*rn)*(cut?.3:rpm<this.idle*.7?.3+.7*rpm/(this.idle*.7):1); let g=tgt/Math.sqrt(this.env+1); if(g>1e-3) g=1e-3;
       this.g+=(g-this.g)*kG;
-      l=Math.tanh(l*this.g*1.087)*.92; r=Math.tanh(r*this.g*1.087)*.92;   // 부드러운 한계: 순간 최대음에 여유를 준다
+      l=Math.tanh(l*this.g*.8)*1.1; r=Math.tanh(r*this.g*.8)*1.1;   // 부드러운 한계: 순간 최대음에 여유를 준다
       if(c.turbo){ const q=this.spool; this.wph+=(1700+q*7200)/sr; if(this.wph>=1) this.wph-=1;
         this.wl+=(wn-this.wl)*.2; const w=Math.sin(6.283185*this.wph)*q*q*.04+(wn-this.wl)*q*.018; l+=w; r+=w; }
       L[s]=l; R[s]=r;
@@ -409,7 +423,7 @@ function tunnelIR(ctx){       // 터널: 벽에 부딪혀 돌아오는 또렷한
   return b;
 }
 function hypeCurve(a){         // 포화 곡선: 연출이 셀수록 소리가 두껍고 거칠어진다
-  const n=1024, c=new Float32Array(n), k=1+a*1.5; for(let i=0;i<n;i++){ const x=i/(n-1)*2-1; c[i]=Math.tanh(x*k)/Math.tanh(k); } return c;
+  const n=2048, c=new Float32Array(n), H=1/.35, g=.4+a*.7; for(let i=0;i<n;i++){ const x=(i/(n-1)*2-1)*H; c[i]=Math.tanh(x*g)/g/H; } return c;
 }
 function cabinIR(ctx){        // 실내 반사음: 짧고 어두운 잔향
   const n=Math.floor(ctx.sampleRate*.14), b=ctx.createBuffer(2,n,ctx.sampleRate);
@@ -428,7 +442,7 @@ async function buildAudio(){
   conv.buffer = cabinIR(ctx); wet.gain.value = .32;
   mix.connect(master); mix.connect(conv); conv.connect(wet); wet.connect(master);
   const f = [0,1,2].map(()=>{ const b=ctx.createBiquadFilter(); b.type='peaking'; b.Q.value=1.4; b.gain.value=4; return b; });
-  const eng = ctx.createGain(); eng.gain.value=.9;
+  const eng = ctx.createGain(); eng.gain.value=2.57;
   f[0].type='lowshelf'; f[0].frequency.value=130; f[1].type='peaking'; f[1].frequency.value=1800; f[1].Q.value=.8; f[2].type='highshelf'; f[2].frequency.value=6500;
   f.forEach(x=>x.gain.value=0);
   const shp = ctx.createWaveShaper(); shp.oversample='2x'; shp.curve=hypeCurve(0);
@@ -452,7 +466,7 @@ registerProcessor('engine', class extends AudioWorkletProcessor{
     node = ctx.createScriptProcessor(1024,0,2);
     node.onaudioprocess = ev => dsp.process(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1), ev.outputBuffer.length);
   }
-  node.connect(f[0]);
+  const pre = ctx.createGain(); pre.gain.value=.35; node.connect(pre); pre.connect(f[0]);   // 연출 단계 앞의 여유
   A = {ctx, master, mix, f, eng, wet, shp, tung, hype:-1, node, dsp, popBuf:noiseBuffer(ctx,.5), hz:0};
   applyPreset();
   master.gain.setTargetAtTime(S.vol, ctx.currentTime, .15);
@@ -538,23 +552,29 @@ function tuned(P){
   d.vary = (d.vary||1)*gm(tv('vary'),.05,4); d.pop = tv('pop')/50; d.popAmp = 1.5*Math.pow(tv('pop')/50,2.6);                     // 0 → 꺼짐, 가운데 1.5배, 끝 약 9배 d.offG = Math.min(1, Math.max(.15, d.offG+(tv('offG')-50)/50*.45));
   return d;
 }
+function setBrand(v){
+  if(v.startsWith('b:')){ const br=(BRANDS[S.preset]||[]).find(x=>x[0]===v.slice(2)); if(br){ S.ex[S.preset]=br[2]; S.tune[S.preset]=Object.assign({},br[3]); S.brand[S.preset]=br[0]; } }
+  else { delete S.ex[S.preset]; delete S.tune[S.preset]; delete S.brand[S.preset]; }
+  syncTuneUI(); applyPreset(); save();
+}
 function buildTuneUI(){
   const row = ([k,name,lo,hi])=>`<div class="row"><label class="label" for="t-${k}">${name}<span class="val" id="tv-${k}"></span></label><input type="range" id="t-${k}" min="0" max="100" step="1"><div class="ends"><span>${lo}</span><span>${hi}</span></div></div>`;
   $('tuneGrid').innerHTML = TUNE.filter(t=>t[4]).map(row).join(''); $('tuneAdv').innerHTML = TUNE.filter(t=>!t[4]).map(row).join('');
   TUNE.forEach(([k])=> $('t-'+k).addEventListener('input', e=>{ (S.tune[S.preset]=S.tune[S.preset]||{})[k]=+e.target.value; syncTuneUI(); applyPreset(); save(); }));
-  $('exType').addEventListener('change', e=>{ const v=e.target.value;
-    if(v.startsWith('b:')){ const br=(BRANDS[S.preset]||[]).find(x=>x[0]===v.slice(2)); if(br){ S.ex[S.preset]=br[2]; S.tune[S.preset]=Object.assign({},br[3]); S.brand[S.preset]=br[0]; } }
-    else { delete S.ex[S.preset]; delete S.tune[S.preset]; delete S.brand[S.preset]; }
-    syncTuneUI(); applyPreset(); save(); });
+  $('brandChips').addEventListener('click', e=>{ const b=e.target.closest('button[data-brand]'); if(b) setBrand(b.dataset.brand); });
   $('tuneReset').addEventListener('click', ()=>{ delete S.tune[S.preset]; delete S.ex[S.preset]; delete S.brand[S.preset]; syncTuneUI(); applyPreset(); save(); });
   syncTuneUI();
 }
 function syncTuneUI(){
   const ev = !PRESETS[S.preset].dsp.phys;
   TUNE.forEach(([k])=>{ const v=tv(k), el=$('t-'+k); el.value=v; el.disabled = ev && k!=='wet' && k!=='hype' && k!=='tunnel'; $('tv-'+k).textContent = v===td(k)?'기본':(v>td(k)?'+':'')+(v-td(k)); });
-  $('exBrand').innerHTML = (BRANDS[S.preset]||[]).map(b=>`<option value="b:${b[0]}">${b[1]}</option>`).join('');
-  $('exType').value = S.brand[S.preset] ? 'b:'+S.brand[S.preset] : 'base'; $('exType').disabled = ev;
-  $('tuneNote').textContent = ev ? '전기 터빈 음색은 연출, 터널 울림, 실내 울림만 조절할 수 있습니다.' : '가운데가 기본값입니다. 음색마다 따로 저장됩니다. 프리셋을 고르면 슬라이더가 함께 바뀌고, 거기서 더 다듬을 수 있습니다. 브랜드 풍 프리셋은 실제 제품을 잰 값이 아니라 알려진 성격에 맞춘 근사치입니다.';
+  const cur = S.brand[S.preset] ? 'b:'+S.brand[S.preset] : 'base', list=[['base','순정','']].concat((BRANDS[S.preset]||[]).map(b=>{ const m=b[1].match(/^(.*?)\s*\((.*)\)$/); return ['b:'+b[0], m?m[1]:b[1], m?m[2]:'']; }));
+  $('brandChips').innerHTML = list.map(([v,n,d])=>`<button type="button" role="radio" data-brand="${v}" aria-checked="${v===cur}" title="${d}">${n}</button>`).join('');
+  const sel = list.find(x=>x[0]===cur)||list[0], pn = document.querySelector('#p-'+S.preset+'+span').firstChild.textContent, br=(BRANDS[S.preset]||[]).find(x=>x[0]===S.brand[S.preset]);
+  const edited = br ? JSON.stringify(S.tune[S.preset]||{})!==JSON.stringify(br[3]) : !!(S.tune[S.preset]&&Object.keys(S.tune[S.preset]).length);
+  $('brandHint').textContent = ev ? '전기차는 배기가 없습니다.' : sel[2] ? sel[1]+': '+sel[2] : '순정: 공장에서 나온 그대로의 소리';
+  $('tuneNow').textContent = '지금: '+pn+' · '+sel[1]+(edited?' (직접 다듬음)':'');
+  $('tuneNote').textContent = ev ? '전기 터빈은 연출, 터널 울림, 실내 울림만 바꿀 수 있습니다.' : '배기를 고르면 슬라이더가 그 배기에 맞게 움직이고, 여기서 더 다듬을 수 있습니다. 바꾼 값은 차마다 따로 저장됩니다. 배기 이름은 실제 제품을 잰 것이 아니라 알려진 성격을 흉내 낸 것입니다.';
 }
 function applyPreset(){
   if(!A) return; const P = PRESETS[S.preset], D = tuned(P);
@@ -601,7 +621,7 @@ function blowOff(){           // 터보 블로오프 밸브
 function updateAudio(now, audioThr){
   if(!A) return; const P=PRESETS[S.preset];
   if(A.dsp){ A.dsp.rpmT=S.rpm; A.dsp.thrT=audioThr; } else A.node.port.postMessage({rpm:S.rpm,thr:audioThr});
-  A.eng.gain.setTargetAtTime(now < S.shiftCutUntil ? .22 : .9, A.ctx.currentTime, .012);
+  A.eng.gain.setTargetAtTime(now < S.shiftCutUntil ? .63 : 2.57, A.ctx.currentTime, .012);
   A.hz = P.ev ? S.rpm/60*3 : S.rpm/120*P.cyl;
 }
 
