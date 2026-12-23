@@ -1,1 +1,448 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>가상 배기음</title><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#0b1118;color:#e8eef5;font:18px system-ui,sans-serif"><p>처음부터 다시 만드는 중입니다.</p></body></html>
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>머스탱 V8 배기음</title>
+<style>
+:root{--bg:#0b1118;--panel:#121a24;--line:#243244;--ink:#e8eef5;--muted:#9fb0c2;--accent:#7cc4f2;--hot:#e0564f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+main{max-width:560px;margin:0 auto;padding:22px 16px 36px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:22px;margin:0}
+.sub{color:var(--muted);font-size:14px;margin:2px 0 0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.label{font-size:13px;color:var(--muted)}
+#rpm{font-size:54px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+#rpm small{font-size:15px;font-weight:400;color:var(--muted);margin-left:6px}
+.meter{height:12px;border-radius:6px;background:#0b1118;border:1px solid var(--line);overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--accent)}
+.meter i.hot{background:var(--hot)}
+button{font:inherit;color:inherit;cursor:pointer}
+#power{padding:15px;border-radius:12px;border:1px solid var(--accent);background:var(--accent);color:#06121c;font-weight:700;font-size:17px}
+#power[aria-pressed=true]{background:transparent;color:var(--accent)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.seg button{padding:12px 6px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600}
+.seg button small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.seg button[aria-checked=true]{border-color:var(--accent);color:var(--accent);background:#132231}
+#gas{height:150px;border-radius:12px;border:1px solid var(--line);background:var(--bg);position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;display:grid;place-items:center}
+#gas i{position:absolute;left:0;right:0;bottom:0;height:0;background:#17324a}
+#gas span{position:relative;text-align:center;font-weight:600}
+#gas span small{display:block;font-weight:400;font-size:13px;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+button:focus-visible,#gas:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hint{color:var(--muted);font-size:13px;margin:0}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>머스탱 V8 배기음</h1>
+    <p class="sub">첫 단계: 소리 방식 세 가지 중 기준을 고릅니다</p>
+  </header>
+
+  <section class="panel" aria-label="엔진">
+    <div id="rpm">0<small>RPM</small></div>
+    <div class="meter" aria-hidden="true"><i id="bar"></i></div>
+    <button id="power" type="button" aria-pressed="false">시동 걸기</button>
+  </section>
+
+  <section class="panel" aria-label="소리 방식">
+    <span class="label" id="lblEng">소리 방식 (누르면 바로 바뀝니다)</span>
+    <div class="seg" role="radiogroup" aria-labelledby="lblEng">
+      <button type="button" role="radio" data-e="A" aria-checked="true">A<small>수식 합성</small></button>
+      <button type="button" role="radio" data-e="B" aria-checked="false">B<small>관 울림 계산</small></button>
+      <button type="button" role="radio" data-e="C" aria-checked="false">C<small>엔진 물리 계산</small></button>
+    </div>
+    <div id="gas" role="slider" tabindex="0" aria-label="가속 페달" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><span>가속 페달<small>누르고 있기 · 위쪽일수록 깊게</small></span></div>
+    <p class="hint">키보드: ↑, W, 스페이스 = 끝까지 밟기 · 1, 2, 3 = A, B, C</p>
+    <div>
+      <label class="label" for="vol">음량</label>
+      <input type="range" id="vol" min="0" max="100" value="70">
+    </div>
+  </section>
+
+  <p class="hint">시동음, 팝콘음, 주행, 배기 브랜드는 아직 넣지 않았습니다. 기준 소리를 정한 뒤 하나씩 더합니다.</p>
+</main>
+
+<script>
+'use strict';
+/* ---------- 머스탱 V8 음색 값과 세 가지 합성기 ---------- */
+const V8 = {
+  A:{cyl:8, idle:650, redline:7500, formants:[105,300,780], fg:5, pops:true, popGain:1.1, popCount:3,
+      dsp:{n:8, bank:[0,1,1,0,1,0,0,1], twin:true, width:.12, pipe:[12.5,13.6], fb:.66, tail:2.6, noise:.32, bright:3800, drive:1.4, jitter:.16}},
+  B:{cyl:8, idle:650, redline:7500, formants:[105,300,780], fg:0, pops:true, popGain:1.1, popCount:3,
+      dsp:{wg:true, n:8, exh:[.958,.333,.708,.958,.5,.8,.42,.65], int:[.146,.125,.229,.146,.19,.11,.21,.17], ext:[.58,1.75,2.7,.75,2.2,.95,.68,2.45],
+        exA:.7145, exO:-.0007, exB:.06, inA:1, inO:.006, inB:-.7576, extB:-.0008, pmf:2.43, ign:5, ignT:.069,
+        iv:.325, ev:.639, vv:.036, inNoise:.181, inLp:10937, vibLp:92, sp:[6.125,.0617,.00165], mf:[.146,.1875,.208,.25], mfB:-.142,
+        ivs:-.0429, evs:-.0035, cf:.33, cfLp:57, gain:24, offG:0.75}},
+  C:{cyl:8, idle:650, redline:7500, formants:[105,300,780], fg:0, pops:true, popGain:1.1, popCount:3,
+      dsp:{phys:true, n:8, bore:.0922, stroke:.0927, cr:11, twin:true, bank:[0,1,1,0,1,0,0,1], run:[.40,.56,.47,.62,.43,.58,.50,.38], col:[2.7,3.5],
+        cylQ:[1.18,.86,1.1,.9,1.14,.84,1.06,.92], vary:2, runD:.045, cam:22, rp:.94, rend:.86, endLp:430, bright:2600, edge:.4, body:1.5, hiss:.5, rasp:.3, intake:.25, level:.42, offG:.62}}
+};
+class EngineA{
+  constructor(sr){
+    this.sr=sr; this.ph=0; this.rpm=800; this.thr=0; this.rpmT=800; this.thrT=0; this.spool=0;
+    this.dl=[new Float32Array(4096),new Float32Array(4096)]; this.tp=[new Float32Array(1024),new Float32Array(1024)];
+    this.di=0; this.damp=[0,0]; this.m1=[0,0]; this.m2=[0,0]; this.hx=[0,0]; this.hy=[0,0];
+    this.nl=0; this.il=0; this.wl=0; this.seed=12345; this.wph=0; this.eph=[0,0,0,0];
+    this.redline=7000; this.idle=800; this.crk=0; this.crkD=Math.exp(-1/(.018*sr));
+    this.setPreset({n:4,bank:[0,0,0,0],twin:false,width:.2,pipe:[9.5,9.5],fb:.55,tail:1.9,noise:.3,bright:5000,drive:1,jitter:.1},800,7000);
+  }
+  rnd(){ this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0; return this.seed/2147483648-1; }
+  setPreset(p,idle,redline){
+    this.p=p; this.idle=idle; this.redline=redline; const n=p.n;
+    this.off=new Float32Array(n); this.amp=new Float32Array(n); this.jit=new Float32Array(n).fill(1); this.wj=new Float32Array(n).fill(1); this.prev=new Float32Array(n);
+    for(let i=0;i<n;i++){ this.off[i]=i/n; this.amp[i]=1+this.rnd()*.07; }
+  }
+  process(L,R,len){
+    const p=this.p, sr=this.sr, ks=1-Math.exp(-1/(.025*sr));
+    const D=[Math.min(4000,Math.round(p.pipe[0]*sr/1000)),Math.min(4000,Math.round(p.pipe[1]*sr/1000))], T=Math.min(1000,Math.round(p.tail*sr/1000));
+    const rn0=Math.min(1,Math.max(0,(this.rpmT-this.idle)/(this.redline-this.idle)));
+    const fc=900+this.thrT*p.bright*.8+rn0*2400, a=1-Math.exp(-6.2832*fc/sr);
+    const kn=1-Math.exp(-6.2832*2500/sr), ki=1-Math.exp(-6.2832*420/sr), ksp=1-Math.exp(-1/(.45*sr));
+    for(let s=0;s<len;s++){
+      this.rpm+=(this.rpmT-this.rpm)*ks; this.thr+=(this.thrT-this.thr)*ks;
+      const thr=this.thr, rpm=this.rpm, rn=Math.min(1,Math.max(0,(rpm-this.idle)/(this.redline-this.idle)));
+      let o0=0,o1=0;
+      if(p.ev){
+        const f=rpm/60*3, e=this.eph;
+        e[0]+=f/sr; e[1]+=f*2.006/sr; e[2]+=f*3.02/sr; e[3]+=f*.5/sr;
+        for(let k=0;k<4;k++) if(e[k]>=1) e[k]-=1;
+        let v=Math.sin(6.2832*e[0])*.6+Math.sin(6.2832*e[1])*.26+Math.sin(6.2832*e[2])*.12+Math.sin(6.2832*e[3])*.28;
+        this.nl+=(this.rnd()-this.nl)*.08;
+        v=Math.tanh(v*(.9+thr*.9))+this.nl*(.05+thr*.25)*(.3+rn);
+        o0=o1=v*(.72+.28*thr)*(.4+.6*rn)*.5;
+      }else{
+        this.ph+=rpm/120/sr; if(this.ph>=1) this.ph-=1;
+        const w=p.width*(1.3-.5*thr), load=.8+.2*thr;
+        let e0=0,e1=0;
+        for(let i=0;i<p.n;i++){
+          let th=this.ph-this.off[i]; if(th<0) th+=1;
+          if(th<this.prev[i]){            // 새 점화: 폭발마다 세기가 조금씩 다르다
+            let j=1+this.rnd()*p.jitter*(1.7-thr);
+            if(thr<.08 && rn>.12){                           // 페달을 뗀 감속 구간: 연소가 불규칙해지고 배기관에서 자글거린다
+              if(this.rnd()>.4) j*=.7;
+              if(this.rnd()>.55) this.crk=Math.min(1.2,this.crk+.5+.5*Math.abs(this.rnd()));
+            }
+            this.wj[i]=1+this.rnd()*.12;                    // 펄스 폭도 매번 조금씩 다르다
+            this.jit[i]=j;
+          }
+          this.prev[i]=th;
+          const wi=w*this.wj[i];
+          if(th<wi){ const x=th/wi, sn=Math.sin(3.14159*x), pu=sn*sn*(1-x)*2.6*this.amp[i]*this.jit[i]; if(p.bank[i]) e1+=pu; else e0+=pu; }
+        }
+        const wn=this.rnd(); this.nl+=(wn-this.nl)*kn; const nz=wn-this.nl*.6;   // 배기 난류
+        const gate=p.noise*(.45+thr);
+        this.crk*=this.crkD; const ck=nz*this.crk*.55;       // 감속 중 자글거림
+        e0=(e0+e0*nz*gate+ck)*load; e1=(e1+e1*nz*gate+ck*.8)*load;
+        this.il+=((e0+e1)-this.il)*ki;                                          // 흡기 저음
+        const di=this.di, drive=(1.7+1.2*thr)*p.drive, post=(1.15-.15*thr)*(.38+.62*rn);
+        for(let b=0;b<2;b++){
+          if(b===1 && !p.twin) break;
+          const e=b?e1:e0, dl=this.dl[b], tp=this.tp[b];
+          this.damp[b]+=(dl[(di-D[b])&4095]-this.damp[b])*.38;
+          let y=e-p.fb*this.damp[b]; dl[di&4095]=y;
+          y+=.34*tp[(di-T)&1023]; tp[di&1023]=y;
+          this.m1[b]+=(y-this.m1[b])*a; this.m2[b]+=(this.m1[b]-this.m2[b])*a;
+          let v=this.m2[b]*.75+y*.25*thr+this.il*(p.intake||.22)*thr;
+          v=Math.tanh(v*drive);
+          const h=v-this.hx[b]+.995*this.hy[b]; this.hx[b]=v; this.hy[b]=h;     // 직류 제거
+          if(b) o1=h*post; else o0=h*post;
+        }
+        this.di=(di+1)&4095;
+        if(!p.twin) o1=o0;
+        if(p.turbo){                                                            // 터보 휘슬
+          this.spool+=(thr*rn-this.spool)*ksp; const sp=this.spool;
+          this.wph+=(1700+sp*7200)/sr; if(this.wph>=1) this.wph-=1;
+          this.wl+=(wn-this.wl)*.2;
+          const wh=Math.sin(6.2832*this.wph)*sp*sp*.045+(wn-this.wl)*sp*.02;
+          o0+=wh; o1+=wh;
+        }
+      }
+      if(p.twin){ L[s]=(o0*.8+o1*.45)*.62; R[s]=(o0*.45+o1*.8)*.62; } else { L[s]=o0*.6; R[s]=o1*.6; }
+    }
+  }
+}
+
+class EngineB{
+  constructor(sr){
+    this.sr=sr; this.rpm=800; this.thr=0; this.rpmT=800; this.thrT=0; this.cp=0; this.seed=987654321;
+    this.inl=0; this.vibl=0; this.cfl=0; this.dcl=0; this.exC=0; this.spool=0; this.wph=0; this.wl=0;
+    this.idle=800; this.redline=7000; this.c=null;
+  }
+  rnd(){ this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0; return this.seed/2147483648-1; }
+  wg(ms,a,b){ const n=Math.max(1,Math.round(ms*this.sr/1000)); return {a,b,n,p:0,d0:new Float32Array(n),d1:new Float32Array(n),o0:0,o1:0,r0:0,r1:0}; }
+  pop(w){
+    const i=(w.p+1)%w.n; let c1=w.d1[i], c0=w.d0[i], m;
+    m=c1<0?-c1:c1; if(m>20) c1=(c1<0?-1:1)*(21-1/(m-19));
+    m=c0<0?-c0:c0; if(m>20) c0=(c0<0?-1:1)*(21-1/(m-19));
+    w.o1=c1; w.o0=c0; w.r0=c1*(1-(w.a<0?-w.a:w.a)); w.r1=c0*(1-(w.b<0?-w.b:w.b));
+  }
+  push(w,x0,x1){ const i=w.p; w.d0[i]=w.o1*w.a+x0; w.d1[i]=w.o0*w.b+x1; w.p=(i+1)%w.n; }
+  setPreset(c,idle,redline){
+    this.c=c; this.idle=idle; this.redline=redline; const n=c.n, sr=this.sr;
+    this.cyl=[];
+    for(let i=0;i<n;i++) this.cyl.push({off:c.offs?c.offs[i]:i/n, ex:this.wg(c.exh[i%c.exh.length],c.exA,c.exB), inn:this.wg(c.int[i%c.int.length],c.inA,c.inB),
+      xt:this.wg(c.ext[i%c.ext.length],0,c.extB), snd:0, xe:0, jit:1, pk:0, prev:0, ivr:0});
+    this.sp=this.wg(c.sp[0],c.sp[1],c.sp[2]); this.mf=c.mf.map(ms=>this.wg(ms,0,c.mfB));
+    const k=f=>{ const x=6.2832*f/sr; return x/(x+1); };
+    this.kIn=k(c.inLp); this.kVib=k(c.vibLp); this.kCf=k(c.cfLp); this.kDc=k(12);
+    this.inl=this.vibl=this.cfl=this.dcl=this.exC=0;
+  }
+  process(L,R,len){
+    const c=this.c, sr=this.sr, n=c.n, cyl=this.cyl, sp=this.sp, mf=this.mf, nm=mf.length;
+    const ks=1-Math.exp(-1/(.025*sr)), ksp=1-Math.exp(-1/(.45*sr)), P4=12.56637, P2=6.283185;
+    for(let s=0;s<len;s++){
+      this.rpm+=(this.rpmT-this.rpm)*ks; this.thr+=(this.thrT-this.thr)*ks;
+      const thr=this.thr, rpm=this.rpm, rn=Math.min(1,Math.max(0,(rpm-this.idle)/(this.redline-this.idle)));
+      this.cp+=rpm/(sr*120); if(this.cp>=1) this.cp-=1;
+      const wn=this.rnd();
+      this.inl+=(wn-this.inl)*this.kIn; const inNoise=this.inl*c.inNoise*(.3+.7*thr);
+      this.cfl+=(this.rnd()-this.cfl)*this.kCf;
+      const base=this.cp+c.cf*this.cfl, lastEx=this.exC/n, ignS=.10+.90*thr;
+      let exC=0, inC=0, vib=0;
+      for(let i=0;i<n;i++){
+        const cy=cyl[i]; let cr=base+cy.off; cr-=Math.trunc(cr);
+        if(cy.prev<.5 && cr>=.5){                       // 점화 시점: 폭발마다 세기가 다르고, 감속 중에는 간헐적으로 후연소가 난다
+          cy.jit=1+this.rnd()*.12*(1.6-thr);
+          cy.pk=(thr<.08 && rn>.12 && this.rnd()>.62) ? .25+.35*Math.abs(this.rnd()) : 0;
+        }
+        cy.prev=cr;
+        const ig=(cr>.5 && cr<c.ignT*.5+.5) ? Math.sin(P2*((cr-.5)/c.ignT)) : 0;
+        cy.snd=Math.cos(cr*P4)*c.pmf + ig*c.ign*(ignS*cy.jit+cy.pk);
+        let x=cr+c.evs; x-=Math.trunc(x); const exv=(x>.75 && x<1) ? -Math.sin(x*P4) : 0;
+        x=cr+c.ivs; x-=Math.trunc(x); const inv=(x>0 && x<.25) ? Math.sin(x*P4) : 0;
+        cy.ex.a=c.exA+(c.exO-c.exA)*exv; cy.inn.a=c.inA+(c.inO-c.inA)*inv;
+        this.pop(cy.ex); this.pop(cy.inn); this.pop(cy.xt);
+        cy.xe=cy.xt.r0; this.push(cy.xt, cy.ex.r1, lastEx);
+        inC+=cy.inn.r1; exC+=cy.xt.r1; vib+=cy.snd;
+        x=this.cp+cy.off; x-=Math.trunc(x); cy.ivr=(x>0 && x<.25) ? Math.sin(x*P4) : 0;
+      }
+      this.pop(sp); let m0=0, m1=0;
+      for(let j=0;j<nm;j++){ this.pop(mf[j]); m0+=mf[j].r0; m1+=mf[j].r1; }
+      for(let i=0;i<n;i++){
+        const cy=cyl[i], ea=cy.ex.a<0?-cy.ex.a:cy.ex.a, ia=cy.inn.a<0?-cy.inn.a:cy.inn.a;
+        this.push(cy.ex, (1-ea)*cy.snd*.5, cy.xe);
+        this.push(cy.inn, (1-ia)*cy.snd*.5, inC/n+inNoise*cy.ivr);
+      }
+      this.push(sp, exC, m0); this.exC=exC+sp.r0;
+      for(let j=0;j<nm;j++) this.push(mf[j], sp.r1/nm, 0);
+      this.vibl+=(vib-this.vibl)*this.kVib;
+      let v=(inC*c.iv*(.35+.65*thr)+this.vibl*c.vv+m1*c.ev)*.1*c.gain;
+      this.dcl+=(v-this.dcl)*this.kDc; v-=this.dcl;
+      v=Math.tanh(v*(c.offG+(1-c.offG)*thr)*(.45+.55*rn)*1.6)*.62;
+      if(c.turbo){
+        this.spool+=(thr*rn-this.spool)*ksp; const q=this.spool;
+        this.wph+=(1700+q*7200)/sr; if(this.wph>=1) this.wph-=1;
+        this.wl+=(wn-this.wl)*.2; v+=Math.sin(P2*this.wph)*q*q*.045+(wn-this.wl)*q*.02;
+      }
+      L[s]=v; R[s]=v;
+    }
+  }
+}
+class EngineC{
+  constructor(sr){
+    this.sr=sr; this.rpm=800; this.thr=0; this.rpmT=800; this.thrT=0; this.cp=0; this.seed=24680135;
+    this.idle=800; this.redline=7000; this.c=null; this.env=1e9; this.g=0; this.bn=0; this.spool=0; this.wph=0; this.wl=0;
+  }
+  rnd(){ this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0; return this.seed/2147483648-1; }
+  vol(ph){ const th=ph*12.566371, s=Math.sin(th), r=this.r; return this.Vc+this.Ap*(r*(1-Math.cos(th))+this.rod-Math.sqrt(this.rod*this.rod-r*r*s*s)); }
+  fl(pu,Tu,pd,A){                                   // 밸브 틈을 지나는 압축성 유량 (kg/s)
+    let pr=pd/pu; if(pr<.5283) pr=.5283;
+    const f = pr>.98 ? .1672*(1-pr)*50 : Math.sqrt(5*(Math.pow(pr,1.42857)-Math.pow(pr,1.71429)));
+    return A*pu/Math.sqrt(287*Tu)*1.1832*f;
+  }
+  setPreset(c,idle,redline){
+    this.idle=idle; this.redline=redline; const sr=this.sr, n=c.n, cs=520;
+    const key=JSON.stringify([n,c.run,c.col,c.inLen,c.twin,c.bore,c.stroke,c.cr]), same=this.c&&key===this.key; this.c=c; this.key=key;
+    this.Ap=.7854*c.bore*c.bore; this.r=c.stroke/2; this.rod=c.stroke*1.65; this.Vc=this.Ap*c.stroke/(c.cr-1);
+    this.Aex=.13*c.bore*c.bore*(c.exv||1); this.Ain=.16*c.bore*c.bore;
+    this.Zm=cs/(.7854*c.runD*c.runD)*(c.zs||.5);
+    const ov=(c.cam||0)/720; this.evo=(140-(c.cam||0)*.5)/720; this.evc=370/720+ov*.5; this.ivo=350/720-ov*.5; this.ivc=590/720+ov*.3;
+    if(same) return;                                  // 길이·치수가 그대로면 소리를 끊지 않고 값만 바꾼다
+    const nb=c.twin?2:1; this.bk=[];
+    for(let b=0;b<nb;b++){ const nc=Math.max(8,Math.round(c.col[b%c.col.length]/cs*sr));
+      this.bk.push({n:nc,p:0,F:new Float32Array(nc),B:new Float32Array(nc),cnt:0,sum:0,lr:0,l1:0,l2:0,pv:0,nl:0,y:0,ac:0}); }
+    this.cy=[];
+    for(let i=0;i<n;i++){ const nr=Math.max(4,Math.round(c.run[i%c.run.length]/cs*sr)), bank=c.twin?c.bank[i]:0; this.bk[bank].cnt++;
+      const V=this.vol(i/n);
+      this.cy.push({off:i/n, bank, n:nr, p:0, F:new Float32Array(nr), B:new Float32Array(nr), V, m:101325*V/(287*350)*.5, T:350,
+        Q:0, bs:0, bd:.076, xb:1, prev:i/n, a:0, arm:0, pk:0}); }
+    this.ni=Math.max(4,Math.round((c.inLen||.35)/340*sr)); this.IB=new Float32Array(this.ni); this.ip=0; this.il=0; this.ipv=0;
+    this.env=1e9; this.g=0;
+  }
+  process(L,R,len){
+    const c=this.c, sr=this.sr, dt=1/sr, cy=this.cy, n=cy.length, bk=this.bk, nb=bk.length, PA=101325, Zm=this.Zm;
+    const ks=1-Math.exp(-1/(.025*sr)), ksp=1-Math.exp(-1/(.45*sr)), kEnv=1-Math.exp(-1/(.12*sr)), kG=1-Math.exp(-1/(.03*sr));
+    const kPk=Math.exp(-1/(.004*sr)), kR=1-Math.exp(-6.2832*(c.endLp||900)/sr), dN=sr/1885, Yc=c.yc||2.2, Rp=c.rp||.93, Rend=c.rend||.7;
+    const evo=this.evo, evc=this.evc, ivo=this.ivo, ivc=this.ivc, Aex=this.Aex, Ain=this.Ain;
+    for(let s=0;s<len;s++){
+      const cut=this.thrT<0; this.rpm+=(this.rpmT-this.rpm)*ks; this.thr+=((cut?0:this.thrT)-this.thr)*ks;
+      const thr=this.thr, rpm=this.rpm, rn=Math.min(1,Math.max(0,(rpm-this.idle)/(this.redline-this.idle)));
+      this.cp+=rpm/(sr*120); if(this.cp>=1) this.cp-=1;
+      let pman=PA*(.30+.70*thr);
+      if(c.turbo){ this.spool+=(thr*(.25+.75*rn)-this.spool)*ksp; pman+=PA*(c.boost||.8)*this.spool; }
+      for(let b=0;b<nb;b++){ bk[b].sum=0; bk[b].ac=bk[b].B[bk[b].p]; }
+      let sumI=0; const wn=this.rnd();
+      for(let i=0;i<n;i++){
+        const q=cy[i]; let ph=this.cp+q.off; if(ph>=1) ph-=1;
+        if(ph<q.prev){                                   // 새 사이클: 갇힌 공기량만큼 연소 에너지를 정한다
+          const r1=this.rnd(), r2=this.rnd();
+          q.Q=q.m*2.0e6*(c.cylQ?c.cylQ[i]:1)*(1+r1*(.05+.10*(1-thr))*(c.vary==null?1:c.vary)); q.bs=0; q.bd=.076*(1+r2*.15); q.xb=0; if(cut) q.Q=0;                     // 연료 없이 스타터로만 도는 중
+          if(this.bn>0 && r2>-.3){ this.bn--; q.arm=.55+.45*Math.abs(r1); }               // 이번 배기 때 매니폴드에서 터진다
+          if(thr<.08 && rn>.12){                         // 감속 중: 약한 연소와 가끔 늦게 타는 후연소(팝)
+            if(r1>1-.3*(c.pop==null?1:c.pop)){ q.bs=.16+.04*Math.abs(r2); q.bd=.07; q.Q*=.7; } else if(r2>0) q.Q*=.3;
+          }
+        }
+        q.prev=ph;
+        const V=this.vol(ph), dV=V-q.V; let m=q.m, T=q.T; const P=m*287*T/q.V;
+        let dQ=0;
+        if(q.xb<1 && ph>=q.bs){ const x=(ph-q.bs)/q.bd; const xb=x>=1?1:1-Math.exp(-5*x*x*x); dQ=q.Q*(xb-q.xb); q.xb=xb; }
+        const bw=q.B[q.p]; q.a=q.F[q.p];
+        let dmE=0, md=0;
+        if(ph>evo && ph<evc){
+          let l=Math.sin(3.14159*(ph-evo)/(evc-evo)); l*=l; const A=Aex*l;
+          let pp=PA+2*bw; if(pp<.2*PA) pp=.2*PA; else if(pp>4*PA) pp=4*PA;
+          const d=P-pp;
+          if(d>1||d<-1){
+            const m0 = d>0 ? this.fl(P,T,pp,A) : -this.fl(pp,900,P,A);
+            md=m0/(1+m0/d*Zm); dmE=md*dt;
+            const mx=.45*(d<0?-d:d)*q.V/(287*T); if(dmE>mx){ dmE=mx; md=mx*sr; } else if(dmE<-mx){ dmE=-mx; md=-mx*sr; }
+          }
+        }
+        if(q.arm && ph>evo+.03){ q.pk=q.arm*PA*(c.popA||.5)*(c.pop==null?1:Math.min(1.6,c.pop)); q.arm=0; }
+        let pkv=0; if(q.pk>50){ pkv=q.pk*(.55+.45*wn); q.pk*=kPk; }
+        q.F[q.p]=bw*Rp+Zm*md*(1+wn*c.rasp)+pkv;
+        let dmI=0;
+        if(ph>ivo && ph<ivc){
+          let l=Math.sin(3.14159*(ph-ivo)/(ivc-ivo)); l*=l; const A=Ain*l, d=pman-P;
+          if(d>1||d<-1){
+            const m0 = d>0 ? this.fl(pman,310,P,A) : -this.fl(P,T,pman,A);
+            dmI=m0*dt; const mx=.45*(d<0?-d:d)*q.V/(287*T); if(dmI>mx) dmI=mx; else if(dmI<-mx) dmI=-mx;
+            sumI+=dmI*sr;
+          }
+        }
+        const dU=-P*dV+dQ-6*(T-450)*dt+(dmI>0?1005*310:1005*T)*dmI-(dmE>0?1005*T:1005*900)*dmE;
+        let m2=m+dmI-dmE; if(m2<1e-7) m2=1e-7;
+        T=(m*718*T+dU)/(m2*718); if(T<250) T=250; else if(T>3600) T=3600;
+        q.m=m2; q.T=T; q.V=V; bk[q.bank].sum+=q.a;
+      }
+      let o0=0, o1=0; const xm=nb>1?(c.xmix||0):0;
+      for(let b=0;b<nb;b++){ const k=bk[b]; k.ae=k.F[k.p]; k.lr+=(k.ae-k.lr)*kR; }
+      for(let b=0;b<nb;b++){
+        const k=bk[b], pj=2*(k.sum+Yc*k.ac)/(k.cnt+Yc); k.pj=pj;
+        const ae=k.ae; k.F[k.p]=pj-k.ac;
+        const rb=-Rend*(xm?k.lr*(1-xm)+bk[1-b].lr*xm:k.lr); k.B[k.p]=rb; if(++k.p>=k.n) k.p=0;
+        const u=ae-rb, km=1-Math.exp(-6.2832*(c.bright*(.4+.6*thr)+400)/sr);   // 머플러: 밟을수록 밝게 열린다
+        k.l1+=(u-k.l1)*km; k.l2+=(k.l1-k.l2)*km;
+        k.nl+=(wn-k.nl)*.35;
+        const y=(k.l2-k.pv)*dN*c.edge+k.l2*c.body+(wn-k.nl)*(k.l2<0?-k.l2:k.l2)*c.hiss; k.pv=k.l2;
+        if(b) o1=y; else o0=y;
+      }
+      for(let i=0;i<n;i++){ const q=cy[i]; q.B[q.p]=(bk[q.bank].pj-q.a)*.985; if(++q.p>=q.n) q.p=0; }
+      this.il+=(sumI-this.il)*.18; let yi=(this.il-this.ipv)*dN; this.ipv=this.il;
+      yi+=.55*this.IB[this.ip]; this.IB[this.ip]=yi; if(++this.ip>=this.ni) this.ip=0;
+      yi*=Zm*.25*c.intake;
+      if(xm){ const t=o0; o0=o0*(1-xm)+o1*xm; o1=o1*(1-xm)+t*xm; }
+      let l,r; if(nb>1){ l=o0*.8+o1*.45+yi; r=o1*.8+o0*.45+yi; } else { l=r=o0+yi; }
+      this.env+=((l*l+r*r)*.5-this.env)*kEnv;                               // 자동 음량: 페달·회전수에 따른 목표 크기로 맞춘다
+      const tgt=c.level*(c.offG+(1-c.offG)*thr)*(.5+.5*rn)*(cut?.3:rpm<this.idle*.7?.3+.7*rpm/(this.idle*.7):1); let g=tgt/Math.sqrt(this.env+1); if(g>1e-3) g=1e-3;
+      this.g+=(g-this.g)*kG;
+      l=Math.tanh(l*this.g)*.7; r=Math.tanh(r*this.g)*.7;
+      if(c.turbo){ const q=this.spool; this.wph+=(1700+q*7200)/sr; if(this.wph>=1) this.wph-=1;
+        this.wl+=(wn-this.wl)*.2; const w=Math.sin(6.283185*this.wph)*q*q*.04+(wn-this.wl)*q*.018; l+=w; r+=w; }
+      L[s]=l; R[s]=r;
+    }
+  }
+}
+
+/* ---------- 상태 ---------- */
+const S = {eng:'A', running:false, thr:0, key:0, rpm:0, vol:.7};
+const $ = id => document.getElementById(id);
+let A = null;
+
+/* ---------- 오디오 ---------- */
+function cabinIR(ctx){        // 실내 반사음: 짧고 어두운 잔향
+  const n=Math.floor(ctx.sampleRate*.14), b=ctx.createBuffer(2,n,ctx.sampleRate);
+  for(let c=0;c<2;c++){ const d=b.getChannelData(c); let lp=0;
+    for(let i=0;i<n;i++){ lp+=((Math.random()*2-1)-lp)*.25; d[i]=lp*Math.exp(-i/(ctx.sampleRate*.03)); } }
+  return b;
+}
+class Engines{                 // 세 합성기를 모두 들고 있다가 고른 것만 돌린다
+  constructor(sr){ this.e={A:new EngineA(sr),B:new EngineB(sr),C:new EngineC(sr)}; this.cur=null; this.rpmT=0; this.thrT=0; this.set('A'); }
+  set(k){ const P=V8[k]; this.cur=this.e[k]; this.cur.setPreset(P.dsp,P.idle,P.redline); }
+  process(L,R,n){ this.cur.rpmT=this.rpmT; this.cur.thrT=this.thrT; this.cur.process(L,R,n); }
+}
+async function buildAudio(){
+  const Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx({latencyHint:'interactive'});
+  const master = ctx.createGain(); master.gain.value = 0;
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value=-12; comp.ratio.value=3.5; comp.attack.value=.004; comp.release.value=.12;
+  master.connect(comp); comp.connect(ctx.destination);
+  const mix = ctx.createGain(), conv = ctx.createConvolver(), wet = ctx.createGain(); conv.buffer = cabinIR(ctx); wet.gain.value = .32;
+  mix.connect(master); mix.connect(conv); conv.connect(wet); wet.connect(master);
+  const f = [0,1,2].map(()=>{ const b=ctx.createBiquadFilter(); b.type='peaking'; b.Q.value=1.4; b.gain.value=0; return b; });
+  const eng = ctx.createGain(); eng.gain.value=.9; f[0].connect(f[1]); f[1].connect(f[2]); f[2].connect(eng); eng.connect(mix);
+  let node=null, dsp=null;
+  try{
+    const src = 'const V8='+JSON.stringify(V8)+';\n'+EngineA.toString()+'\n'+EngineB.toString()+'\n'+EngineC.toString()+'\n'+Engines.toString()+`
+registerProcessor('v8', class extends AudioWorkletProcessor{
+  constructor(){ super(); this.d=new Engines(sampleRate);
+    this.port.onmessage=e=>{ const m=e.data; if(m.eng) this.d.set(m.eng); if(m.rpm!==undefined){ this.d.rpmT=m.rpm; this.d.thrT=m.thr; } }; }
+  process(i,o){ const c=o[0]; this.d.process(c[0], c[1]||c[0], c[0].length); return true; }
+});`;
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));
+    node = new AudioWorkletNode(ctx,'v8',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
+  }catch(e){                    // 워클릿이 막힌 곳에서는 메인 스레드에서 처리한다
+    dsp = new Engines(ctx.sampleRate); node = ctx.createScriptProcessor(1024,0,2);
+    node.onaudioprocess = ev => dsp.process(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1), ev.outputBuffer.length);
+  }
+  node.connect(f[0]);
+  A = {ctx, master, f, node, dsp};
+  applyEngine();
+  master.gain.setTargetAtTime(S.vol, ctx.currentTime, .15);
+}
+function applyEngine(){
+  document.querySelectorAll('[data-e]').forEach(b=> b.setAttribute('aria-checked', String(b.dataset.e===S.eng)));
+  if(!A) return; const P = V8[S.eng];
+  if(A.dsp) A.dsp.set(S.eng); else A.node.port.postMessage({eng:S.eng});
+  A.f.forEach((b,i)=>{ b.frequency.value=P.formants[i]; b.gain.value = P.fg!=null ? P.fg : 4; });
+}
+
+/* ---------- 회전수: 페달을 밟으면 오르고 놓으면 내려온다 ---------- */
+let last = 0;
+function frame(now){
+  const dt = Math.min(.05,(now-last)/1000); last = now;
+  const P = V8[S.eng], thr = S.running ? Math.max(S.thr,S.key) : 0;
+  const target = S.running ? P.idle + thr*(P.redline-P.idle) : 0, tau = target>S.rpm ? .28 : .55;
+  S.rpm += (target-S.rpm)*(1-Math.exp(-dt/tau));
+  if(A){ if(A.dsp){ A.dsp.rpmT=S.rpm; A.dsp.thrT=thr; } else A.node.port.postMessage({rpm:S.rpm,thr}); }
+  $('rpm').firstChild.textContent = Math.round(S.rpm/10)*10;
+  const bar=$('bar'); bar.style.width = Math.min(100,S.rpm/P.redline*100)+'%'; bar.classList.toggle('hot', S.rpm>P.redline-600);
+  const g=$('gas'); g.firstElementChild.style.height = (thr*100)+'%'; g.setAttribute('aria-valuenow', Math.round(thr*100));
+  requestAnimationFrame(frame);
+}
+
+/* ---------- 입력 ---------- */
+$('power').addEventListener('click', async ()=>{
+  const b=$('power');
+  if(!S.running){ if(!A) await buildAudio(); await A.ctx.resume(); A.master.gain.setTargetAtTime(S.vol, A.ctx.currentTime, .1);
+    S.running=true; b.textContent='시동 끄기'; b.setAttribute('aria-pressed','true'); }
+  else { S.running=false; b.textContent='시동 걸기'; b.setAttribute('aria-pressed','false'); A.master.gain.setTargetAtTime(0, A.ctx.currentTime+.6, .2); }
+});
+document.querySelectorAll('[data-e]').forEach(b=> b.addEventListener('click', ()=>{ S.eng=b.dataset.e; applyEngine(); }));
+{ const g=$('gas'); const set=e=>{ const r=g.getBoundingClientRect(); S.thr=Math.min(1,Math.max(.15,1-(e.clientY-r.top)/r.height+.1)); };
+  g.addEventListener('pointerdown', e=>{ g.setPointerCapture(e.pointerId); set(e); });
+  g.addEventListener('pointermove', e=>{ if(g.hasPointerCapture(e.pointerId)) set(e); });
+  const up=()=>{ S.thr=0; }; g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up); }
+const isGas = k => k==='ArrowUp'||k==='w'||k==='W'||k===' ';
+addEventListener('keydown', e=>{ if(e.metaKey||e.ctrlKey) return;
+  if(isGas(e.key)){ if(e.target.matches('input[type=range]')) return; S.key=1; e.preventDefault(); }
+  else if('123'.includes(e.key)){ S.eng='ABC'['123'.indexOf(e.key)]; applyEngine(); } });
+addEventListener('keyup', e=>{ if(isGas(e.key)) S.key=0; });
+addEventListener('blur', ()=>{ S.key=0; S.thr=0; });
+$('vol').addEventListener('input', e=>{ S.vol=e.target.value/100; if(A && S.running) A.master.gain.setTargetAtTime(S.vol, A.ctx.currentTime, .03); });
+requestAnimationFrame(t=>{ last=t; frame(t); });
+</script>
+</body>
+</html>
