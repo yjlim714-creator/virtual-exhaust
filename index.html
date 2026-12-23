@@ -62,6 +62,13 @@ header p{margin:0;color:var(--muted);font-size:13px}
 .check{display:flex;align-items:center;gap:8px;cursor:pointer}
 .check input{width:18px;height:18px;accent-color:var(--accent)}
 input[type=range]{width:100%;accent-color:var(--accent)}
+.tune summary{cursor:pointer;font-weight:600;padding:4px 0}
+.tune .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 22px;margin-top:14px}
+.tune .ends{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.tune .val{float:right;font-variant-numeric:tabular-nums}
+.tune select option{background:#0d131c;color:#e8eef5}
+.tune select,.tune button{font:inherit;color:inherit;background:transparent;border:1px solid var(--muted);border-radius:8px;padding:8px 12px}
+.tune .tbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
 button{font:inherit;color:inherit;cursor:pointer}
 #power{width:100%;padding:14px;border-radius:12px;border:1px solid var(--accent);background:var(--accent);color:#06121c;font-family:var(--font-display);font-weight:700;font-size:17px;letter-spacing:.04em}
 #power[aria-pressed=true]{background:transparent;color:var(--accent)}
@@ -147,6 +154,25 @@ button{font:inherit;color:inherit;cursor:pointer}
     </section>
   </div>
 
+  <section class="panel tune" aria-label="소리 조절">
+    <details id="tuneBox">
+      <summary>소리 조절 (귀로 맞추기)</summary>
+      <div class="tbar">
+        <label class="label" for="exType">배기 구성</label>
+        <select id="exType">
+          <option value="base">기본</option>
+          <option value="stock">순정 머플러 (조용하고 부드럽게)</option>
+          <option value="sport">스포츠 머플러 (크고 선명하게)</option>
+          <option value="x">X파이프 (좌우 배기를 섞어 매끈하게)</option>
+          <option value="straight">직관 (머플러 없이 크고 거칠게)</option>
+        </select>
+        <button type="button" id="tuneReset">이 음색 초기화</button>
+      </div>
+      <div class="grid" id="tuneGrid"></div>
+      <p class="label" id="tuneNote" style="margin-top:12px">가운데가 기본값입니다. 음색마다 따로 저장됩니다.</p>
+    </details>
+  </section>
+
   <section class="panel live" aria-label="실차 연결">
     <div class="inline">
       <div><b class="ttl">실차 연결</b>
@@ -191,14 +217,14 @@ const GEAR_TOP = [55,88,122,158,196,236,278,325]; // 각 단 레드라인에서�
 const V_MAX = 260/3.6;
 
 /* ---------- 상태 ---------- */
-const S = {preset:'i4', mode:'D', pops:true, vol:.7,
+const S = {preset:'i4', mode:'D', pops:true, vol:.7, tune:{}, ex:{},
   running:false, thr:0, brake:0, kThr:0, kBrake:0,
-  v:0, gear:0, rpm:0, lastShift:0, shiftCutUntil:0, blipUntil:0, limitUntil:0, prevThr:0};
+  v:0, gear:0, rpm:0, startAt:0, startUntil:0, lastShift:0, shiftCutUntil:0, blipUntil:0, limitUntil:0, prevThr:0};
 const $ = id => document.getElementById(id);
 try{ const s = JSON.parse(localStorage.getItem('exhaust-sim')||'{}');
-  if(PRESETS[s.preset]) S.preset=s.preset; if(typeof s.pops==='boolean') S.pops=s.pops; if(s.vol>=0&&s.vol<=1) S.vol=s.vol;
+  if(PRESETS[s.preset]) S.preset=s.preset; if(typeof s.pops==='boolean') S.pops=s.pops; if(s.vol>=0&&s.vol<=1) S.vol=s.vol; if(s.tune&&typeof s.tune==='object') S.tune=s.tune; if(s.ex&&typeof s.ex==='object') S.ex=s.ex;
 }catch(e){}
-function save(){ try{ localStorage.setItem('exhaust-sim', JSON.stringify({preset:S.preset,pops:S.pops,vol:S.vol})); }catch(e){} }
+function save(){ try{ localStorage.setItem('exhaust-sim', JSON.stringify({preset:S.preset,pops:S.pops,vol:S.vol,tune:S.tune,ex:S.ex})); }catch(e){} }
 
 /* ---------- 엔진음 합성기 ----------
    실린더마다 배기 펄스를 점화 순서대로 만들고, 뱅크별 배기관 공명(지연선)과 머플러 필터를 거친다.
@@ -303,11 +329,13 @@ class EnginePhys{
     return A*pu/Math.sqrt(287*Tu)*1.1832*f;
   }
   setPreset(c,idle,redline){
-    this.c=c; this.idle=idle; this.redline=redline; const sr=this.sr, n=c.n, cs=520;
+    this.idle=idle; this.redline=redline; const sr=this.sr, n=c.n, cs=520;
+    const key=JSON.stringify([n,c.run,c.col,c.inLen,c.twin,c.bore,c.stroke,c.cr]), same=this.c&&key===this.key; this.c=c; this.key=key;
     this.Ap=.7854*c.bore*c.bore; this.r=c.stroke/2; this.rod=c.stroke*1.65; this.Vc=this.Ap*c.stroke/(c.cr-1);
     this.Aex=.13*c.bore*c.bore*(c.exv||1); this.Ain=.16*c.bore*c.bore;
     this.Zm=cs/(.7854*c.runD*c.runD)*(c.zs||.5);
     const ov=(c.cam||0)/720; this.evo=(140-(c.cam||0)*.5)/720; this.evc=370/720+ov*.5; this.ivo=350/720-ov*.5; this.ivc=590/720+ov*.3;
+    if(same) return;                                  // 길이·치수가 그대로면 소리를 끊지 않고 값만 바꾼다
     const nb=c.twin?2:1; this.bk=[];
     for(let b=0;b<nb;b++){ const nc=Math.max(8,Math.round(c.col[b%c.col.length]/cs*sr));
       this.bk.push({n:nc,p:0,F:new Float32Array(nc),B:new Float32Array(nc),cnt:0,sum:0,lr:0,l1:0,l2:0,pv:0,nl:0,y:0,ac:0}); }
@@ -336,9 +364,9 @@ class EnginePhys{
         const q=cy[i]; let ph=this.cp+q.off; if(ph>=1) ph-=1;
         if(ph<q.prev){                                   // 새 사이클: 갇힌 공기량만큼 연소 에너지를 정한다
           const r1=this.rnd(), r2=this.rnd();
-          q.Q=q.m*2.0e6*(1+r1*(.05+.10*(1-thr))); q.bs=0; q.bd=.076*(1+r2*.15); q.xb=0;
+          q.Q=q.m*2.0e6*(1+r1*(.05+.10*(1-thr))*(c.vary==null?1:c.vary)); q.bs=0; q.bd=.076*(1+r2*.15); q.xb=0;
           if(thr<.08 && rn>.12){                         // 감속 중: 약한 연소와 가끔 늦게 타는 후연소(팝)
-            if(r1>.2){ q.bs=.16+.04*Math.abs(r2); q.bd=.07; q.Q*=1.5; } else if(r2>0) q.Q*=.3;
+            if(r1>1-.3*(c.pop==null?1:c.pop)){ q.bs=.16+.04*Math.abs(r2); q.bd=.07; q.Q*=.7; } else if(r2>0) q.Q*=.3;
           }
         }
         q.prev=ph;
@@ -372,11 +400,12 @@ class EnginePhys{
         T=(m*718*T+dU)/(m2*718); if(T<250) T=250; else if(T>3600) T=3600;
         q.m=m2; q.T=T; q.V=V; bk[q.bank].sum+=q.a;
       }
-      let o0=0, o1=0;
+      let o0=0, o1=0; const xm=nb>1?(c.xmix||0):0;
+      for(let b=0;b<nb;b++){ const k=bk[b]; k.ae=k.F[k.p]; k.lr+=(k.ae-k.lr)*kR; }
       for(let b=0;b<nb;b++){
         const k=bk[b], pj=2*(k.sum+Yc*k.ac)/(k.cnt+Yc); k.pj=pj;
-        const ae=k.F[k.p]; k.F[k.p]=pj-k.ac;
-        k.lr+=(ae-k.lr)*kR; const rb=-Rend*k.lr; k.B[k.p]=rb; if(++k.p>=k.n) k.p=0;
+        const ae=k.ae; k.F[k.p]=pj-k.ac;
+        const rb=-Rend*(xm?k.lr*(1-xm)+bk[1-b].lr*xm:k.lr); k.B[k.p]=rb; if(++k.p>=k.n) k.p=0;
         const u=ae-rb, km=1-Math.exp(-6.2832*(c.bright*(.4+.6*thr)+400)/sr);   // 머플러: 밟을수록 밝게 열린다
         k.l1+=(u-k.l1)*km; k.l2+=(k.l1-k.l2)*km;
         k.nl+=(wn-k.nl)*.35;
@@ -387,6 +416,7 @@ class EnginePhys{
       this.il+=(sumI-this.il)*.18; let yi=(this.il-this.ipv)*dN; this.ipv=this.il;
       yi+=.55*this.IB[this.ip]; this.IB[this.ip]=yi; if(++this.ip>=this.ni) this.ip=0;
       yi*=Zm*.25*c.intake;
+      if(xm){ const t=o0; o0=o0*(1-xm)+o1*xm; o1=o1*(1-xm)+t*xm; }
       let l,r; if(nb>1){ l=o0*.8+o1*.45+yi; r=o1*.8+o0*.45+yi; } else { l=r=o0+yi; }
       this.env+=((l*l+r*r)*.5-this.env)*kEnv;                               // 자동 음량: 페달·회전수에 따른 목표 크기로 맞춘다
       const tgt=c.level*(c.offG+(1-c.offG)*thr)*(.5+.5*rn); let g=tgt/Math.sqrt(this.env+1); if(g>1e-3) g=1e-3;
@@ -450,13 +480,60 @@ registerProcessor('engine', class extends AudioWorkletProcessor{
     node.onaudioprocess = ev => dsp.process(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1), ev.outputBuffer.length);
   }
   node.connect(f[0]);
-  A = {ctx, master, mix, f, eng, node, dsp, popBuf:noiseBuffer(ctx,.5), hz:0};
+  A = {ctx, master, mix, f, eng, wet, node, dsp, popBuf:noiseBuffer(ctx,.5), hz:0};
   applyPreset();
   master.gain.setTargetAtTime(S.vol, ctx.currentTime, .15);
 }
+/* 소리 조절: 슬라이더 값(0~100, 가운데 50이 기본)을 엔진 부품 값의 배율로 바꾼다 */
+const TUNE = [
+  ['col','배기관 길이','짧게 (높은 울림)','길게 (낮은 울림)'],
+  ['run','매니폴드 길이','짧게','길게'],
+  ['bright','머플러','막힘 (먹먹하게)','뚫림 (밝게)'],
+  ['body','저음 (묵직함)','적게','많이'],
+  ['edge','날카로움','둥글게','날카롭게'],
+  ['rasp','거칠기','매끈하게','거칠게'],
+  ['rend','배기관 울림','짧게 끊김','길게 울림'],
+  ['intake','흡기음','적게','많이'],
+  ['cam','캠 (밸브 겹침)','순하게','과격하게'],
+  ['vary','폭발 불규칙성','고르게','들쭉날쭉'],
+  ['pop','팝콘음 (감속 시 후연소)','없음','세게'],
+  ['offG','페달 뗐을 때 음량','작게','크게'],
+  ['wet','실내 울림','없음','많이']
+];
+const EXTYPE = {base:{}, stock:{bright:.55,rend:.8,rasp:.6,hiss:.6,level:.85,edge:.8}, sport:{bright:1.5,rasp:1.3,hiss:1.2,level:1.08,edge:1.15},
+  x:{xmix:.5,bright:1.25,edge:1.1}, straight:{bright:2.4,rend:1.25,rasp:1.9,hiss:1.8,level:1.15,edge:1.3,body:.9}};
+const tv = k => { const t=S.tune[S.preset]; return t&&t[k]!=null ? t[k] : 50; };
+const gm = (v,lo,hi) => v<50 ? Math.pow(lo,1-v/50) : Math.pow(hi,(v-50)/50);     // 0→lo배, 50→1배, 100→hi배
+function tuned(P){
+  const d = Object.assign({}, P.dsp); if(!d.phys) return d;
+  const e = EXTYPE[S.ex[S.preset]] || {};
+  for(const k of ['bright','rasp','hiss','level','edge','body']) if(e[k]) d[k]*=e[k];
+  d.xmix = e.xmix||0;
+  d.col = d.col.map(x=>x*gm(tv('col'),.45,2.2)); d.run = d.run.map(x=>x*gm(tv('run'),.5,2));
+  d.bright *= gm(tv('bright'),.3,3); d.body *= gm(tv('body'),.15,2.5); d.edge *= gm(tv('edge'),.15,2.5);
+  d.rasp *= gm(tv('rasp'),.05,4); d.hiss *= gm(tv('rasp'),.05,4);
+  d.rend = Math.min(.96, Math.max(.1, d.rend*(e.rend||1)*gm(tv('rend'),.35,1.4))); d.rp = Math.min(.985, (d.rp||.93)*gm(tv('rend'),.8,1.06));
+  d.intake *= gm(tv('intake'),.05,4); d.cam = Math.max(0, (d.cam||0)+(tv('cam')-50)*.6);
+  d.vary = gm(tv('vary'),.05,4); d.pop = tv('pop')/50; d.offG = Math.min(1, Math.max(.15, d.offG+(tv('offG')-50)/50*.45));
+  return d;
+}
+function buildTuneUI(){
+  $('tuneGrid').innerHTML = TUNE.map(([k,name,lo,hi])=>`<div class="row"><label class="label" for="t-${k}">${name}<span class="val" id="tv-${k}"></span></label><input type="range" id="t-${k}" min="0" max="100" step="1"><div class="ends"><span>${lo}</span><span>${hi}</span></div></div>`).join('');
+  TUNE.forEach(([k])=> $('t-'+k).addEventListener('input', e=>{ (S.tune[S.preset]=S.tune[S.preset]||{})[k]=+e.target.value; syncTuneUI(); applyPreset(); save(); }));
+  $('exType').addEventListener('change', e=>{ S.ex[S.preset]=e.target.value; applyPreset(); save(); });
+  $('tuneReset').addEventListener('click', ()=>{ delete S.tune[S.preset]; delete S.ex[S.preset]; syncTuneUI(); applyPreset(); save(); });
+  syncTuneUI();
+}
+function syncTuneUI(){
+  const ev = !PRESETS[S.preset].dsp.phys;
+  TUNE.forEach(([k])=>{ const v=tv(k), el=$('t-'+k); el.value=v; el.disabled = ev && k!=='wet'; $('tv-'+k).textContent = v===50?'기본':(v>50?'+':'')+(v-50); });
+  $('exType').value = S.ex[S.preset]||'base'; $('exType').disabled = ev;
+  $('tuneNote').textContent = ev ? '전기 터빈 음색은 실내 울림만 조절할 수 있습니다.' : '가운데가 기본값입니다. 음색마다 따로 저장됩니다.';
+}
 function applyPreset(){
-  if(!A) return; const P = PRESETS[S.preset];
-  if(A.dsp) A.dsp.setPreset(P.dsp,P.idle,P.redline); else A.node.port.postMessage({p:P.dsp,idle:P.idle,redline:P.redline});
+  if(!A) return; const P = PRESETS[S.preset], D = tuned(P);
+  A.wet.gain.setTargetAtTime(.32*tv('wet')/50, A.ctx.currentTime, .05);
+  if(A.dsp) A.dsp.setPreset(D,P.idle,P.redline); else A.node.port.postMessage({p:D,idle:P.idle,redline:P.redline});
   A.f.forEach((b,i)=>{ b.frequency.setTargetAtTime(P.formants[i], A.ctx.currentTime, .03); b.gain.value = P.fg!=null ? P.fg : 4; });
 }
 function pop(delay, amp){
@@ -469,8 +546,18 @@ function pop(delay, amp){
   src.start(t, Math.random()*.3, d+.02);
 }
 function burble(){
-  const P = PRESETS[S.preset], k = P.popGain||1, n = (P.popCount||3)+Math.floor(Math.random()*4);
+  const P = PRESETS[S.preset], k = (P.popGain||1)*.32*tv('pop')/50, n = Math.round(((P.popCount||3)*.5+Math.random()*2)*Math.min(1.5,tv('pop')/50));
   for(let i=0;i<n;i++) pop(.06+Math.random()*.9, Math.min(1,(.4+Math.random()*.6)*k));
+}
+function starter(){            // 스타터 모터가 도는 소리
+  if(!A) return; const ctx=A.ctx, t=ctx.currentTime+.02, d=.78;
+  const o=ctx.createOscillator(); o.type='sawtooth'; o.frequency.setValueAtTime(300,t); o.frequency.linearRampToValueAtTime(430,t+.15); o.frequency.linearRampToValueAtTime(470,t+d);
+  const lfo=ctx.createOscillator(), lg=ctx.createGain(); lfo.frequency.value=13; lg.gain.value=28; lfo.connect(lg); lg.connect(o.frequency);
+  const bp=ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1500; bp.Q.value=.9;
+  const g=ctx.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.16,t+.04); g.gain.setValueAtTime(.16,t+d-.08); g.gain.exponentialRampToValueAtTime(.001,t+d+.12);
+  const n=ctx.createBufferSource(); n.buffer=A.popBuf; const ng=ctx.createGain(); ng.gain.value=.35;
+  o.connect(bp); n.connect(ng); ng.connect(bp); bp.connect(g); g.connect(A.mix);
+  o.start(t); lfo.start(t); n.start(t,0,.5); o.stop(t+d+.15); lfo.stop(t+d+.15);
 }
 function blowOff(){           // 터보 블로오프 밸브
   if(!A) return; const ctx=A.ctx, t=ctx.currentTime+.03;
@@ -505,6 +592,13 @@ function step(dt, now){
   }
   let thr = Math.max(S.thr, S.kThr), brake = Math.max(S.brake, S.kBrake);
   if(!S.running){ thr=0; }
+  if(S.running && now<S.startUntil){                  // 시동: 스타터가 돌리다가 불이 붙으며 회전수가 치솟고 공회전으로 내려온다
+    const t=(now-S.startAt)/1000; let at=0; S.v=0;
+    if(t<.75) S.rpm = 230+Math.sin(now/36)*40;
+    else if(t<1.15){ at=.8; S.rpm += (P.idle+(P.redline-P.idle)*.34-S.rpm)*(1-Math.exp(-dt/.06)); }
+    else S.rpm += (P.idle-S.rpm)*(1-Math.exp(-dt/.28));
+    S.prevThr=0; updateAudio(now, at); return at;
+  }
   let eff = now < S.limitUntil ? 0 : thr;
   let target;
   if(S.mode==='P' || !S.running){
@@ -512,7 +606,7 @@ function step(dt, now){
     target = S.running ? P.idle + eff*(P.redline+250-P.idle) : 0;
     const tau = target>S.rpm ? .22 : .45;
     S.rpm += (target-S.rpm)*(1-Math.exp(-dt/tau));
-    if(S.running && S.rpm>=P.redline){ S.limitUntil = now+70; if(S.pops && P.pops && Math.random()<.5) pop(0,.5); }
+    if(S.running && S.rpm>=P.redline){ S.limitUntil = now+70; if(S.pops && P.pops && Math.random()<.5) pop(0,.2); }
   }else{
     // 가속도: 저속은 접지 한계, 고속은 출력 한계
     const v = S.v;
@@ -620,13 +714,13 @@ $('power').addEventListener('click', async ()=>{
   if(!S.running){
     try{ await buildAudio(); await A.ctx.resume(); }
     catch(e){ A=null; b.textContent='이 브라우저에서 소리를 켤 수 없습니다'; return; }
-    S.running=true; S.rpm=300; b.textContent='시동 끄기'; b.setAttribute('aria-pressed','true');
+    S.running=true; S.rpm=200; if(!PRESETS[S.preset].ev && !S.live){ S.startAt=performance.now(); S.startUntil=S.startAt+2100; starter(); } b.textContent='시동 끄기'; b.setAttribute('aria-pressed','true');
   }else{
     S.running=false; b.textContent='시동 걸기'; b.setAttribute('aria-pressed','false');
     const a=A; A=null; if(a){ a.master.gain.setTargetAtTime(0,a.ctx.currentTime,.05); setTimeout(()=>a.ctx.close().catch(()=>{}),300); }
   }
 });
-document.querySelectorAll('input[name=preset]').forEach(r=> r.addEventListener('change', ()=>{ S.preset=r.value; S.gear=Math.min(S.gear,7); applyPreset(); save(); }));
+document.querySelectorAll('input[name=preset]').forEach(r=> r.addEventListener('change', ()=>{ S.preset=r.value; S.gear=Math.min(S.gear,7); syncTuneUI(); applyPreset(); save(); }));
 document.querySelectorAll('input[name=mode]').forEach(r=> r.addEventListener('change', ()=>{ S.mode=r.value; }));
 $('pops').addEventListener('change', e=>{ S.pops=e.target.checked; save(); });
 $('vol').addEventListener('input', e=>{ S.vol=e.target.value/100; if(A) A.master.gain.setTargetAtTime(S.vol, A.ctx.currentTime, .03); save(); });
@@ -727,13 +821,13 @@ function start(d){
   if(PRESETS[d.preset]) S.preset=d.preset; if(d.mode==='P'||d.mode==='D') S.mode=d.mode;
   if(typeof d.pops==='boolean') S.pops=d.pops; if(d.vol>=0&&d.vol<=1) S.vol=d.vol;
   $('p-'+S.preset).checked=true; $(S.mode==='P'?'m-p':'m-d').checked=true;
-  $('pops').checked=S.pops; $('vol').value=Math.round(S.vol*100);
+  $('pops').checked=S.pops; $('vol').value=Math.round(S.vol*100); buildTuneUI();
   sizeCanvas(); addEventListener('resize', sizeCanvas);
   if(document.fonts && document.fonts.ready) document.fonts.ready.then(sizeCanvas);
   requestAnimationFrame(t=>{ last=t; frame(t); });
 }
 const hot = window.claude && window.claude.hot;
-if(hot && hot.snapshot) hot.snapshot(()=>({preset:S.preset, mode:S.mode, pops:S.pops, vol:S.vol}));
+if(hot && hot.snapshot) hot.snapshot(()=>({preset:S.preset, mode:S.mode, pops:S.pops, vol:S.vol, tune:S.tune, ex:S.ex}));
 if(hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
 </script>
 </body>
