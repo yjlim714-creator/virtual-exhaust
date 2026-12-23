@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>스케치 런</title>
+<meta name="claude:search" content="3인칭 자동차 피하기 게임. 자동으로 가속하는 차를 기울기나 터치, 방향키로 움직여 왕복 4차선에서 최대한 멀리 간다. 연필 낙서로 시작해 속도가 오를수록 색연필, 카툰, 노을 실사, 네온 야경으로 그래픽이 진화한다. 무한 러너, 하이웨이 레이서.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Black+Han+Sans&family=Jua&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ink:#2b2b31;--paper:#f8f5ea;--f:"Nanum Pen Script","Apple SD Gothic Neo",cursive;--k:1.25;--sh:0 0 5px #f8f5ea,0 0 5px #f8f5ea,0 0 9px #f8f5ea;--bar:#2b2b31}
+body[data-stage="2"]{--ink:#fffdf4;--sh:0 0 3px #3a2622,0 2px 1px #3a2622,2px 0 1px #3a2622,-2px 0 1px #3a2622,0 -2px 1px #3a2622;--bar:#ff5a42}
+body[data-stage="3"]{--ink:#fff;--f:"Jua","Apple SD Gothic Neo",sans-serif;--k:1;--sh:0 0 3px #0d0d1f,0 2px 0 #0d0d1f,2px 0 0 #0d0d1f,-2px 0 0 #0d0d1f,0 -2px 0 #0d0d1f;--bar:#ffd21f}
+body[data-stage="4"]{--ink:#fff6ea;--f:"Black Han Sans","Apple SD Gothic Neo",sans-serif;--k:.95;--sh:0 1px 10px #3a1408b0;--bar:#ffb066}
+body[data-stage="5"]{--ink:#fff;--f:"Black Han Sans","Apple SD Gothic Neo",sans-serif;--k:.95;--sh:0 0 14px #ff2a90,0 0 3px #000;--bar:#19d8ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--paper);user-select:none;-webkit-user-select:none;touch-action:none}
+body{color:var(--ink);font-family:var(--f);text-shadow:var(--sh);line-height:1.1}
+[hidden]{display:none!important}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none;padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+#dist{font-size:calc(44px*var(--k));text-align:center;font-variant-numeric:tabular-nums}
+#sp{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(18px + env(safe-area-inset-bottom));font-size:calc(18px*var(--k))}
+#kmh{font-size:calc(52px*var(--k));font-variant-numeric:tabular-nums}
+#ev{position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));width:min(44vw,210px);text-align:right;font-size:calc(16px*var(--k))}
+#track{height:8px;margin-top:7px;border:1.5px solid var(--ink);border-radius:6px;overflow:hidden}
+#bar{height:100%;background:var(--bar);transform-origin:left;transform:scaleX(0)}
+#bk{opacity:0;color:#e8261c;transition:opacity .12s}#bk.on{opacity:1}
+#banner{position:absolute;inset:24% 0 auto;text-align:center;font-size:calc(clamp(44px,13vw,84px)*var(--k));opacity:0}
+#banner.go{animation:b 1.5s cubic-bezier(.2,1.4,.4,1)}
+@keyframes b{0%{opacity:0;transform:scale(1.7) rotate(-5deg)}18%,65%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-18px)}}
+#hint{position:absolute;inset:auto 16px 15%;text-align:center;font-size:calc(21px*var(--k))}
+button{font:inherit;color:inherit;text-shadow:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #1c7ff0;outline-offset:3px}
+#pause{pointer-events:auto;position:absolute;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));width:46px;height:46px;background:none;border:0;display:flex;gap:6px;justify-content:center;align-items:center}
+#pause i{width:6px;height:21px;background:currentColor;border-radius:2px;box-shadow:0 0 4px #0003}
+.card{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;text-align:center;padding:calc(9vh + env(safe-area-inset-top)) 22px calc(5vh + env(safe-area-inset-bottom));pointer-events:none;--f:"Nanum Pen Script","Apple SD Gothic Neo",cursive;--ink:#2b2b31;--sh:0 0 8px #fbf8f0,0 0 8px #fbf8f0;color:var(--ink);font-family:var(--f);text-shadow:var(--sh)}
+#title,#over{background:linear-gradient(#f8f5ea 0,#f8f5eae8 27%,#f8f5ea00 42%,#f8f5ea00 78%,#f8f5eae0 90%)}#over{background:linear-gradient(#f8f5ea 0,#f8f5eaf0 40%,#f8f5ea00 54%,#f8f5ea00 78%,#f8f5eae0 90%)}.card>*{pointer-events:auto}.card p{margin:.35em 0;font-size:25px;line-height:1.2;max-width:22em;word-break:keep-all}
+h1{font-weight:400;font-size:clamp(70px,21vw,132px);line-height:.9;margin:0;transform:rotate(-3deg)}
+.big{margin-top:auto;min-width:210px;padding:12px 34px 14px;font-size:40px;background:var(--paper);border:3px solid var(--ink);border-radius:255px 18px 225px 18px/18px 225px 18px 255px;text-shadow:none}
+.big:active{transform:translateY(2px)}
+#odist{font-size:clamp(68px,20vw,120px);line-height:1;margin-top:.1em}
+.row{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap;justify-content:center}.row button{min-height:46px;padding:4px 20px;font-size:23px;background:var(--paper);border:2px solid var(--ink);border-radius:18px 225px 18px 255px/255px 18px 225px 18px;text-shadow:none}
+#paused{background:#fbf8f0d9;justify-content:center}#paused .big{margin-top:20px}
+#fail{position:fixed;inset:0;display:grid;place-items:center;background:var(--paper);font-size:26px;padding:30px;text-align:center}
+@media(max-height:480px){.card{padding-top:3vh}h1{font-size:72px}.card p{font-size:20px;margin:.15em 0}.big{font-size:28px;padding:6px 28px}#odist{font-size:60px}#banner{inset:20% 0 auto}}
+@media(prefers-reduced-motion:reduce){#banner.go{animation-timing-function:linear}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="게임 화면"></canvas>
+<div id="hud" hidden>
+  <div id="dist">0 m</div>
+  <button id="pause" aria-label="일시정지"><i></i><i></i></button>
+  <div id="banner" role="status"></div>
+  <div id="hint"></div>
+  <div id="sp"><div id="bk">브레이크</div><span id="kmh">0</span> km/h</div>
+  <div id="ev"><span id="nx"></span><div id="track"><div id="bar"></div></div></div>
+</div>
+<section class="card" id="title">
+  <h1>스케치 런</h1>
+  <p>빨라질수록 세상이 그려집니다</p>
+  <p id="tbest"></p>
+  <button class="big" id="go">출발</button>
+  <p>밀거나 기울여 조향, 꾹 누르면 브레이크</p>
+</section>
+<section class="card" id="over" hidden>
+  <p>쾅!</p><div id="odist"></div><p id="obest"></p><p id="otop"></p>
+  <button class="big" id="again">다시 달리기</button>
+</section>
+<section class="card" id="paused" hidden>
+  <h1>잠깐 멈춤</h1>
+  <button class="big" id="resume">계속</button>
+  <div class="row"><button id="mute">소리 켜짐</button><button id="tiltb" hidden>기울기 켜짐</button></div>
+</section>
+<div id="fail" hidden>이 기기에서는 3D 그래픽(WebGL 2)을 쓸 수 없어 게임을 열 수 없습니다.</div>
+<script type="module" src="game.js"></script>
+</body>
+</html>

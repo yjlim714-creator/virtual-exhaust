@@ -1,0 +1,59 @@
+// 렌더링 순서: 그림자 → 물웅덩이 반사(5단계) → 본 장면(색 + 법선/깊이) → 번짐 → 단계별 화풍 합성
+import * as T from './three.module.min.js';
+import * as S from './shaders.js';
+import { signTexture } from './world.js';
+
+export class Renderer {
+  constructor(canvas) {
+    this.gl = new T.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
+    this.gl.autoClear = false; this.gl.toneMapping = T.NoToneMapping;
+    if (!this.gl.extensions.has('EXT_color_buffer_float') && !this.gl.extensions.has('EXT_color_buffer_half_float')) throw new Error('no float target');
+    this.scene = new T.Scene(); this.scene.matrixWorldAutoUpdate = true; this.cam = new T.PerspectiveCamera(65, 1, .3, 700);
+    this.sun = new T.Vector3(-.22, .33, -.92).normalize(); this.q = 1; this.stage = 0;
+    this.black = new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
+    this.shadowRT = new T.WebGLRenderTarget(1536, 1536); this.shadowRT.depthTexture = new T.DepthTexture(1536, 1536, T.UnsignedIntType);
+    this.sc = new T.OrthographicCamera(-34, 34, 34, -34, 1, 260);
+    this.u = { uS0:{value:0}, uS1:{value:0}, uWave:{value:999}, uTime:{value:0}, uDist:{value:0}, uMirror:{value:0}, uSun:{value:this.sun}, uBend:{value:new T.Vector2()},
+      uCars:{value:Array.from({length:9},()=>new T.Vector4())}, uBrake:{value:0}, uShadowOn:{value:0}, uReflOn:{value:0}, uSpeed:{value:0}, uRes:{value:new T.Vector2()},
+      tShadow:{value:this.shadowRT.depthTexture}, tRefl:{value:this.black}, tSign:{value:signTexture()}, uShadowM:{value:new T.Matrix4()}, uIPV:{value:new T.Matrix4()}, uCam:{value:new T.Vector3()} };
+    const mk = (v, f, o) => new T.ShaderMaterial({ glslVersion: T.GLSL3, vertexShader: v, fragmentShader: f, uniforms: this.u, side: T.DoubleSide, ...o });
+    this.mat = mk(S.VERT, S.FRAG); this.depthMat = mk(S.DEPTH_VERT, S.DEPTH_FRAG);
+    this.tri = new T.BufferGeometry(); this.tri.setAttribute('position', new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0], 3));
+    this.skyMesh = new T.Mesh(this.tri, mk(S.SKY_VERT, S.SKY_FRAG, { depthWrite: false, depthFunc: T.LessEqualDepth })); this.skyMesh.frustumCulled = false; this.skyMesh.renderOrder = 9; this.scene.add(this.skyMesh);
+    const pm = (f, u) => new T.ShaderMaterial({ glslVersion: T.GLSL3, vertexShader: S.QUAD_VERT, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false });
+    this.bright = pm(S.BRIGHT, { t:{value:null}, d:{value:new T.Vector2()} }); this.blur = pm(S.BLUR, { t:{value:null}, d:{value:new T.Vector2()} });
+    this.fu = { tC:{value:null}, tN:{value:null}, tB1:{value:this.black}, tB2:{value:this.black}, uRes:{value:new T.Vector2()}, uVP:{value:new T.Vector2(.5,.6)}, uTime:this.u.uTime, uK:{value:1}, uSpeed:this.u.uSpeed, uHit:{value:0} };
+    this.final = pm(S.FINAL, this.fu); this.quad = new T.Mesh(this.tri, this.final); this.quad.frustumCulled = false; this.qs = new T.Scene(); this.qs.add(this.quad); this.qc = new T.Camera();
+    this.resize();
+  }
+  mesh(geo) { const m = new T.Mesh(geo, this.mat); m.frustumCulled = false; return m; }
+  resize() {
+    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2); let s = Math.min(dpr, Math.sqrt(1.5e6 / (w * h))) * this.q;
+    const W = Math.max(2, w * s | 0), H = Math.max(2, h * s | 0); this.gl.setPixelRatio(1); this.gl.setSize(W, H, false);
+    const o = { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter };
+    for (const k of ['main', 'refl', 'b1', 'b1t', 'b2', 'b2t']) this[k]?.dispose();
+    this.main = new T.WebGLRenderTarget(W, H, { ...o, count: 2, samples: 4 }); this.main.textures[1].minFilter = this.main.textures[1].magFilter = T.NearestFilter;
+    this.refl = new T.WebGLRenderTarget(W >> 1, H >> 1, o); for (const [k, d] of [['b1', 4], ['b1t', 4], ['b2', 10], ['b2t', 10]]) this[k] = new T.WebGLRenderTarget(Math.max(2, W / d | 0), Math.max(2, H / d | 0), { ...o, depthBuffer: false });
+    this.u.uRes.value.set(W, H); this.fu.uRes.value.set(W, H); this.fu.uK.value = s * Math.max(.8, Math.min(1.35, Math.min(w, h) / 480)); this.fu.tC.value = this.main.textures[0]; this.fu.tN.value = this.main.textures[1];
+    this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+  }
+  pass(mat, target) { this.quad.material = mat; this.gl.setRenderTarget(target); this.gl.render(this.qs, this.qc); }
+  render() {
+    const { u, gl } = this, top = Math.max(u.uS0.value, u.uS1.value), has = n => u.uS0.value === n || u.uS1.value === n;
+    this.cam.updateMatrixWorld(); u.uCam.value.copy(this.cam.position); u.uIPV.value.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse).invert();
+    u.uShadowOn.value = has(4) ? 1 : 0;
+    if (has(4)) {
+      this.sc.position.set(0, 0, -24).addScaledVector(this.sun, 130); this.sc.lookAt(0, 0, -24); this.sc.updateMatrixWorld(); u.uShadowM.value.multiplyMatrices(this.sc.projectionMatrix, this.sc.matrixWorldInverse);
+      this.skyMesh.visible = false; this.scene.overrideMaterial = this.depthMat; u.tShadow.value = null; gl.setRenderTarget(this.shadowRT); gl.clear(); gl.render(this.scene, this.sc); this.scene.overrideMaterial = null; this.skyMesh.visible = true; u.tShadow.value = this.shadowRT.depthTexture;
+    }
+    const rf = has(5) && !this.noRefl; u.uReflOn.value = rf ? 1 : 0;
+    if (rf) { u.uMirror.value = 1; u.tRefl.value = this.black; gl.setRenderTarget(this.refl); gl.clear(); gl.render(this.scene, this.cam); u.uMirror.value = 0; u.tRefl.value = this.refl.texture; }
+    gl.setRenderTarget(this.main); gl.clear(); gl.render(this.scene, this.cam);
+    if (top >= 4) {
+      const b = (src, dst, tmp) => { this.bright.uniforms.t.value = src; const x = 1 / dst.width, y = 1 / dst.height; for (let k = 0; k < 2; k++) { this.blur.uniforms.t.value = dst.texture; this.blur.uniforms.d.value.set(x * (1 + k), 0); this.pass(this.blur, tmp); this.blur.uniforms.t.value = tmp.texture; this.blur.uniforms.d.value.set(0, y * (1 + k)); this.pass(this.blur, dst); } };
+      for (const [d, t] of [[this.b1, this.b1t], [this.b2, this.b2t]]) { this.bright.uniforms.t.value = this.main.textures[0]; this.bright.uniforms.d.value.set(.5 / d.width, .5 / d.height); this.pass(this.bright, d); b(null, d, t); }
+      this.fu.tB1.value = this.b1.texture; this.fu.tB2.value = this.b2.texture;
+    }
+    this.pass(this.final, null);
+  }
+}
