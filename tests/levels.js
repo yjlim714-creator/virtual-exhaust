@@ -1,6 +1,6 @@
 // 음량 점검: 음색마다 여러 회전수·페달 조건에서 출력이 유한하고, 찌그러지지 않으며, 페달을 뗐을 때 음량이 밟았을 때의 40~80%인지 본다
 const fs=require('fs'),path=require('path');const h=fs.readFileSync(process.env.APP||path.resolve(__dirname,'../index.html'),'utf8');
-const src=h.slice(h.indexOf('const PRESETS'),h.indexOf('const GEAR_TOP'))+h.slice(h.indexOf('class EngineDSP'),h.indexOf('/* ---------- 오디오 그래프'));
+const src=h.slice(h.indexOf('const PRESETS'),h.indexOf('const GEAR_TOP'))+h.slice(h.indexOf('class EngineEV'),h.indexOf('/* ---------- 오디오 그래프'));
 const {PRESETS,EngineSel}=new Function(src+';return {PRESETS,EngineSel}')();const sr=48000;let fail=0;
 for(const k of Object.keys(PRESETS)){const P=PRESETS[k],d=new EngineSel(sr);d.setPreset(Object.assign({},P.dsp,{pop:0}),P.idle,P.redline);const r={};
  for(const [name,rpm,thr] of [['공회전',P.idle,0],['4500 뗌',4500,0],['4500 밟음',4500,1],['고회전 뗌',P.redline-200,0],['고회전 밟음',P.redline-200,1]]){

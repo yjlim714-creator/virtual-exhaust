@@ -172,6 +172,7 @@ button{font:inherit;color:inherit;cursor:pointer}
         <button type="button" id="tuneReset">이 음색 초기화</button>
       </div>
       <div class="grid" id="tuneGrid"></div>
+      <details id="tuneAdvBox" style="margin-top:16px"><summary>세부 조절 (8가지 더)</summary><div class="grid" id="tuneAdv"></div></details>
       <p class="label" id="tuneNote" style="margin-top:12px">가운데가 기본값입니다. 음색마다 따로 저장됩니다.</p>
     </details>
   </section>
@@ -201,26 +202,26 @@ button{font:inherit;color:inherit;cursor:pointer}
 const PRESETS = {
   // 2.0 터보 직렬 4기통: 터빈이 배기 맥동을 눌러 주고, 과급으로 폭발이 세다
   i4:{cyl:4, idle:800, redline:6800, formants:[210,640,1450], fg:0, pops:true, popGain:1.35, popCount:5,
-      dsp:{phys:true, turbo:true, boost:.9, n:4, bore:.086, stroke:.086, cr:9.5, twin:false, bank:[0,0,0,0], run:[.30,.33,.31,.34], col:[2.9],
-        runD:.040, cam:6, rp:.80, rend:.62, endLp:700, bright:3600, edge:.55, body:.9, hiss:.5, rasp:.22, intake:.25, level:.42, offG:.6}},
+      dsp:{phys:true, turbo:true, boost:.9, muf:5, mufLen:.55, tailLen:.5, inRes:200,  n:4, bore:.086, stroke:.086, cr:9.5, twin:false, bank:[0,0,0,0], run:[.30,.33,.31,.34], col:[2.9],
+        runD:.040, cam:6, rp:.80, rend:.62, endLp:700, bright:3600, edge:.55, body:.9, hiss:.5, rasp:.22, intake:.25, level:.28, offG:.6}},
   // 3.2 자연흡기 직렬 6기통(개별 스로틀): 3기통씩 묶인 등장 매니폴드, 흡기음이 크다
   v6:{cyl:6, idle:900, redline:8000, formants:[300,1100,2600], fg:0, pops:true, popGain:.8, popCount:2,
-      dsp:{phys:true, n:6, bore:.087, stroke:.091, cr:11.5, twin:true, bank:[0,1,0,1,0,1], run:[.50,.52,.51,.53,.50,.52], col:[2.2,2.3],
-        runD:.042, cam:22, rp:.93, rend:.72, endLp:1300, bright:6500, edge:.9, body:.6, hiss:.4, rasp:.16, intake:.9, inLen:.28, level:.42, offG:.6}},
+      dsp:{phys:true, n:6, bore:.087, stroke:.091, cr:11.5, muf:3.2, mufLen:.45, tailLen:.45, inRes:420, inOpen:6000, twin:true, bank:[0,1,0,1,0,1], run:[.50,.52,.51,.53,.50,.52], col:[2.2,2.3],
+        runD:.042, cam:22, rp:.93, rend:.72, endLp:1300, bright:6500, edge:.9, body:.6, hiss:.4, rasp:.16, intake:.9, inLen:.28, level:.28, offG:.6}},
   // 5.0 크로스플레인 V8: 뱅크마다 점화 간격이 고르지 않아 울렁이는 저음
   v8:{cyl:8, idle:650, redline:7500, formants:[105,300,780], fg:0, pops:true, popGain:1.1, popCount:3,
       dsp:{phys:true, n:8, bore:.0922, stroke:.0927, cr:11, twin:true, bank:[0,1,1,0,1,0,0,1], run:[.40,.56,.47,.62,.43,.58,.50,.38], col:[2.7,3.5],
-        cylQ:[1.18,.86,1.1,.9,1.14,.84,1.06,.92], vary:2, runD:.045, cam:22, rp:.94, rend:.86, endLp:430, bright:2600, edge:.4, body:1.5, hiss:.5, rasp:.3, intake:.25, level:.42, offG:.62}},
+        muf:3.5, mufLen:.6, tailLen:.7, inRes:180, cylQ:[1.18,.86,1.1,.9,1.14,.84,1.06,.92], vary:2, runD:.045, cam:22, rp:.94, rend:.86, endLp:430, bright:2600, edge:.4, body:1.5, hiss:.5, rasp:.3, intake:.25, level:.28, offG:.62}},
   // 4.0 고회전 V8(개별 스로틀): 짧은 배기 계통, 밝고 높은 음
   v8hr:{cyl:8, idle:800, redline:8400, formants:[170,520,1500], fg:0, pops:true, popGain:.8, popCount:2,
-      dsp:{phys:true, n:8, bore:.092, stroke:.0752, cr:12, twin:true, bank:[0,1,1,0,1,0,0,1], run:[.36,.40,.38,.42,.37,.41,.39,.35], col:[2.0,2.1],
-        runD:.043, cam:24, rp:.93, rend:.72, endLp:1400, bright:6200, edge:.9, body:.65, hiss:.4, rasp:.16, intake:.75, inLen:.25, level:.42, offG:.6}},
+      dsp:{phys:true, n:8, bore:.092, stroke:.0752, cr:12, muf:3, mufLen:.45, tailLen:.5, inRes:440, inOpen:6000, twin:true, bank:[0,1,1,0,1,0,0,1], run:[.36,.40,.38,.42,.37,.41,.39,.35], col:[2.0,2.1],
+        runD:.043, cam:24, rp:.93, rend:.72, endLp:1400, bright:6200, edge:.9, body:.65, hiss:.4, rasp:.16, intake:.75, inLen:.25, level:.28, offG:.6}},
   // 6.5 자연흡기 V12: 뱅크당 직렬 6기통, 아주 짧은 배기 계통의 촘촘한 고음
   v12:{cyl:12, idle:900, redline:8700, formants:[380,1150,2700], fg:0, pops:true, popGain:1.0, popCount:4,
-      dsp:{phys:true, n:12, bore:.095, stroke:.0764, cr:11.8, twin:true, bank:[0,1,0,1,0,1,0,1,0,1,0,1], run:[.34,.36,.35,.37,.34,.36,.35,.37,.34,.36,.35,.37], col:[1.4,1.48],
-        runD:.042, cam:26, rp:.93, rend:.66, endLp:1900, bright:8200, edge:1.0, body:.5, hiss:.35, rasp:.14, intake:.55, inLen:.22, level:.42, offG:.6}},
-  ev:{cyl:6, idle:600, redline:9000, formants:[400,1200,2600], pops:false, ev:true,
-      dsp:{ev:true, n:1, bank:[0], twin:false, width:.2, pipe:[8,8], fb:0, tail:1, noise:.1, bright:4000, drive:.6, jitter:0}}
+      dsp:{phys:true, n:12, bore:.095, stroke:.0764, cr:11.8, muf:2.4, mufLen:.4, tailLen:.35, inRes:380, inOpen:5000, twin:true, bank:[0,1,0,1,0,1,0,1,0,1,0,1], run:[.34,.36,.35,.37,.34,.36,.35,.37,.34,.36,.35,.37], col:[1.4,1.48],
+        runD:.042, cam:26, rp:.93, rend:.66, endLp:1900, bright:8200, edge:1.0, body:.5, hiss:.35, rasp:.14, intake:.55, inLen:.22, level:.28, offG:.6}},
+  ev:{cyl:6, idle:600, redline:9000, formants:[400,1200,2600], fg:0, pops:false, ev:true,
+      dsp:{ev:true, level:.5, offG:.95}}
 };
 const GEAR_TOP = [55,88,122,158,196,236,278,325]; // 각 단 레드라인에서의 속도(km/h)
 const V_MAX = 260/3.6;
@@ -235,94 +236,35 @@ try{ const s = JSON.parse(localStorage.getItem('exhaust-sim')||'{}');
 }catch(e){}
 function save(){ try{ localStorage.setItem('exhaust-sim', JSON.stringify({preset:S.preset,pops:S.pops,vol:S.vol,tune:S.tune,ex:S.ex,map:S.map,carIdle:S.carIdle,carMax:S.carMax})); }catch(e){} }
 
-/* ---------- 엔진음 합성기 ----------
-   실린더마다 배기 펄스를 점화 순서대로 만들고, 뱅크별 배기관 공명(지연선)과 머플러 필터를 거친다.
-   이 클래스는 오디오 워클릿 안에서도 그대로 쓰이므로 바깥 변수를 참조하지 않는다. */
-class EngineDSP{
-  constructor(sr){
-    this.sr=sr; this.ph=0; this.rpm=800; this.thr=0; this.rpmT=800; this.thrT=0; this.spool=0;
-    this.dl=[new Float32Array(4096),new Float32Array(4096)]; this.tp=[new Float32Array(1024),new Float32Array(1024)];
-    this.di=0; this.damp=[0,0]; this.m1=[0,0]; this.m2=[0,0]; this.hx=[0,0]; this.hy=[0,0];
-    this.nl=0; this.il=0; this.wl=0; this.seed=12345; this.wph=0; this.eph=[0,0,0,0];
-    this.redline=7000; this.idle=800; this.crk=0; this.crkD=Math.exp(-1/(.018*sr));
-    this.setPreset({n:4,bank:[0,0,0,0],twin:false,width:.2,pipe:[9.5,9.5],fb:.55,tail:1.9,noise:.3,bright:5000,drive:1,jitter:.1},800,7000);
-  }
+/* 전기차 음색: 모터 회전수에 맞물린 배음(모터음), 고차 기어음, 속도와 부하에 따라 커지는 바람 소리를 겹친다.
+   밟으면 배음이 밝아지고 낮은 으르렁거림이 붙으며, 떼면 회생제동처럼 부드러운 고음만 남는다. */
+class EngineEV{
+  constructor(sr){ this.sr=sr; this.rpm=600; this.thr=0; this.rpmT=600; this.thrT=0; this.idle=600; this.redline=9000; this.c={level:.5,offG:.45};
+    this.ph=new Float64Array(10); this.seed=13579; this.dr=0; this.b1=0; this.b2=0; this.hp=0; }
   rnd(){ this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0; return this.seed/2147483648-1; }
-  setPreset(p,idle,redline){
-    this.p=p; this.idle=idle; this.redline=redline; const n=p.n;
-    this.off=new Float32Array(n); this.amp=new Float32Array(n); this.jit=new Float32Array(n).fill(1); this.wj=new Float32Array(n).fill(1); this.prev=new Float32Array(n);
-    for(let i=0;i<n;i++){ this.off[i]=i/n; this.amp[i]=1+this.rnd()*.07; }
-  }
+  setPreset(c,idle,redline){ this.c=c; this.idle=idle; this.redline=redline; }
   process(L,R,len){
-    const p=this.p, sr=this.sr, ks=1-Math.exp(-1/(.025*sr));
-    const D=[Math.min(4000,Math.round(p.pipe[0]*sr/1000)),Math.min(4000,Math.round(p.pipe[1]*sr/1000))], T=Math.min(1000,Math.round(p.tail*sr/1000));
-    const rn0=Math.min(1,Math.max(0,(this.rpmT-this.idle)/(this.redline-this.idle)));
-    const fc=900+this.thrT*p.bright*.8+rn0*2400, a=1-Math.exp(-6.2832*fc/sr);
-    const kn=1-Math.exp(-6.2832*2500/sr), ki=1-Math.exp(-6.2832*420/sr), ksp=1-Math.exp(-1/(.45*sr));
+    const sr=this.sr, c=this.c, ph=this.ph, P2=6.283185, ks=1-Math.exp(-1/(.03*sr));
+    const ord=[1,1.006,1.5,2,3,4,6], base=[1,.8,.22,.55,.4,.3,.2];
     for(let s=0;s<len;s++){
-      this.rpm+=(this.rpmT-this.rpm)*ks; this.thr+=(this.thrT-this.thr)*ks;
-      const thr=this.thr, rpm=this.rpm, rn=Math.min(1,Math.max(0,(rpm-this.idle)/(this.redline-this.idle)));
-      let o0=0,o1=0;
-      if(p.ev){
-        const f=rpm/60*3, e=this.eph;
-        e[0]+=f/sr; e[1]+=f*2.006/sr; e[2]+=f*3.02/sr; e[3]+=f*.5/sr;
-        for(let k=0;k<4;k++) if(e[k]>=1) e[k]-=1;
-        let v=Math.sin(6.2832*e[0])*.6+Math.sin(6.2832*e[1])*.26+Math.sin(6.2832*e[2])*.12+Math.sin(6.2832*e[3])*.28;
-        this.nl+=(this.rnd()-this.nl)*.08;
-        v=Math.tanh(v*(.9+thr*.9))+this.nl*(.05+thr*.25)*(.3+rn);
-        o0=o1=v*(.72+.28*thr)*(.4+.6*rn)*.5;
-      }else{
-        this.ph+=rpm/120/sr; if(this.ph>=1) this.ph-=1;
-        const w=p.width*(1.3-.5*thr), load=.8+.2*thr;
-        let e0=0,e1=0;
-        for(let i=0;i<p.n;i++){
-          let th=this.ph-this.off[i]; if(th<0) th+=1;
-          if(th<this.prev[i]){            // 새 점화: 폭발마다 세기가 조금씩 다르다
-            let j=1+this.rnd()*p.jitter*(1.7-thr);
-            if(thr<.08 && rn>.12){                           // 페달을 뗀 감속 구간: 연소가 불규칙해지고 배기관에서 자글거린다
-              if(this.rnd()>.4) j*=.7;
-              if(this.rnd()>.55) this.crk=Math.min(1.2,this.crk+.5+.5*Math.abs(this.rnd()));
-            }
-            this.wj[i]=1+this.rnd()*.12;                    // 펄스 폭도 매번 조금씩 다르다
-            this.jit[i]=j;
-          }
-          this.prev[i]=th;
-          const wi=w*this.wj[i];
-          if(th<wi){ const x=th/wi, sn=Math.sin(3.14159*x), pu=sn*sn*(1-x)*2.6*this.amp[i]*this.jit[i]; if(p.bank[i]) e1+=pu; else e0+=pu; }
-        }
-        const wn=this.rnd(); this.nl+=(wn-this.nl)*kn; const nz=wn-this.nl*.6;   // 배기 난류
-        const gate=p.noise*(.45+thr);
-        this.crk*=this.crkD; const ck=nz*this.crk*.55;       // 감속 중 자글거림
-        e0=(e0+e0*nz*gate+ck)*load; e1=(e1+e1*nz*gate+ck*.8)*load;
-        this.il+=((e0+e1)-this.il)*ki;                                          // 흡기 저음
-        const di=this.di, drive=(1.7+1.2*thr)*p.drive, post=(1.15-.15*thr)*(.38+.62*rn);
-        for(let b=0;b<2;b++){
-          if(b===1 && !p.twin) break;
-          const e=b?e1:e0, dl=this.dl[b], tp=this.tp[b];
-          this.damp[b]+=(dl[(di-D[b])&4095]-this.damp[b])*.38;
-          let y=e-p.fb*this.damp[b]; dl[di&4095]=y;
-          y+=.34*tp[(di-T)&1023]; tp[di&1023]=y;
-          this.m1[b]+=(y-this.m1[b])*a; this.m2[b]+=(this.m1[b]-this.m2[b])*a;
-          let v=this.m2[b]*.75+y*.25*thr+this.il*(p.intake||.22)*thr;
-          v=Math.tanh(v*drive);
-          const h=v-this.hx[b]+.995*this.hy[b]; this.hx[b]=v; this.hy[b]=h;     // 직류 제거
-          if(b) o1=h*post; else o0=h*post;
-        }
-        this.di=(di+1)&4095;
-        if(!p.twin) o1=o0;
-        if(p.turbo){                                                            // 터보 휘슬
-          this.spool+=(thr*rn-this.spool)*ksp; const sp=this.spool;
-          this.wph+=(1700+sp*7200)/sr; if(this.wph>=1) this.wph-=1;
-          this.wl+=(wn-this.wl)*.2;
-          const wh=Math.sin(6.2832*this.wph)*sp*sp*.045+(wn-this.wl)*sp*.02;
-          o0+=wh; o1+=wh;
-        }
-      }
-      if(p.twin){ L[s]=(o0*.8+o1*.45)*.62; R[s]=(o0*.45+o1*.8)*.62; } else { L[s]=o0*.6; R[s]=o1*.6; }
+      this.rpm+=(this.rpmT-this.rpm)*ks; this.thr+=(Math.max(0,this.thrT)-this.thr)*ks;
+      const thr=this.thr, rn=Math.min(1,Math.max(0,(this.rpm-this.idle)/(this.redline-this.idle)));
+      const wn=this.rnd(); this.dr+=(wn-this.dr)*.0004;                      // 느린 흔들림: 음이 기계처럼 고정되지 않게
+      const f0=55*Math.pow(2,rn*3.1)*(1+this.dr*.25), br=.5+.5*thr;         // 55Hz(정지) ~ 470Hz(최고속)
+      let v=0, w=0;
+      for(let k=0;k<7;k++){ ph[k]+=f0*ord[k]/sr; if(ph[k]>=1) ph[k]-=1;
+        const a=base[k]*(k<2?1:Math.pow(br,ord[k]*.45)); const x=Math.sin(P2*ph[k]); v+=x*a; if(k&1) w+=x*a; }
+      ph[7]+=f0*.5/sr; if(ph[7]>=1) ph[7]-=1; v+=Math.tanh(Math.sin(P2*ph[7])*3)*thr*.55*(1-.5*rn);   // 부하가 걸릴 때의 낮은 으르렁
+      const fg=Math.min(9000,f0*9.7); ph[8]+=fg/sr; if(ph[8]>=1) ph[8]-=1; v+=Math.sin(P2*ph[8])*.07*(.35+.65*thr)*Math.min(1,rn*4);   // 기어음
+      const fc=500+rn*3200, kf=2*Math.sin(3.14159*fc/sr);                    // 바람 소리: 속도를 따라 올라가는 대역 잡음
+      this.hp=wn-this.b2-this.b1*1.1; this.b1+=kf*this.hp; this.b2+=kf*this.b1;
+      v+=this.b1*(.12+.28*thr)*(.15+.85*rn);
+      v=Math.tanh(v*(.75+thr*.55));
+      const lv=c.level*(c.offG+(1-c.offG)*thr)*(.45+.55*rn)*(.4+.6*Math.min(1,rn*8));
+      L[s]=(v+w*.08)*lv; R[s]=(v-w*.08)*lv;
     }
   }
 }
-
 /* 엔진 물리 모델: 실린더 안의 기체(질량·온도·압력)를 매 샘플 계산한다. 흡기 → 압축 → 연소 → 배기밸브가 열릴 때
    고압 가스가 빠져나가는 흐름이 소리의 원천이고, 그 압력파가 배기 매니폴드·집합관·머플러를 지나며 음색이 된다. */
 class EnginePhys{
@@ -339,26 +281,29 @@ class EnginePhys{
   }
   setPreset(c,idle,redline){
     this.idle=idle; this.redline=redline; const sr=this.sr, n=c.n, cs=520;
-    const key=JSON.stringify([n,c.run,c.col,c.inLen,c.twin,c.bore,c.stroke,c.cr]), same=this.c&&key===this.key; this.c=c; this.key=key;
+    const key=JSON.stringify([n,c.run,c.col,c.inLen,c.twin,c.bore,c.stroke,c.cr,c.mufLen,c.tailLen]), same=this.c&&key===this.key; this.c=c; this.key=key;
     this.Ap=.7854*c.bore*c.bore; this.r=c.stroke/2; this.rod=c.stroke*1.65; this.Vc=this.Ap*c.stroke/(c.cr-1);
     this.Aex=.13*c.bore*c.bore*(c.exv||1); this.Ain=.16*c.bore*c.bore;
     this.Zm=cs/(.7854*c.runD*c.runD)*(c.zs||.5);
     const ov=(c.cam||0)/720; this.evo=(140-(c.cam||0)*.5)/720; this.evc=370/720+ov*.5; this.ivo=350/720-ov*.5; this.ivc=590/720+ov*.3;
     if(same) return;                                  // 길이·치수가 그대로면 소리를 끊지 않고 값만 바꾼다
-    const nb=c.twin?2:1; this.bk=[];
+    const nb=c.twin?2:1; this.bk=[]; const nm=Math.max(4,Math.round((c.mufLen||.5)/cs*sr)), nt=Math.max(4,Math.round((c.tailLen||.6)/cs*sr));
     for(let b=0;b<nb;b++){ const nc=Math.max(8,Math.round(c.col[b%c.col.length]/cs*sr));
-      this.bk.push({n:nc,p:0,F:new Float32Array(nc),B:new Float32Array(nc),cnt:0,sum:0,lr:0,l1:0,l2:0,pv:0,nl:0,y:0,ac:0}); }
+      this.bk.push({n:nc,p:0,F:new Float32Array(nc),B:new Float32Array(nc),cnt:0,sum:0,lr:0,lo:0,l1:0,l2:0,pv:0,nl:0,y:0,ac:0,
+        nm,mp:0,MF:new Float32Array(nm),MB:new Float32Array(nm),nt,tp:0,TF:new Float32Array(nt),TB:new Float32Array(nt)}); }
     this.cy=[];
     for(let i=0;i<n;i++){ const nr=Math.max(4,Math.round(c.run[i%c.run.length]/cs*sr)), bank=c.twin?c.bank[i]:0; this.bk[bank].cnt++;
       const V=this.vol(i/n);
       this.cy.push({off:i/n, bank, n:nr, p:0, F:new Float32Array(nr), B:new Float32Array(nr), V, m:101325*V/(287*350)*.5, T:350,
         Q:0, bs:0, bd:.076, xb:1, prev:i/n, a:0, arm:0, pk:0}); }
-    this.ni=Math.max(4,Math.round((c.inLen||.35)/340*sr)); this.IB=new Float32Array(this.ni); this.ip=0; this.il=0; this.ipv=0;
+    this.ni=Math.max(4,Math.round((c.inLen||.35)/340*sr)); this.IB=new Float32Array(this.ni); this.ip=0; this.il=0; this.ipv=0; this.r1=0; this.r2=0; this.it=0;
     this.env=1e9; this.g=0;
   }
   process(L,R,len){
     const c=this.c, sr=this.sr, dt=1/sr, cy=this.cy, n=cy.length, bk=this.bk, nb=bk.length, PA=101325, Zm=this.Zm;
-    const ks=1-Math.exp(-1/(.025*sr)), ksp=1-Math.exp(-1/(.45*sr)), kEnv=1-Math.exp(-1/(.12*sr)), kG=1-Math.exp(-1/(.03*sr));
+    const ks=1-Math.exp(-1/(.025*sr)), ksp=1-Math.exp(-1/(.45*sr)), kEnv=1-Math.exp(-1/(.12*sr)), kUp=1-Math.exp(-1/(.45*sr)), kG=1-Math.exp(-1/(.03*sr));
+    const mA=Math.max(1.01,c.muf||4), R1=(1-mA)/(1+mA), kAb=1-Math.exp(-6.2832*(c.mufLp||2500)/sr);
+    const irA=2*.97*Math.cos(6.2832*(c.inRes||230)/sr);
     const kPk=Math.exp(-1/(.004*sr)), kR=1-Math.exp(-6.2832*(c.endLp||900)/sr), dN=sr/1885, Yc=c.yc||2.2, Rp=c.rp||.93, Rend=c.rend||.7;
     const evo=this.evo, evc=this.evc, ivo=this.ivo, ivc=this.ivc, Aex=this.Aex, Ain=this.Ain;
     for(let s=0;s<len;s++){
@@ -395,7 +340,7 @@ class EnginePhys{
             const mx=.45*(d<0?-d:d)*q.V/(287*T); if(dmE>mx){ dmE=mx; md=mx*sr; } else if(dmE<-mx){ dmE=-mx; md=-mx*sr; }
           }
         }
-        if(q.arm && ph>evo+.03){ q.pk=q.arm*PA*(c.popA||.5)*(c.pop==null?1:Math.min(1.6,c.pop)); q.arm=0; }
+        if(q.arm && ph>evo+.03){ q.pk=q.arm*PA*(c.popA||.36)*(c.pop==null?1:Math.min(1.6,c.pop)); q.arm=0; }
         let pkv=0; if(q.pk>50){ pkv=q.pk*(.55+.45*wn); q.pk*=kPk; }
         q.F[q.p]=bw*Rp+Zm*md*(1+wn*c.rasp)+pkv;
         let dmI=0;
@@ -413,12 +358,18 @@ class EnginePhys{
         q.m=m2; q.T=T; q.V=V; bk[q.bank].sum+=q.a;
       }
       let o0=0, o1=0; const xm=nb>1?(c.xmix||0):0;
-      for(let b=0;b<nb;b++){ const k=bk[b]; k.ae=k.F[k.p]; k.lr+=(k.ae-k.lr)*kR; }
+      for(let b=0;b<nb;b++){ const k=bk[b]; k.ae=k.F[k.p]; }
       for(let b=0;b<nb;b++){
         const k=bk[b], pj=2*(k.sum+Yc*k.ac)/(k.cnt+Yc); k.pj=pj;
-        const ae=k.ae; k.F[k.p]=pj-k.ac;
-        const rb=-Rend*(xm?k.lr*(1-xm)+bk[1-b].lr*xm:k.lr); k.B[k.p]=rb; if(++k.p>=k.n) k.p=0;
-        const u=ae-rb, km=1-Math.exp(-6.2832*(c.bright*(.4+.6*thr)+400)/sr);   // 머플러: 밟을수록 밝게 열린다
+        k.F[k.p]=pj-k.ac;
+        /* 머플러: 굵은 통(팽창실)과 꼬리 파이프. 관 굵기가 바뀌는 곳마다 압력파 일부가 되튕겨 특정 음이 줄어든다 */
+        const a1=xm?k.ae*(1-xm)+bk[1-b].ae*xm:k.ae, a2=k.MB[k.mp], a3=k.MF[k.mp], a4=k.TB[k.tp], a5=k.TF[k.tp];
+        k.B[k.p]=R1*a1+(1-R1)*a2; if(++k.p>=k.n) k.p=0;
+        k.MF[k.mp]=(1+R1)*a1-R1*a2;
+        k.lr+=(-R1*a3+(1+R1)*a4-k.lr)*kAb; k.MB[k.mp]=k.lr*.97; if(++k.mp>=k.nm) k.mp=0;          // 통 안 흡음재가 고음을 먹는다
+        k.TF[k.tp]=(1-R1)*a3+R1*a4;
+        k.lo+=(a5-k.lo)*kR; const rb=-Rend*k.lo; k.TB[k.tp]=rb; if(++k.tp>=k.nt) k.tp=0;          // 배기구 끝: 일부는 되돌아오고 나머지가 밖으로 나간다
+        const u=a5-rb, km=1-Math.exp(-6.2832*(c.bright*(.4+.6*thr)+400)/sr);
         k.l1+=(u-k.l1)*km; k.l2+=(k.l1-k.l2)*km;
         k.nl+=(wn-k.nl)*.35;
         const y=(k.l2-k.pv)*dN*c.edge+k.l2*c.body+(wn-k.nl)*(k.l2<0?-k.l2:k.l2)*c.hiss; k.pv=k.l2;
@@ -427,13 +378,15 @@ class EnginePhys{
       for(let i=0;i<n;i++){ const q=cy[i]; q.B[q.p]=(bk[q.bank].pj-q.a)*.985; if(++q.p>=q.n) q.p=0; }
       this.il+=(sumI-this.il)*.18; let yi=(this.il-this.ipv)*dN; this.ipv=this.il;
       yi+=.55*this.IB[this.ip]; this.IB[this.ip]=yi; if(++this.ip>=this.ni) this.ip=0;
-      yi*=Zm*.25*c.intake;
+      const rz=yi*.06+irA*this.r1-.9409*this.r2; this.r2=this.r1; this.r1=rz;               // 흡기 박스의 공명
+      this.it+=(yi*.55+rz-this.it)*(1-Math.exp(-6.2832*(300+thr*thr*(c.inOpen||3500))/sr));    // 스로틀이 닫히면 흡기음이 막힌다
+      yi=this.it*Zm*.25*c.intake;
       if(xm){ const t=o0; o0=o0*(1-xm)+o1*xm; o1=o1*(1-xm)+t*xm; }
       let l,r; if(nb>1){ l=o0*.8+o1*.45+yi; r=o1*.8+o0*.45+yi; } else { l=r=o0+yi; }
-      this.env+=((l*l+r*r)*.5-this.env)*kEnv;                               // 자동 음량: 페달·회전수에 따른 목표 크기로 맞춘다
+      { const e=(l*l+r*r)*.5; this.env+=(e-this.env)*(e>this.env?kUp:kEnv); }                               // 자동 음량: 평균 크기만 천천히 맞추고, 밟는 순간의 큰 소리는 그대로 지나가게 둔다
       const tgt=c.level*(c.offG+(1-c.offG)*thr)*(.5+.5*rn)*(cut?.3:rpm<this.idle*.7?.3+.7*rpm/(this.idle*.7):1); let g=tgt/Math.sqrt(this.env+1); if(g>1e-3) g=1e-3;
       this.g+=(g-this.g)*kG;
-      l=Math.tanh(l*this.g)*.7; r=Math.tanh(r*this.g)*.7;
+      l=Math.tanh(l*this.g*1.087)*.92; r=Math.tanh(r*this.g*1.087)*.92;   // 부드러운 한계: 순간 최대음에 여유를 준다
       if(c.turbo){ const q=this.spool; this.wph+=(1700+q*7200)/sr; if(this.wph>=1) this.wph-=1;
         this.wl+=(wn-this.wl)*.2; const w=Math.sin(6.283185*this.wph)*q*q*.04+(wn-this.wl)*q*.018; l+=w; r+=w; }
       L[s]=l; R[s]=r;
@@ -442,7 +395,7 @@ class EnginePhys{
 }
 /* 음색에 따라 합성기를 고른다 */
 class EngineSel{
-  constructor(sr){ this.d=new EngineDSP(sr); this.w=new EnginePhys(sr); this.cur=this.d; this.rpmT=800; this.thrT=0; }
+  constructor(sr){ this.d=new EngineEV(sr); this.w=new EnginePhys(sr); this.cur=this.d; this.rpmT=800; this.thrT=0; }
   setPreset(p,idle,redline){ this.cur=p.phys?this.w:this.d; this.cur.setPreset(p,idle,redline); }
   burst(n){ if(this.cur===this.w) this.w.bn=Math.min(8,this.w.bn+n); }
   process(L,R,len){ this.cur.rpmT=this.rpmT; this.cur.thrT=this.thrT; this.cur.process(L,R,len); }
@@ -478,7 +431,7 @@ async function buildAudio(){
   // 합성기: 오디오 워클릿을 먼저 시도하고, 막혀 있으면 메인 스레드 처리로 대신한다
   let node=null, dsp=null;
   try{
-    const src = EngineDSP.toString()+'\n'+EnginePhys.toString()+'\n'+EngineSel.toString()+`
+    const src = EngineEV.toString()+'\n'+EnginePhys.toString()+'\n'+EngineSel.toString()+`
 registerProcessor('engine', class extends AudioWorkletProcessor{
   constructor(){ super(); this.d=new EngineSel(sampleRate);
     this.port.onmessage=e=>{ const m=e.data; if(m.p) this.d.setPreset(m.p,m.idle,m.redline); if(m.burst) this.d.burst(m.burst); if(m.rpm!==undefined){ this.d.rpmT=m.rpm; this.d.thrT=m.thr; } }; }
@@ -498,23 +451,23 @@ registerProcessor('engine', class extends AudioWorkletProcessor{
   master.gain.setTargetAtTime(S.vol, ctx.currentTime, .15);
 }
 /* 소리 조절: 슬라이더 값(0~100, 가운데 50이 기본)을 엔진 부품 값의 배율로 바꾼다 */
-const TUNE = [
-  ['col','배기관 길이','짧게 (높은 울림)','길게 (낮은 울림)'],
+const TUNE = [   // [값, 이름, 왼쪽, 오른쪽, 기본 화면에 보일지]
+  ['col','음높이 (배기관 길이)','높게','낮게',1],
+  ['bright','머플러','조용하고 먹먹하게','크고 밝게',1],
+  ['body','저음 (묵직함)','적게','많이',1],
+  ['rasp','거칠기','매끈하게','거칠게',1],
+  ['pop','팝콘음','없음','세게',1],
   ['run','매니폴드 길이','짧게','길게'],
-  ['bright','머플러','막힘 (먹먹하게)','뚫림 (밝게)'],
-  ['body','저음 (묵직함)','적게','많이'],
   ['edge','날카로움','둥글게','날카롭게'],
-  ['rasp','거칠기','매끈하게','거칠게'],
   ['rend','배기관 울림','짧게 끊김','길게 울림'],
   ['intake','흡기음','적게','많이'],
   ['cam','캠 (밸브 겹침)','순하게','과격하게'],
   ['vary','폭발 불규칙성','고르게','들쭉날쭉'],
-  ['pop','팝콘음 (감속 시 후연소)','없음','세게'],
   ['offG','페달 뗐을 때 음량','작게','크게'],
   ['wet','실내 울림','없음','많이']
 ];
-const EXTYPE = {base:{}, stock:{bright:.55,rend:.8,rasp:.6,hiss:.6,level:.85,edge:.8}, sport:{bright:1.5,rasp:1.3,hiss:1.2,level:1.08,edge:1.15},
-  x:{xmix:.5,bright:1.25,edge:1.1}, straight:{bright:2.4,rend:1.25,rasp:1.9,hiss:1.8,level:1.15,edge:1.3,body:.9}};
+const EXTYPE = {base:{}, stock:{muf:1.7,bright:.55,rend:.8,rasp:.6,hiss:.6,level:.85,edge:.8}, sport:{muf:.55,bright:1.5,rasp:1.3,hiss:1.2,level:1.08,edge:1.15},
+  x:{xmix:.5,bright:1.25,edge:1.1}, straight:{muf:.02,bright:2.4,rend:1.25,rasp:1.9,hiss:1.8,level:1.15,edge:1.3,body:.9}};
 const tv = k => { const t=S.tune[S.preset]; return t&&t[k]!=null ? t[k] : 50; };
 const gm = (v,lo,hi) => v<50 ? Math.pow(lo,1-v/50) : Math.pow(hi,(v-50)/50);     // 0→lo배, 50→1배, 100→hi배
 function tuned(P){
@@ -522,6 +475,7 @@ function tuned(P){
   const e = EXTYPE[S.ex[S.preset]] || {};
   for(const k of ['bright','rasp','hiss','level','edge','body']) if(e[k]) d[k]*=e[k];
   d.xmix = e.xmix||0;
+  d.muf = Math.max(1.02, 1+((d.muf||4)-1)*(e.muf||1)*gm(tv('bright'),2.2,.2));       // 팽창실 굵기: 클수록 조용하다
   d.col = d.col.map(x=>x*gm(tv('col'),.45,2.2)); d.run = d.run.map(x=>x*gm(tv('run'),.5,2));
   d.bright *= gm(tv('bright'),.3,3); d.body *= gm(tv('body'),.15,2.5); d.edge *= gm(tv('edge'),.15,2.5);
   d.rasp *= gm(tv('rasp'),.05,4); d.hiss *= gm(tv('rasp'),.05,4);
@@ -531,7 +485,8 @@ function tuned(P){
   return d;
 }
 function buildTuneUI(){
-  $('tuneGrid').innerHTML = TUNE.map(([k,name,lo,hi])=>`<div class="row"><label class="label" for="t-${k}">${name}<span class="val" id="tv-${k}"></span></label><input type="range" id="t-${k}" min="0" max="100" step="1"><div class="ends"><span>${lo}</span><span>${hi}</span></div></div>`).join('');
+  const row = ([k,name,lo,hi])=>`<div class="row"><label class="label" for="t-${k}">${name}<span class="val" id="tv-${k}"></span></label><input type="range" id="t-${k}" min="0" max="100" step="1"><div class="ends"><span>${lo}</span><span>${hi}</span></div></div>`;
+  $('tuneGrid').innerHTML = TUNE.filter(t=>t[4]).map(row).join(''); $('tuneAdv').innerHTML = TUNE.filter(t=>!t[4]).map(row).join('');
   TUNE.forEach(([k])=> $('t-'+k).addEventListener('input', e=>{ (S.tune[S.preset]=S.tune[S.preset]||{})[k]=+e.target.value; syncTuneUI(); applyPreset(); save(); }));
   $('exType').addEventListener('change', e=>{ S.ex[S.preset]=e.target.value; applyPreset(); save(); });
   $('tuneReset').addEventListener('click', ()=>{ delete S.tune[S.preset]; delete S.ex[S.preset]; syncTuneUI(); applyPreset(); save(); });

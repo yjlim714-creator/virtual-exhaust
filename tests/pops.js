@@ -1,6 +1,6 @@
 // 팝콘음 크기: 감속 중 배경(팝 없음) 대비 팝이 터질 때의 음량
 const fs=require('fs'),path=require('path');const h=fs.readFileSync(process.env.APP||path.resolve(__dirname,'../index.html'),'utf8');
-const src=h.slice(h.indexOf('const PRESETS'),h.indexOf('const GEAR_TOP'))+h.slice(h.indexOf('class EngineDSP'),h.indexOf('/* ---------- 오디오 그래프'));
+const src=h.slice(h.indexOf('const PRESETS'),h.indexOf('const GEAR_TOP'))+h.slice(h.indexOf('class EngineEV'),h.indexOf('/* ---------- 오디오 그래프'));
 const {PRESETS,EngineSel}=new Function(src+';return {PRESETS,EngineSel}')();const sr=48000;let fail=0;
 const st=a=>{let pk=0,sq=0,bad=0;for(const v of a){if(!isFinite(v))bad++;pk=Math.max(pk,Math.abs(v));sq+=v*v}return [Math.sqrt(sq/a.length),pk,bad]};
 for(const k of ['i4','v6','v8','v8hr','v12']){const P=PRESETS[k];const run=(pop,burst)=>{const d=new EngineSel(sr);d.setPreset(Object.assign({},P.dsp,{pop}),P.idle,P.redline);
