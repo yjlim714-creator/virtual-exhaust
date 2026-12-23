@@ -219,7 +219,7 @@ const V_MAX = 260/3.6;
 /* ---------- 상태 ---------- */
 const S = {preset:'i4', mode:'D', pops:true, vol:.7, tune:{}, ex:{},
   running:false, thr:0, brake:0, kThr:0, kBrake:0,
-  v:0, gear:0, rpm:0, startAt:0, startUntil:0, lastShift:0, shiftCutUntil:0, blipUntil:0, limitUntil:0, prevThr:0};
+  v:0, gear:0, rpm:0, startAt:0, startUntil:0, startCatch:1, startFlare:.3, lastShift:0, shiftCutUntil:0, blipUntil:0, limitUntil:0, prevThr:0};
 const $ = id => document.getElementById(id);
 try{ const s = JSON.parse(localStorage.getItem('exhaust-sim')||'{}');
   if(PRESETS[s.preset]) S.preset=s.preset; if(typeof s.pops==='boolean') S.pops=s.pops; if(s.vol>=0&&s.vol<=1) S.vol=s.vol; if(s.tune&&typeof s.tune==='object') S.tune=s.tune; if(s.ex&&typeof s.ex==='object') S.ex=s.ex;
@@ -353,7 +353,7 @@ class EnginePhys{
     const kR=1-Math.exp(-6.2832*(c.endLp||900)/sr), dN=sr/1885, Yc=c.yc||2.2, Rp=c.rp||.93, Rend=c.rend||.7;
     const evo=this.evo, evc=this.evc, ivo=this.ivo, ivc=this.ivc, Aex=this.Aex, Ain=this.Ain;
     for(let s=0;s<len;s++){
-      this.rpm+=(this.rpmT-this.rpm)*ks; this.thr+=(this.thrT-this.thr)*ks;
+      const cut=this.thrT<0; this.rpm+=(this.rpmT-this.rpm)*ks; this.thr+=((cut?0:this.thrT)-this.thr)*ks;
       const thr=this.thr, rpm=this.rpm, rn=Math.min(1,Math.max(0,(rpm-this.idle)/(this.redline-this.idle)));
       this.cp+=rpm/(sr*120); if(this.cp>=1) this.cp-=1;
       let pman=PA*(.30+.70*thr);
@@ -364,7 +364,7 @@ class EnginePhys{
         const q=cy[i]; let ph=this.cp+q.off; if(ph>=1) ph-=1;
         if(ph<q.prev){                                   // 새 사이클: 갇힌 공기량만큼 연소 에너지를 정한다
           const r1=this.rnd(), r2=this.rnd();
-          q.Q=q.m*2.0e6*(1+r1*(.05+.10*(1-thr))*(c.vary==null?1:c.vary)); q.bs=0; q.bd=.076*(1+r2*.15); q.xb=0;
+          q.Q=q.m*2.0e6*(1+r1*(.05+.10*(1-thr))*(c.vary==null?1:c.vary)); q.bs=0; q.bd=.076*(1+r2*.15); q.xb=0; if(cut) q.Q=0;                     // 연료 없이 스타터로만 도는 중
           if(thr<.08 && rn>.12){                         // 감속 중: 약한 연소와 가끔 늦게 타는 후연소(팝)
             if(r1>1-.3*(c.pop==null?1:c.pop)){ q.bs=.16+.04*Math.abs(r2); q.bd=.07; q.Q*=.7; } else if(r2>0) q.Q*=.3;
           }
@@ -419,7 +419,7 @@ class EnginePhys{
       if(xm){ const t=o0; o0=o0*(1-xm)+o1*xm; o1=o1*(1-xm)+t*xm; }
       let l,r; if(nb>1){ l=o0*.8+o1*.45+yi; r=o1*.8+o0*.45+yi; } else { l=r=o0+yi; }
       this.env+=((l*l+r*r)*.5-this.env)*kEnv;                               // 자동 음량: 페달·회전수에 따른 목표 크기로 맞춘다
-      const tgt=c.level*(c.offG+(1-c.offG)*thr)*(.5+.5*rn); let g=tgt/Math.sqrt(this.env+1); if(g>1e-3) g=1e-3;
+      const tgt=c.level*(c.offG+(1-c.offG)*thr)*(.5+.5*rn)*(cut?.3:rpm<this.idle*.7?.3+.7*rpm/(this.idle*.7):1); let g=tgt/Math.sqrt(this.env+1); if(g>1e-3) g=1e-3;
       this.g+=(g-this.g)*kG;
       l=Math.tanh(l*this.g)*.7; r=Math.tanh(r*this.g)*.7;
       if(c.turbo){ const q=this.spool; this.wph+=(1700+q*7200)/sr; if(this.wph>=1) this.wph-=1;
@@ -549,15 +549,24 @@ function burble(){
   const P = PRESETS[S.preset], k = (P.popGain||1)*.32*tv('pop')/50, n = Math.round(((P.popCount||3)*.5+Math.random()*2)*Math.min(1.5,tv('pop')/50));
   for(let i=0;i<n;i++) pop(.06+Math.random()*.9, Math.min(1,(.4+Math.random()*.6)*k));
 }
-function starter(){            // 스타터 모터가 도는 소리
-  if(!A) return; const ctx=A.ctx, t=ctx.currentTime+.02, d=.78;
-  const o=ctx.createOscillator(); o.type='sawtooth'; o.frequency.setValueAtTime(300,t); o.frequency.linearRampToValueAtTime(430,t+.15); o.frequency.linearRampToValueAtTime(470,t+d);
-  const lfo=ctx.createOscillator(), lg=ctx.createGain(); lfo.frequency.value=13; lg.gain.value=28; lfo.connect(lg); lg.connect(o.frequency);
-  const bp=ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1500; bp.Q.value=.9;
-  const g=ctx.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.16,t+.04); g.gain.setValueAtTime(.16,t+d-.08); g.gain.exponentialRampToValueAtTime(.001,t+d+.12);
-  const n=ctx.createBufferSource(); n.buffer=A.popBuf; const ng=ctx.createGain(); ng.gain.value=.35;
-  o.connect(bp); n.connect(ng); ng.connect(bp); bp.connect(g); g.connect(A.mix);
-  o.start(t); lfo.start(t); n.start(t,0,.5); o.stop(t+d+.15); lfo.stop(t+d+.15);
+function starter(tc, cyl){     // 시동 부속음: 솔레노이드 철컥, 스타터 모터(압축마다 처짐), 풀리며 감속
+  if(!A) return; const ctx=A.ctx, t0=ctx.currentTime+.02, out=A.mix;
+  const burst=(t,d,f,q,g,type)=>{ const n=ctx.createBufferSource(); n.buffer=A.popBuf; const bp=ctx.createBiquadFilter(); bp.type=type||'bandpass'; bp.frequency.value=f; bp.Q.value=q;
+    const gg=ctx.createGain(); gg.gain.setValueAtTime(g,t); gg.gain.exponentialRampToValueAtTime(.0005,t+d); n.connect(bp); bp.connect(gg); gg.connect(out); n.start(t,Math.random()*.3,d+.02); };
+  const ts=t0+.06, te=t0+tc+.06;                                                // 스타터 구간
+  burst(ts,.05,2400,2,.3); burst(ts,.09,140,1.5,.6,'lowpass');                   // 솔레노이드 철컥
+  const o1=ctx.createOscillator(), o2=ctx.createOscillator(), g=ctx.createGain(), bp=ctx.createBiquadFilter(), g2=ctx.createGain();
+  o1.type='sawtooth'; o2.type='square'; g2.gain.value=.35; bp.type='bandpass'; bp.frequency.value=1700; bp.Q.value=.8;
+  for(const [o,m] of [[o1,1],[o2,2.47]]){ o.frequency.setValueAtTime(150*m,ts); o.frequency.exponentialRampToValueAtTime(410*m,ts+.11); o.frequency.setValueAtTime(410*m,te-.28);
+    o.frequency.linearRampToValueAtTime(520*m,te); o.frequency.exponentialRampToValueAtTime(140*m,te+.3); }       // 엔진이 붙으면 풀리며 감속
+  const lfo=ctx.createOscillator(), lg=ctx.createGain(), la=ctx.createGain(); lfo.frequency.value=235*cyl/120; lg.gain.value=34; la.gain.value=.045;
+  lfo.connect(lg); lg.connect(o1.frequency); lfo.connect(la); la.connect(g.gain);                                   // 압축 행정마다 처지는 리듬
+  g.gain.setValueAtTime(0,ts); g.gain.linearRampToValueAtTime(.17,ts+.03); g.gain.setValueAtTime(.17,te); g.gain.exponentialRampToValueAtTime(.001,te+.3);
+  o1.connect(bp); o2.connect(g2); g2.connect(bp); bp.connect(g); g.connect(out);
+  const gn=ctx.createBufferSource(); gn.buffer=A.popBuf; gn.loop=true; const gf=ctx.createBiquadFilter(); gf.type='highpass'; gf.frequency.value=2500; const gg=ctx.createGain(); gg.gain.value=.5;
+  gn.connect(gf); gf.connect(gg); gg.connect(g);                                                                    // 기어 물리는 쇳소리
+  [o1,o2,lfo,gn].forEach(x=>{ x.start(ts); x.stop(te+.35); });
+  burst(te,.04,1900,2,.2);                                                       // 스타터 풀리는 소리
 }
 function blowOff(){           // 터보 블로오프 밸브
   if(!A) return; const ctx=A.ctx, t=ctx.currentTime+.03;
@@ -592,11 +601,19 @@ function step(dt, now){
   }
   let thr = Math.max(S.thr, S.kThr), brake = Math.max(S.brake, S.kBrake);
   if(!S.running){ thr=0; }
-  if(S.running && now<S.startUntil){                  // 시동: 스타터가 돌리다가 불이 붙으며 회전수가 치솟고 공회전으로 내려온다
-    const t=(now-S.startAt)/1000; let at=0; S.v=0;
-    if(t<.75) S.rpm = 230+Math.sin(now/36)*40;
-    else if(t<1.15){ at=.8; S.rpm += (P.idle+(P.redline-P.idle)*.34-S.rpm)*(1-Math.exp(-dt/.06)); }
-    else S.rpm += (P.idle-S.rpm)*(1-Math.exp(-dt/.28));
+  if(S.running && now<S.startUntil){
+    /* 시동 순서: 스타터가 물리며 압축 행정마다 출렁이며 회전 → 첫 폭발 몇 번이 더듬거리며 붙음
+       → 회전수가 치솟음 → 살짝 내려앉았다가 냉간 고공회전 → 서서히 공회전 */
+    const t=(now-S.startAt)/1000, tc=S.startCatch, hi=P.idle+320; let at=0; S.v=0;
+    if(t<.06){ S.rpm=0; at=-1; }
+    else if(t<tc-.28){ const u=t-.06, base=235*Math.min(1,u/.1), f=235*P.cyl/120;           // 연료 없이 크랭킹
+      S.rpm=base*(1-.2*Math.abs(Math.sin(Math.PI*f*u))); at=-1; }
+    else if(t<tc){ const u=(t-(tc-.28))/.28, f=235*P.cyl/120;                                // 첫 폭발: 불규칙하게 붙는다
+      S.rpm=235+u*u*260+Math.sin(Math.PI*f*t)*30*(1-u)+(Math.random()-.5)*50; at=.15+.3*u; }
+    else if(t<tc+.36){ at=.9; S.rpm += (P.idle+(P.redline-P.idle)*S.startFlare-S.rpm)*(1-Math.exp(-dt/.065)); }
+    else if(t<tc+1.9){ const u=t-tc-.36; S.rpm += (hi-170*Math.exp(-u/.22)*Math.sin(u*9)-S.rpm)*(1-Math.exp(-dt/.24)); S.rpm+=Math.sin(now/61)*5; }
+    else { const u=t-tc-1.9; S.rpm += (P.idle+320*Math.exp(-u/1.6)-S.rpm)*(1-Math.exp(-dt/.2)); S.rpm+=Math.sin(now/90)*4; }
+    if(t>tc+.9 && Math.max(S.thr,S.kThr)>.05) S.startUntil=0;                                // 페달을 밟으면 바로 넘겨준다
     S.prevThr=0; updateAudio(now, at); return at;
   }
   let eff = now < S.limitUntil ? 0 : thr;
@@ -714,7 +731,7 @@ $('power').addEventListener('click', async ()=>{
   if(!S.running){
     try{ await buildAudio(); await A.ctx.resume(); }
     catch(e){ A=null; b.textContent='이 브라우저에서 소리를 켤 수 없습니다'; return; }
-    S.running=true; S.rpm=200; if(!PRESETS[S.preset].ev && !S.live){ S.startAt=performance.now(); S.startUntil=S.startAt+2100; starter(); } b.textContent='시동 끄기'; b.setAttribute('aria-pressed','true');
+    S.running=true; S.rpm=200; if(!PRESETS[S.preset].ev && !S.live){ const P0=PRESETS[S.preset]; S.startAt=performance.now(); S.startCatch=.06+.62+Math.random()*.3; S.startFlare=({i4:.30,v6:.36,v8:.27,v8hr:.36,v12:.40})[S.preset]||.3; S.startUntil=S.startAt+(S.startCatch+6)*1000; starter(S.startCatch, P0.cyl); } b.textContent='시동 끄기'; b.setAttribute('aria-pressed','true');
   }else{
     S.running=false; b.textContent='시동 걸기'; b.setAttribute('aria-pressed','false');
     const a=A; A=null; if(a){ a.master.gain.setTargetAtTime(0,a.ctx.currentTime,.05); setTimeout(()=>a.ctx.close().catch(()=>{}),300); }
