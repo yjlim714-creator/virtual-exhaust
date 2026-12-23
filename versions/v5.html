@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>가상 배기음 시뮬레이터</title>
+<meta name="claude:search" content="가속 페달과 브레이크를 눌러 가상 엔진 배기음을 실시간으로 합성해 들어보는 시뮬레이터. 4기통 터보, 직렬 6기통, V8 두 가지, V12, 전기 터빈 음색과 가상 8단 변속, 팝콘음, 터보 소리를 고를 수 있다. 어두운 계기판 화면에 회전계, 속도, 기어가 표시된다. 엔진 사운드 신시사이저, 액티브 사운드 데모.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* 레이아웃: 계기판(회전계+속도) 위, 조작부 아래. 720px 이상에서는 좌우 2단. 단일 다크 테마. */
+:root{
+  color-scheme: dark;
+  --bg:#0c1118;
+  --panel:#141b25;
+  --line:#243042;
+  --ink:#e8eef6;
+  --muted:#8b9aae;
+  --accent:#7cc4f2;   /* 퍼포먼스 블루 */
+  --hot:#ff4d3d;      /* 레드존, 브레이크 */
+  --font-display:"Chakra Petch","IBM Plex Sans KR",system-ui,sans-serif;
+  --font-body:"IBM Plex Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.5;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 32px;display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px}
+h1{font-family:var(--font-display);font-weight:700;font-size:22px;letter-spacing:.02em;margin:0;text-wrap:balance}
+header p{margin:0;color:var(--muted);font-size:13px}
+.grid{display:grid;gap:16px;grid-template-columns:1fr}
+@media (min-width:720px){.grid{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+/* 계기판 */
+.cluster{display:flex;flex-direction:column;gap:12px;align-items:center}
+.gauge{position:relative;width:100%;max-width:340px;aspect-ratio:1/0.86}
+.gauge canvas{position:absolute;inset:0;width:100%;height:100%}
+.gauge .center{position:absolute;left:0;right:0;top:36%;text-align:center;pointer-events:none}
+.speed{font-family:var(--font-display);font-weight:700;font-size:64px;line-height:1;font-variant-numeric:tabular-nums}
+.unit{color:var(--muted);font-size:12px;letter-spacing:.12em}
+.gear{position:absolute;left:0;right:0;bottom:4%;text-align:center;font-family:var(--font-display);font-weight:600;font-size:26px;color:var(--accent)}
+.readouts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+.ro{border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.ro b{display:block;font-family:var(--font-display);font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.ro span{color:var(--muted);font-size:12px}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:0;background:var(--accent)}
+/* 조작부 */
+.controls{display:flex;flex-direction:column;gap:14px}
+.row{display:flex;flex-direction:column;gap:6px}
+.label{font-size:12px;color:var(--muted);letter-spacing:.06em}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.seg.wrap4{grid-auto-flow:row;grid-template-columns:repeat(2,1fr)}
+.seg label{position:relative;display:block}
+.seg span small{display:block;font-size:11px;font-weight:400;color:var(--muted)}
+.seg.wrap4 label:last-child:nth-child(odd){grid-column:1/-1}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg span{display:block;text-align:center;padding:10px 6px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-weight:500;font-size:14px}
+.seg input:checked+span{border-color:var(--accent);color:var(--accent);background:#132231}
+.seg input:focus-visible+span,button:focus-visible,input[type=range]:focus-visible,.pedal:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.inline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.check{display:flex;align-items:center;gap:8px;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.mapbox{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:14px}
+.mapbox input[type=number]{width:84px;font:inherit;color:inherit;background:transparent;border:1px solid var(--muted);border-radius:8px;padding:6px 8px}
+.mapbox .hint{flex-basis:100%;margin:0}
+.tune summary{cursor:pointer;font-weight:600;padding:4px 0}
+.tune .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 22px;margin-top:14px}
+.tune .ends{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.tune .val{float:right;font-variant-numeric:tabular-nums}
+.tune select option{background:#0d131c;color:#e8eef5}
+.tune select,.tune button{font:inherit;color:inherit;background:transparent;border:1px solid var(--muted);border-radius:8px;padding:8px 12px}
+.tune .tbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+button{font:inherit;color:inherit;cursor:pointer}
+#power{width:100%;padding:14px;border-radius:12px;border:1px solid var(--accent);background:var(--accent);color:#06121c;font-family:var(--font-display);font-weight:700;font-size:17px;letter-spacing:.04em}
+#power[aria-pressed=true]{background:transparent;color:var(--accent)}
+.pedals{display:grid;grid-template-columns:1fr 1.5fr;gap:10px}
+.pedal{position:relative;height:190px;border-radius:14px;border:1px solid var(--line);background:var(--bg);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;display:flex;align-items:flex-end;justify-content:center;padding:12px;font-family:var(--font-display);font-weight:600;font-size:16px}
+.pedal i{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(to top,rgba(124,196,242,.5),rgba(124,196,242,.12));pointer-events:none}
+.pedal em{position:relative;font-style:normal;pointer-events:none;text-align:center}
+.pedal small{display:block;font-family:var(--font-body);font-weight:400;font-size:11px;color:var(--muted)}
+#brake{border-color:#4a2a2a}
+#brake i{background:linear-gradient(to top,rgba(255,77,61,.55),rgba(255,77,61,.15))}
+#brake.on{border-color:var(--hot)}
+#gas.on{border-color:var(--accent)}
+.hint{color:var(--muted);font-size:12.5px;margin:0}
+.live .ttl{font-family:var(--font-display);font-size:16px}
+.live .inline>div{flex:1 1 220px;min-width:0}
+#obdBtn{padding:10px 18px;border-radius:10px;border:1px solid var(--accent);background:transparent;color:var(--accent);font-weight:600}
+.pedals.off{opacity:.35;pointer-events:none}
+.note{color:var(--muted);font-size:13px;max-width:65ch;margin:0}
+.note b{color:var(--ink);font-weight:500}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<p style="margin:0;padding:10px 16px;background:#1b2a3a;color:#cfe3f5;font:14px sans-serif">비교용 5번: 머플러 다시 계산 · <a href="./" style="color:#7cc4f2">목록으로</a></p>
+<div class="wrap">
+  <header>
+    <h1>가상 배기음 시뮬레이터</h1>
+    <p>시동을 걸고 가속 페달을 누르면 소리가 납니다</p>
+  </header>
+
+  <div class="grid">
+    <section class="panel cluster" aria-label="계기판">
+      <div class="gauge">
+        <canvas id="tach" aria-hidden="true"></canvas>
+        <div class="center">
+          <div class="speed" id="speed">0</div>
+          <div class="unit">KM/H</div>
+        </div>
+        <div class="gear" id="gear">P</div>
+      </div>
+      <div class="readouts">
+        <div class="ro"><b id="rpmTxt">0</b><span>RPM</span></div>
+        <div class="ro"><b id="thrTxt">0%</b><span>가속 페달</span><div class="bar"><i id="thrBar"></i></div></div>
+        <div class="ro"><b id="hzTxt">0</b><span>폭발 주파수 Hz</span></div>
+      </div>
+    </section>
+
+    <section class="panel controls" aria-label="조작부">
+      <button id="power" type="button" aria-pressed="false">시동 걸기</button>
+
+      <div class="row">
+        <span class="label" id="lblPreset">음색</span>
+        <div class="seg wrap4" role="radiogroup" aria-labelledby="lblPreset">
+          <label><input type="radio" name="preset" id="p-i4" value="i4" checked><span>직렬 4기통 터보<small>아반떼 N 풍</small></span></label>
+          <label><input type="radio" name="preset" id="p-v6" value="v6"><span>직렬 6기통<small>E46 M3 풍</small></span></label>
+          <label><input type="radio" name="preset" id="p-v8" value="v8"><span>V8<small>머스탱 GT 풍</small></span></label>
+          <label><input type="radio" name="preset" id="p-v8hr" value="v8hr"><span>고회전 V8<small>E92 M3 풍</small></span></label>
+          <label><input type="radio" name="preset" id="p-v12" value="v12"><span>V12<small>아벤타도르 SVJ 풍</small></span></label>
+          <label><input type="radio" name="preset" id="p-ev" value="ev"><span>전기 터빈<small>가상 변속 없음</small></span></label>
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="label" id="lblMode">변속 레버</span>
+        <div class="seg" role="radiogroup" aria-labelledby="lblMode">
+          <label><input type="radio" name="mode" id="m-p" value="P"><span>P 공회전</span></label>
+          <label><input type="radio" name="mode" id="m-d" value="D" checked><span>D 주행</span></label>
+        </div>
+      </div>
+
+      <div class="pedals" id="pedals">
+        <div class="pedal" id="brake" role="button" tabindex="0" aria-label="브레이크"><i></i><em>브레이크<small>누르고 있기</small></em></div>
+        <div class="pedal" id="gas" role="slider" tabindex="0" aria-label="가속 페달" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><em>가속<small>위쪽을 누를수록 깊게</small></em></div>
+      </div>
+      <p class="hint">키보드: ↑ 또는 W 가속, ↓ 또는 S 브레이크</p>
+
+      <div class="inline">
+        <label class="check" for="pops"><input type="checkbox" id="pops" checked>팝콘음 (가속 페달을 뗄 때)</label>
+      </div>
+      <div class="row">
+        <label class="label" for="vol">음량</label>
+        <input type="range" id="vol" min="0" max="100" value="70">
+      </div>
+    </section>
+  </div>
+
+  <section class="panel tune" aria-label="소리 조절">
+    <details id="tuneBox">
+      <summary>소리 조절 (귀로 맞추기)</summary>
+      <div class="tbar">
+        <label class="label" for="exType">배기 구성</label>
+        <select id="exType">
+          <option value="base">기본</option>
+          <option value="stock">순정 머플러 (조용하고 부드럽게)</option>
+          <option value="sport">스포츠 머플러 (크고 선명하게)</option>
+          <option value="x">X파이프 (좌우 배기를 섞어 매끈하게)</option>
+          <option value="straight">직관 (머플러 없이 크고 거칠게)</option>
+        </select>
+        <button type="button" id="tuneReset">이 음색 초기화</button>
+      </div>
+      <div class="grid" id="tuneGrid"></div>
+      <details id="tuneAdvBox" style="margin-top:16px"><summary>세부 조절 (8가지 더)</summary><div class="grid" id="tuneAdv"></div></details>
+      <p class="label" id="tuneNote" style="margin-top:12px">가운데가 기본값입니다. 음색마다 따로 저장됩니다.</p>
+    </details>
+  </section>
+
+  <section class="panel live" aria-label="실차 연결">
+    <div class="inline">
+      <div><b class="ttl">실차 연결</b>
+        <p class="hint" id="obdStatus">OBD2 블루투스(BLE) 동글을 꽂고 차 시동을 건 뒤 연결하세요. 연결하면 가상 주행 대신 실제 RPM으로 소리를 냅니다.</p>
+        <p class="hint" id="obdRate"></p></div>
+      <button id="obdBtn" type="button">동글 연결</button>
+    </div>
+    <div class="mapbox">
+      <label class="check" for="mapOn"><input type="checkbox" id="mapOn" checked>회전수 변환 (내 차의 회전 범위를 음색의 범위로 늘림)</label>
+      <label class="label" for="carIdle">내 차 공회전 <input type="number" id="carIdle" min="400" max="1500" step="50" inputmode="numeric"> rpm</label>
+      <label class="label" for="carMax">내 차 최대 회전수 <input type="number" id="carMax" min="2500" max="9000" step="100" inputmode="numeric"> rpm</label>
+      <p class="hint" id="mapHint"></p>
+    </div>
+  </section>
+
+  <p class="note"><b>실차 연결은 일반 웹 주소에서만 됩니다.</b> 이 화면 안에서는 블루투스 접근이 막혀 있어 동글 연결 버튼이 동작하지 않고, 같은 파일을 일반 웹 주소에 올려 안드로이드 크롬으로 열어야 합니다. 연결하지 않은 상태의 속도와 변속은 화면 안에서 계산한 가상 주행입니다. 가속감과 기어비는 고성능 전기차를 가정한 근사값입니다. 음색은 각 엔진의 알려진 특성(기통 수, 점화 간격, 회전 한계, 흡배기 구조)에 맞춘 합성음이고 실제 차량 녹음이 아닙니다. 엔진음은 실린더 안의 흡기·압축·연소·배기와 배기관의 압력파를 실시간으로 계산해 만듭니다.</p>
+</div>
+
+<script>
+'use strict';
+/* ---------- 음색 정의 ---------- */
+// dsp(물리 모델): bore·stroke 실린더 치수(m), cr 압축비, run 매니폴드 길이(m), col 집합관~머플러 길이(m), bank 점화 순서대로 본 뱅크
+const PRESETS = {
+  // 2.0 터보 직렬 4기통: 터빈이 배기 맥동을 눌러 주고, 과급으로 폭발이 세다
+  i4:{cyl:4, idle:800, redline:6800, formants:[210,640,1450], fg:0, pops:true, popGain:1.35, popCount:5,
+      dsp:{phys:true, turbo:true, boost:.9, muf:5, mufLen:.55, tailLen:.5, inRes:200,  n:4, bore:.086, stroke:.086, cr:9.5, twin:false, bank:[0,0,0,0], run:[.30,.33,.31,.34], col:[2.9],
+        runD:.040, cam:6, rp:.80, rend:.62, endLp:700, bright:3600, edge:.55, body:.9, hiss:.5, rasp:.22, intake:.25, level:.28, offG:.6}},
+  // 3.2 자연흡기 직렬 6기통(개별 스로틀): 3기통씩 묶인 등장 매니폴드, 흡기음이 크다
+  v6:{cyl:6, idle:900, redline:8000, formants:[300,1100,2600], fg:0, pops:true, popGain:.8, popCount:2,
+      dsp:{phys:true, n:6, bore:.087, stroke:.091, cr:11.5, muf:3.2, mufLen:.45, tailLen:.45, inRes:420, inOpen:6000, twin:true, bank:[0,1,0,1,0,1], run:[.50,.52,.51,.53,.50,.52], col:[2.2,2.3],
+        runD:.042, cam:22, rp:.93, rend:.72, endLp:1300, bright:6500, edge:.9, body:.6, hiss:.4, rasp:.16, intake:.9, inLen:.28, level:.28, offG:.6}},
+  // 5.0 크로스플레인 V8: 뱅크마다 점화 간격이 고르지 않아 울렁이는 저음
+  v8:{cyl:8, idle:650, redline:7500, formants:[105,300,780], fg:0, pops:true, popGain:1.1, popCount:3,
+      dsp:{phys:true, n:8, bore:.0922, stroke:.0927, cr:11, twin:true, bank:[0,1,1,0,1,0,0,1], run:[.40,.56,.47,.62,.43,.58,.50,.38], col:[2.7,3.5],
+        muf:3.5, mufLen:.6, tailLen:.7, inRes:180, cylQ:[1.18,.86,1.1,.9,1.14,.84,1.06,.92], vary:2, runD:.045, cam:22, rp:.94, rend:.86, endLp:430, bright:2600, edge:.4, body:1.5, hiss:.5, rasp:.3, intake:.25, level:.28, offG:.62}},
+  // 4.0 고회전 V8(개별 스로틀): 짧은 배기 계통, 밝고 높은 음
+  v8hr:{cyl:8, idle:800, redline:8400, formants:[170,520,1500], fg:0, pops:true, popGain:.8, popCount:2,
+      dsp:{phys:true, n:8, bore:.092, stroke:.0752, cr:12, muf:3, mufLen:.45, tailLen:.5, inRes:440, inOpen:6000, twin:true, bank:[0,1,1,0,1,0,0,1], run:[.36,.40,.38,.42,.37,.41,.39,.35], col:[2.0,2.1],
+        runD:.043, cam:24, rp:.93, rend:.72, endLp:1400, bright:6200, edge:.9, body:.65, hiss:.4, rasp:.16, intake:.75, inLen:.25, level:.28, offG:.6}},
+  // 6.5 자연흡기 V12: 뱅크당 직렬 6기통, 아주 짧은 배기 계통의 촘촘한 고음
+  v12:{cyl:12, idle:900, redline:8700, formants:[380,1150,2700], fg:0, pops:true, popGain:1.0, popCount:4,
+      dsp:{phys:true, n:12, bore:.095, stroke:.0764, cr:11.8, muf:2.4, mufLen:.4, tailLen:.35, inRes:380, inOpen:5000, twin:true, bank:[0,1,0,1,0,1,0,1,0,1,0,1], run:[.34,.36,.35,.37,.34,.36,.35,.37,.34,.36,.35,.37], col:[1.4,1.48],
+        runD:.042, cam:26, rp:.93, rend:.66, endLp:1900, bright:8200, edge:1.0, body:.5, hiss:.35, rasp:.14, intake:.55, inLen:.22, level:.28, offG:.6}},
+  ev:{cyl:6, idle:600, redline:9000, formants:[400,1200,2600], fg:0, pops:false, ev:true,
+      dsp:{ev:true, level:.5, offG:.95}}
+};
+const GEAR_TOP = [55,88,122,158,196,236,278,325]; // 각 단 레드라인에서의 속도(km/h)
+const V_MAX = 260/3.6;
+
+/* ---------- 상태 ---------- */
+const S = {preset:'i4', mode:'D', pops:true, vol:.7, tune:{}, ex:{}, map:true, carIdle:750, carMax:6000,
+  running:false, thr:0, brake:0, kThr:0, kBrake:0,
+  v:0, gear:0, rpm:0, stepAt:0, startAt:0, startUntil:0, startCatch:1, startFlare:.3, lastShift:0, shiftCutUntil:0, blipUntil:0, limitUntil:0, prevThr:0};
+const $ = id => document.getElementById(id);
+try{ const s = JSON.parse(localStorage.getItem('exhaust-sim-v5')||'{}');
+  if(PRESETS[s.preset]) S.preset=s.preset; if(typeof s.pops==='boolean') S.pops=s.pops; if(s.vol>=0&&s.vol<=1) S.vol=s.vol; if(s.tune&&typeof s.tune==='object') S.tune=s.tune; if(s.ex&&typeof s.ex==='object') S.ex=s.ex; if(typeof s.map==='boolean') S.map=s.map; if(s.carIdle>=400&&s.carIdle<=1500) S.carIdle=s.carIdle; if(s.carMax>=2500&&s.carMax<=9000) S.carMax=s.carMax;
+}catch(e){}
+function save(){ try{ localStorage.setItem('exhaust-sim-v5', JSON.stringify({preset:S.preset,pops:S.pops,vol:S.vol,tune:S.tune,ex:S.ex,map:S.map,carIdle:S.carIdle,carMax:S.carMax})); }catch(e){} }
+
+/* 전기차 음색: 모터 회전수에 맞물린 배음(모터음), 고차 기어음, 속도와 부하에 따라 커지는 바람 소리를 겹친다.
+   밟으면 배음이 밝아지고 낮은 으르렁거림이 붙으며, 떼면 회생제동처럼 부드러운 고음만 남는다. */
+class EngineEV{
+  constructor(sr){ this.sr=sr; this.rpm=600; this.thr=0; this.rpmT=600; this.thrT=0; this.idle=600; this.redline=9000; this.c={level:.5,offG:.45};
+    this.ph=new Float64Array(10); this.seed=13579; this.dr=0; this.b1=0; this.b2=0; this.hp=0; }
+  rnd(){ this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0; return this.seed/2147483648-1; }
+  setPreset(c,idle,redline){ this.c=c; this.idle=idle; this.redline=redline; }
+  process(L,R,len){
+    const sr=this.sr, c=this.c, ph=this.ph, P2=6.283185, ks=1-Math.exp(-1/(.03*sr));
+    const ord=[1,1.006,1.5,2,3,4,6], base=[1,.8,.22,.55,.4,.3,.2];
+    for(let s=0;s<len;s++){
+      this.rpm+=(this.rpmT-this.rpm)*ks; this.thr+=(Math.max(0,this.thrT)-this.thr)*ks;
+      const thr=this.thr, rn=Math.min(1,Math.max(0,(this.rpm-this.idle)/(this.redline-this.idle)));
+      const wn=this.rnd(); this.dr+=(wn-this.dr)*.0004;                      // 느린 흔들림: 음이 기계처럼 고정되지 않게
+      const f0=55*Math.pow(2,rn*3.1)*(1+this.dr*.25), br=.5+.5*thr;         // 55Hz(정지) ~ 470Hz(최고속)
+      let v=0, w=0;
+      for(let k=0;k<7;k++){ ph[k]+=f0*ord[k]/sr; if(ph[k]>=1) ph[k]-=1;
+        const a=base[k]*(k<2?1:Math.pow(br,ord[k]*.45)); const x=Math.sin(P2*ph[k]); v+=x*a; if(k&1) w+=x*a; }
+      ph[7]+=f0*.5/sr; if(ph[7]>=1) ph[7]-=1; v+=Math.tanh(Math.sin(P2*ph[7])*3)*thr*.55*(1-.5*rn);   // 부하가 걸릴 때의 낮은 으르렁
+      const fg=Math.min(9000,f0*9.7); ph[8]+=fg/sr; if(ph[8]>=1) ph[8]-=1; v+=Math.sin(P2*ph[8])*.07*(.35+.65*thr)*Math.min(1,rn*4);   // 기어음
+      const fc=500+rn*3200, kf=2*Math.sin(3.14159*fc/sr);                    // 바람 소리: 속도를 따라 올라가는 대역 잡음
+      this.hp=wn-this.b2-this.b1*1.1; this.b1+=kf*this.hp; this.b2+=kf*this.b1;
+      v+=this.b1*(.12+.28*thr)*(.15+.85*rn);
+      v=Math.tanh(v*(.75+thr*.55));
+      const lv=c.level*(c.offG+(1-c.offG)*thr)*(.45+.55*rn)*(.4+.6*Math.min(1,rn*8));
+      L[s]=(v+w*.08)*lv; R[s]=(v-w*.08)*lv;
+    }
+  }
+}
+/* 엔진 물리 모델: 실린더 안의 기체(질량·온도·압력)를 매 샘플 계산한다. 흡기 → 압축 → 연소 → 배기밸브가 열릴 때
+   고압 가스가 빠져나가는 흐름이 소리의 원천이고, 그 압력파가 배기 매니폴드·집합관·머플러를 지나며 음색이 된다. */
+class EnginePhys{
+  constructor(sr){
+    this.sr=sr; this.rpm=800; this.thr=0; this.rpmT=800; this.thrT=0; this.cp=0; this.seed=24680135;
+    this.idle=800; this.redline=7000; this.c=null; this.env=1e9; this.g=0; this.bn=0; this.spool=0; this.wph=0; this.wl=0;
+  }
+  rnd(){ this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0; return this.seed/2147483648-1; }
+  vol(ph){ const th=ph*12.566371, s=Math.sin(th), r=this.r; return this.Vc+this.Ap*(r*(1-Math.cos(th))+this.rod-Math.sqrt(this.rod*this.rod-r*r*s*s)); }
+  fl(pu,Tu,pd,A){                                   // 밸브 틈을 지나는 압축성 유량 (kg/s)
+    let pr=pd/pu; if(pr<.5283) pr=.5283;
+    const f = pr>.98 ? .1672*(1-pr)*50 : Math.sqrt(5*(Math.pow(pr,1.42857)-Math.pow(pr,1.71429)));
+    return A*pu/Math.sqrt(287*Tu)*1.1832*f;
+  }
+  setPreset(c,idle,redline){
+    this.idle=idle; this.redline=redline; const sr=this.sr, n=c.n, cs=520;
+    const key=JSON.stringify([n,c.run,c.col,c.inLen,c.twin,c.bore,c.stroke,c.cr,c.mufLen,c.tailLen]), same=this.c&&key===this.key; this.c=c; this.key=key;
+    this.Ap=.7854*c.bore*c.bore; this.r=c.stroke/2; this.rod=c.stroke*1.65; this.Vc=this.Ap*c.stroke/(c.cr-1);
+    this.Aex=.13*c.bore*c.bore*(c.exv||1); this.Ain=.16*c.bore*c.bore;
+    this.Zm=cs/(.7854*c.runD*c.runD)*(c.zs||.5);
+    const ov=(c.cam||0)/720; this.evo=(140-(c.cam||0)*.5)/720; this.evc=370/720+ov*.5; this.ivo=350/720-ov*.5; this.ivc=590/720+ov*.3;
+    if(same) return;                                  // 길이·치수가 그대로면 소리를 끊지 않고 값만 바꾼다
+    const nb=c.twin?2:1; this.bk=[]; const nm=Math.max(4,Math.round((c.mufLen||.5)/cs*sr)), nt=Math.max(4,Math.round((c.tailLen||.6)/cs*sr));
+    for(let b=0;b<nb;b++){ const nc=Math.max(8,Math.round(c.col[b%c.col.length]/cs*sr));
+      this.bk.push({n:nc,p:0,F:new Float32Array(nc),B:new Float32Array(nc),cnt:0,sum:0,lr:0,lo:0,l1:0,l2:0,pv:0,nl:0,y:0,ac:0,
+        nm,mp:0,MF:new Float32Array(nm),MB:new Float32Array(nm),nt,tp:0,TF:new Float32Array(nt),TB:new Float32Array(nt)}); }
+    this.cy=[];
+    for(let i=0;i<n;i++){ const nr=Math.max(4,Math.round(c.run[i%c.run.length]/cs*sr)), bank=c.twin?c.bank[i]:0; this.bk[bank].cnt++;
+      const V=this.vol(i/n);
+      this.cy.push({off:i/n, bank, n:nr, p:0, F:new Float32Array(nr), B:new Float32Array(nr), V, m:101325*V/(287*350)*.5, T:350,
+        Q:0, bs:0, bd:.076, xb:1, prev:i/n, a:0, arm:0, pk:0}); }
+    this.ni=Math.max(4,Math.round((c.inLen||.35)/340*sr)); this.IB=new Float32Array(this.ni); this.ip=0; this.il=0; this.ipv=0; this.r1=0; this.r2=0; this.it=0;
+    this.env=1e9; this.g=0;
+  }
+  process(L,R,len){
+    const c=this.c, sr=this.sr, dt=1/sr, cy=this.cy, n=cy.length, bk=this.bk, nb=bk.length, PA=101325, Zm=this.Zm;
+    const ks=1-Math.exp(-1/(.025*sr)), ksp=1-Math.exp(-1/(.45*sr)), kEnv=1-Math.exp(-1/(.12*sr)), kUp=1-Math.exp(-1/(.45*sr)), kG=1-Math.exp(-1/(.03*sr));
+    const mA=Math.max(1.01,c.muf||4), R1=(1-mA)/(1+mA), kAb=1-Math.exp(-6.2832*(c.mufLp||2500)/sr);
+    const irA=2*.97*Math.cos(6.2832*(c.inRes||230)/sr);
+    const kPk=Math.exp(-1/(.004*sr)), kR=1-Math.exp(-6.2832*(c.endLp||900)/sr), dN=sr/1885, Yc=c.yc||2.2, Rp=c.rp||.93, Rend=c.rend||.7;
+    const evo=this.evo, evc=this.evc, ivo=this.ivo, ivc=this.ivc, Aex=this.Aex, Ain=this.Ain;
+    for(let s=0;s<len;s++){
+      const cut=this.thrT<0; this.rpm+=(this.rpmT-this.rpm)*ks; this.thr+=((cut?0:this.thrT)-this.thr)*ks;
+      const thr=this.thr, rpm=this.rpm, rn=Math.min(1,Math.max(0,(rpm-this.idle)/(this.redline-this.idle)));
+      this.cp+=rpm/(sr*120); if(this.cp>=1) this.cp-=1;
+      let pman=PA*(.30+.70*thr);
+      if(c.turbo){ this.spool+=(thr*(.25+.75*rn)-this.spool)*ksp; pman+=PA*(c.boost||.8)*this.spool; }
+      for(let b=0;b<nb;b++){ bk[b].sum=0; bk[b].ac=bk[b].B[bk[b].p]; }
+      let sumI=0; const wn=this.rnd();
+      for(let i=0;i<n;i++){
+        const q=cy[i]; let ph=this.cp+q.off; if(ph>=1) ph-=1;
+        if(ph<q.prev){                                   // 새 사이클: 갇힌 공기량만큼 연소 에너지를 정한다
+          const r1=this.rnd(), r2=this.rnd();
+          q.Q=q.m*2.0e6*(c.cylQ?c.cylQ[i]:1)*(1+r1*(.05+.10*(1-thr))*(c.vary==null?1:c.vary)); q.bs=0; q.bd=.076*(1+r2*.15); q.xb=0; if(cut) q.Q=0;                     // 연료 없이 스타터로만 도는 중
+          if(this.bn>0 && r2>-.3){ this.bn--; q.arm=.55+.45*Math.abs(r1); }               // 이번 배기 때 매니폴드에서 터진다
+          if(thr<.08 && rn>.12){                         // 감속 중: 약한 연소와 가끔 늦게 타는 후연소(팝)
+            if(r1>1-.3*(c.pop==null?1:c.pop)){ q.bs=.16+.04*Math.abs(r2); q.bd=.07; q.Q*=.7; } else if(r2>0) q.Q*=.3;
+          }
+        }
+        q.prev=ph;
+        const V=this.vol(ph), dV=V-q.V; let m=q.m, T=q.T; const P=m*287*T/q.V;
+        let dQ=0;
+        if(q.xb<1 && ph>=q.bs){ const x=(ph-q.bs)/q.bd; const xb=x>=1?1:1-Math.exp(-5*x*x*x); dQ=q.Q*(xb-q.xb); q.xb=xb; }
+        const bw=q.B[q.p]; q.a=q.F[q.p];
+        let dmE=0, md=0;
+        if(ph>evo && ph<evc){
+          let l=Math.sin(3.14159*(ph-evo)/(evc-evo)); l*=l; const A=Aex*l;
+          let pp=PA+2*bw; if(pp<.2*PA) pp=.2*PA; else if(pp>4*PA) pp=4*PA;
+          const d=P-pp;
+          if(d>1||d<-1){
+            const m0 = d>0 ? this.fl(P,T,pp,A) : -this.fl(pp,900,P,A);
+            md=m0/(1+m0/d*Zm); dmE=md*dt;
+            const mx=.45*(d<0?-d:d)*q.V/(287*T); if(dmE>mx){ dmE=mx; md=mx*sr; } else if(dmE<-mx){ dmE=-mx; md=-mx*sr; }
+          }
+        }
+        if(q.arm && ph>evo+.03){ q.pk=q.arm*PA*(c.popA||.36)*(c.pop==null?1:Math.min(1.6,c.pop)); q.arm=0; }
+        let pkv=0; if(q.pk>50){ pkv=q.pk*(.55+.45*wn); q.pk*=kPk; }
+        q.F[q.p]=bw*Rp+Zm*md*(1+wn*c.rasp)+pkv;
+        let dmI=0;
+        if(ph>ivo && ph<ivc){
+          let l=Math.sin(3.14159*(ph-ivo)/(ivc-ivo)); l*=l; const A=Ain*l, d=pman-P;
+          if(d>1||d<-1){
+            const m0 = d>0 ? this.fl(pman,310,P,A) : -this.fl(P,T,pman,A);
+            dmI=m0*dt; const mx=.45*(d<0?-d:d)*q.V/(287*T); if(dmI>mx) dmI=mx; else if(dmI<-mx) dmI=-mx;
+            sumI+=dmI*sr;
+          }
+        }
+        const dU=-P*dV+dQ-6*(T-450)*dt+(dmI>0?1005*310:1005*T)*dmI-(dmE>0?1005*T:1005*900)*dmE;
+        let m2=m+dmI-dmE; if(m2<1e-7) m2=1e-7;
+        T=(m*718*T+dU)/(m2*718); if(T<250) T=250; else if(T>3600) T=3600;
+        q.m=m2; q.T=T; q.V=V; bk[q.bank].sum+=q.a;
+      }
+      let o0=0, o1=0; const xm=nb>1?(c.xmix||0):0;
+      for(let b=0;b<nb;b++){ const k=bk[b]; k.ae=k.F[k.p]; }
+      for(let b=0;b<nb;b++){
+        const k=bk[b], pj=2*(k.sum+Yc*k.ac)/(k.cnt+Yc); k.pj=pj;
+        k.F[k.p]=pj-k.ac;
+        /* 머플러: 굵은 통(팽창실)과 꼬리 파이프. 관 굵기가 바뀌는 곳마다 압력파 일부가 되튕겨 특정 음이 줄어든다 */
+        const a1=xm?k.ae*(1-xm)+bk[1-b].ae*xm:k.ae, a2=k.MB[k.mp], a3=k.MF[k.mp], a4=k.TB[k.tp], a5=k.TF[k.tp];
+        k.B[k.p]=R1*a1+(1-R1)*a2; if(++k.p>=k.n) k.p=0;
+        k.MF[k.mp]=(1+R1)*a1-R1*a2;
+        k.lr+=(-R1*a3+(1+R1)*a4-k.lr)*kAb; k.MB[k.mp]=k.lr*.97; if(++k.mp>=k.nm) k.mp=0;          // 통 안 흡음재가 고음을 먹는다
+        k.TF[k.tp]=(1-R1)*a3+R1*a4;
+        k.lo+=(a5-k.lo)*kR; const rb=-Rend*k.lo; k.TB[k.tp]=rb; if(++k.tp>=k.nt) k.tp=0;          // 배기구 끝: 일부는 되돌아오고 나머지가 밖으로 나간다
+        const u=a5-rb, km=1-Math.exp(-6.2832*(c.bright*(.4+.6*thr)+400)/sr);
+        k.l1+=(u-k.l1)*km; k.l2+=(k.l1-k.l2)*km;
+        k.nl+=(wn-k.nl)*.35;
+        const y=(k.l2-k.pv)*dN*c.edge+k.l2*c.body+(wn-k.nl)*(k.l2<0?-k.l2:k.l2)*c.hiss; k.pv=k.l2;
+        if(b) o1=y; else o0=y;
+      }
+      for(let i=0;i<n;i++){ const q=cy[i]; q.B[q.p]=(bk[q.bank].pj-q.a)*.985; if(++q.p>=q.n) q.p=0; }
+      this.il+=(sumI-this.il)*.18; let yi=(this.il-this.ipv)*dN; this.ipv=this.il;
+      yi+=.55*this.IB[this.ip]; this.IB[this.ip]=yi; if(++this.ip>=this.ni) this.ip=0;
+      const rz=yi*.06+irA*this.r1-.9409*this.r2; this.r2=this.r1; this.r1=rz;               // 흡기 박스의 공명
+      this.it+=(yi*.55+rz-this.it)*(1-Math.exp(-6.2832*(300+thr*thr*(c.inOpen||3500))/sr));    // 스로틀이 닫히면 흡기음이 막힌다
+      yi=this.it*Zm*.25*c.intake;
+      if(xm){ const t=o0; o0=o0*(1-xm)+o1*xm; o1=o1*(1-xm)+t*xm; }
+      let l,r; if(nb>1){ l=o0*.8+o1*.45+yi; r=o1*.8+o0*.45+yi; } else { l=r=o0+yi; }
+      { const e=(l*l+r*r)*.5; this.env+=(e-this.env)*(e>this.env?kUp:kEnv); }                               // 자동 음량: 평균 크기만 천천히 맞추고, 밟는 순간의 큰 소리는 그대로 지나가게 둔다
+      const tgt=c.level*(c.offG+(1-c.offG)*thr)*(.5+.5*rn)*(cut?.3:rpm<this.idle*.7?.3+.7*rpm/(this.idle*.7):1); let g=tgt/Math.sqrt(this.env+1); if(g>1e-3) g=1e-3;
+      this.g+=(g-this.g)*kG;
+      l=Math.tanh(l*this.g*1.087)*.92; r=Math.tanh(r*this.g*1.087)*.92;   // 부드러운 한계: 순간 최대음에 여유를 준다
+      if(c.turbo){ const q=this.spool; this.wph+=(1700+q*7200)/sr; if(this.wph>=1) this.wph-=1;
+        this.wl+=(wn-this.wl)*.2; const w=Math.sin(6.283185*this.wph)*q*q*.04+(wn-this.wl)*q*.018; l+=w; r+=w; }
+      L[s]=l; R[s]=r;
+    }
+  }
+}
+/* 음색에 따라 합성기를 고른다 */
+class EngineSel{
+  constructor(sr){ this.d=new EngineEV(sr); this.w=new EnginePhys(sr); this.cur=this.d; this.rpmT=800; this.thrT=0; }
+  setPreset(p,idle,redline){ this.cur=p.phys?this.w:this.d; this.cur.setPreset(p,idle,redline); }
+  burst(n){ if(this.cur===this.w) this.w.bn=Math.min(8,this.w.bn+n); }
+  process(L,R,len){ this.cur.rpmT=this.rpmT; this.cur.thrT=this.thrT; this.cur.process(L,R,len); }
+}
+
+/* ---------- 오디오 그래프 ---------- */
+let A = null;
+function noiseBuffer(ctx, sec){
+  const b = ctx.createBuffer(1, Math.floor(ctx.sampleRate*sec), ctx.sampleRate), d = b.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
+  return b;
+}
+function cabinIR(ctx){        // 실내 반사음: 짧고 어두운 잔향
+  const n=Math.floor(ctx.sampleRate*.14), b=ctx.createBuffer(2,n,ctx.sampleRate);
+  for(let c=0;c<2;c++){ const d=b.getChannelData(c); let lp=0;
+    for(let i=0;i<n;i++){ lp+=((Math.random()*2-1)-lp)*.25; d[i]=lp*Math.exp(-i/(ctx.sampleRate*.03)); } }
+  return b;
+}
+async function buildAudio(){
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx({latencyHint:'interactive'});
+  const master = ctx.createGain(); master.gain.value = 0;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value=-12; comp.ratio.value=3.5; comp.attack.value=.004; comp.release.value=.12;
+  master.connect(comp); comp.connect(ctx.destination);
+  const mix = ctx.createGain(), conv = ctx.createConvolver(), wet = ctx.createGain();
+  conv.buffer = cabinIR(ctx); wet.gain.value = .32;
+  mix.connect(master); mix.connect(conv); conv.connect(wet); wet.connect(master);
+  const f = [0,1,2].map(()=>{ const b=ctx.createBiquadFilter(); b.type='peaking'; b.Q.value=1.4; b.gain.value=4; return b; });
+  const eng = ctx.createGain(); eng.gain.value=.9;
+  f[0].connect(f[1]); f[1].connect(f[2]); f[2].connect(eng); eng.connect(mix);
+
+  // 합성기: 오디오 워클릿을 먼저 시도하고, 막혀 있으면 메인 스레드 처리로 대신한다
+  let node=null, dsp=null;
+  try{
+    const src = EngineEV.toString()+'\n'+EnginePhys.toString()+'\n'+EngineSel.toString()+`
+registerProcessor('engine', class extends AudioWorkletProcessor{
+  constructor(){ super(); this.d=new EngineSel(sampleRate);
+    this.port.onmessage=e=>{ const m=e.data; if(m.p) this.d.setPreset(m.p,m.idle,m.redline); if(m.burst) this.d.burst(m.burst); if(m.rpm!==undefined){ this.d.rpmT=m.rpm; this.d.thrT=m.thr; } }; }
+  process(i,o){ const c=o[0]; this.d.process(c[0], c[1]||c[0], c[0].length); return true; }
+});`;
+    const url = URL.createObjectURL(new Blob([src],{type:'application/javascript'}));
+    await ctx.audioWorklet.addModule(url);
+    node = new AudioWorkletNode(ctx,'engine',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
+  }catch(e){
+    dsp = new EngineSel(ctx.sampleRate);
+    node = ctx.createScriptProcessor(1024,0,2);
+    node.onaudioprocess = ev => dsp.process(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1), ev.outputBuffer.length);
+  }
+  node.connect(f[0]);
+  A = {ctx, master, mix, f, eng, wet, node, dsp, popBuf:noiseBuffer(ctx,.5), hz:0};
+  applyPreset();
+  master.gain.setTargetAtTime(S.vol, ctx.currentTime, .15);
+}
+/* 소리 조절: 슬라이더 값(0~100, 가운데 50이 기본)을 엔진 부품 값의 배율로 바꾼다 */
+const TUNE = [   // [값, 이름, 왼쪽, 오른쪽, 기본 화면에 보일지]
+  ['col','음높이 (배기관 길이)','높게','낮게',1],
+  ['bright','머플러','조용하고 먹먹하게','크고 밝게',1],
+  ['body','저음 (묵직함)','적게','많이',1],
+  ['rasp','거칠기','매끈하게','거칠게',1],
+  ['pop','팝콘음','없음','세게',1],
+  ['run','매니폴드 길이','짧게','길게'],
+  ['edge','날카로움','둥글게','날카롭게'],
+  ['rend','배기관 울림','짧게 끊김','길게 울림'],
+  ['intake','흡기음','적게','많이'],
+  ['cam','캠 (밸브 겹침)','순하게','과격하게'],
+  ['vary','폭발 불규칙성','고르게','들쭉날쭉'],
+  ['offG','페달 뗐을 때 음량','작게','크게'],
+  ['wet','실내 울림','없음','많이']
+];
+const EXTYPE = {base:{}, stock:{muf:1.7,bright:.55,rend:.8,rasp:.6,hiss:.6,level:.85,edge:.8}, sport:{muf:.55,bright:1.5,rasp:1.3,hiss:1.2,level:1.08,edge:1.15},
+  x:{xmix:.5,bright:1.25,edge:1.1}, straight:{muf:.02,bright:2.4,rend:1.25,rasp:1.9,hiss:1.8,level:1.15,edge:1.3,body:.9}};
+const tv = k => { const t=S.tune[S.preset]; return t&&t[k]!=null ? t[k] : 50; };
+const gm = (v,lo,hi) => v<50 ? Math.pow(lo,1-v/50) : Math.pow(hi,(v-50)/50);     // 0→lo배, 50→1배, 100→hi배
+function tuned(P){
+  const d = Object.assign({}, P.dsp); if(!d.phys) return d;
+  const e = EXTYPE[S.ex[S.preset]] || {};
+  for(const k of ['bright','rasp','hiss','level','edge','body']) if(e[k]) d[k]*=e[k];
+  d.xmix = e.xmix||0;
+  d.muf = Math.max(1.02, 1+((d.muf||4)-1)*(e.muf||1)*gm(tv('bright'),2.2,.2));       // 팽창실 굵기: 클수록 조용하다
+  d.col = d.col.map(x=>x*gm(tv('col'),.45,2.2)); d.run = d.run.map(x=>x*gm(tv('run'),.5,2));
+  d.bright *= gm(tv('bright'),.3,3); d.body *= gm(tv('body'),.15,2.5); d.edge *= gm(tv('edge'),.15,2.5);
+  d.rasp *= gm(tv('rasp'),.05,4); d.hiss *= gm(tv('rasp'),.05,4);
+  d.rend = Math.min(.96, Math.max(.1, d.rend*(e.rend||1)*gm(tv('rend'),.35,1.4))); d.rp = Math.min(.985, (d.rp||.93)*gm(tv('rend'),.8,1.06));
+  d.intake *= gm(tv('intake'),.05,4); d.cam = Math.max(0, (d.cam||0)+(tv('cam')-50)*.6);
+  d.vary = (d.vary||1)*gm(tv('vary'),.05,4); d.pop = tv('pop')/50; d.offG = Math.min(1, Math.max(.15, d.offG+(tv('offG')-50)/50*.45));
+  return d;
+}
+function buildTuneUI(){
+  const row = ([k,name,lo,hi])=>`<div class="row"><label class="label" for="t-${k}">${name}<span class="val" id="tv-${k}"></span></label><input type="range" id="t-${k}" min="0" max="100" step="1"><div class="ends"><span>${lo}</span><span>${hi}</span></div></div>`;
+  $('tuneGrid').innerHTML = TUNE.filter(t=>t[4]).map(row).join(''); $('tuneAdv').innerHTML = TUNE.filter(t=>!t[4]).map(row).join('');
+  TUNE.forEach(([k])=> $('t-'+k).addEventListener('input', e=>{ (S.tune[S.preset]=S.tune[S.preset]||{})[k]=+e.target.value; syncTuneUI(); applyPreset(); save(); }));
+  $('exType').addEventListener('change', e=>{ S.ex[S.preset]=e.target.value; applyPreset(); save(); });
+  $('tuneReset').addEventListener('click', ()=>{ delete S.tune[S.preset]; delete S.ex[S.preset]; syncTuneUI(); applyPreset(); save(); });
+  syncTuneUI();
+}
+function syncTuneUI(){
+  const ev = !PRESETS[S.preset].dsp.phys;
+  TUNE.forEach(([k])=>{ const v=tv(k), el=$('t-'+k); el.value=v; el.disabled = ev && k!=='wet'; $('tv-'+k).textContent = v===50?'기본':(v>50?'+':'')+(v-50); });
+  $('exType').value = S.ex[S.preset]||'base'; $('exType').disabled = ev;
+  $('tuneNote').textContent = ev ? '전기 터빈 음색은 실내 울림만 조절할 수 있습니다.' : '가운데가 기본값입니다. 음색마다 따로 저장됩니다.';
+}
+function applyPreset(){
+  if(!A) return; const P = PRESETS[S.preset], D = tuned(P);
+  A.wet.gain.setTargetAtTime(.32*tv('wet')/50, A.ctx.currentTime, .05);
+  if(A.dsp) A.dsp.setPreset(D,P.idle,P.redline); else A.node.port.postMessage({p:D,idle:P.idle,redline:P.redline});
+  A.f.forEach((b,i)=>{ b.frequency.setTargetAtTime(P.formants[i], A.ctx.currentTime, .03); b.gain.value = P.fg!=null ? P.fg : 4; });
+}
+function burble(n){            // 팝콘음: 배기 매니폴드 안에서 남은 연료가 터지는 것으로 엔진 계산에 넣는다
+  if(!A) return; const P = PRESETS[S.preset], k = Math.min(1.5,tv('pop')/50);
+  if(n==null) n = Math.round(((P.popCount||3)*.6+Math.random()*2)*k);
+  if(n<1 || k<=0) return;
+  if(A.dsp) A.dsp.burst(n); else A.node.port.postMessage({burst:n});
+}
+function starter(tc, cyl){     // 시동 부속음: 솔레노이드 철컥, 스타터 모터(압축마다 처짐), 풀리며 감속
+  if(!A) return; const ctx=A.ctx, t0=ctx.currentTime+.02, out=A.mix;
+  const burst=(t,d,f,q,g,type)=>{ const n=ctx.createBufferSource(); n.buffer=A.popBuf; const bp=ctx.createBiquadFilter(); bp.type=type||'bandpass'; bp.frequency.value=f; bp.Q.value=q;
+    const gg=ctx.createGain(); gg.gain.setValueAtTime(g,t); gg.gain.exponentialRampToValueAtTime(.0005,t+d); n.connect(bp); bp.connect(gg); gg.connect(out); n.start(t,Math.random()*.3,d+.02); };
+  const ts=t0+.06, te=t0+tc+.06;                                                // 스타터 구간
+  burst(ts,.05,2400,2,.1); burst(ts,.09,140,1.5,.25,'lowpass');                   // 솔레노이드 철컥
+  const o1=ctx.createOscillator(), o2=ctx.createOscillator(), g=ctx.createGain(), bp=ctx.createBiquadFilter(), g2=ctx.createGain();
+  o1.type='sawtooth'; o2.type='square'; g2.gain.value=.35; bp.type='bandpass'; bp.frequency.value=1700; bp.Q.value=.8;
+  for(const [o,m] of [[o1,1],[o2,2.47]]){ o.frequency.setValueAtTime(150*m,ts); o.frequency.exponentialRampToValueAtTime(410*m,ts+.11); o.frequency.setValueAtTime(410*m,te-.28);
+    o.frequency.linearRampToValueAtTime(520*m,te); o.frequency.exponentialRampToValueAtTime(140*m,te+.3); }       // 엔진이 붙으면 풀리며 감속
+  const lfo=ctx.createOscillator(), lg=ctx.createGain(), la=ctx.createGain(); lfo.frequency.value=235*cyl/120; lg.gain.value=34; la.gain.value=.013;
+  lfo.connect(lg); lg.connect(o1.frequency); lfo.connect(la); la.connect(g.gain);                                   // 압축 행정마다 처지는 리듬
+  g.gain.setValueAtTime(0,ts); g.gain.linearRampToValueAtTime(.05,ts+.03); g.gain.setValueAtTime(.05,te); g.gain.exponentialRampToValueAtTime(.001,te+.3);
+  o1.connect(bp); o2.connect(g2); g2.connect(bp); bp.connect(g); g.connect(out);
+  const gn=ctx.createBufferSource(); gn.buffer=A.popBuf; gn.loop=true; const gf=ctx.createBiquadFilter(); gf.type='highpass'; gf.frequency.value=2500; const gg=ctx.createGain(); gg.gain.value=.5;
+  gn.connect(gf); gf.connect(gg); gg.connect(g);                                                                    // 기어 물리는 쇳소리
+  [o1,o2,lfo,gn].forEach(x=>{ x.start(ts); x.stop(te+.35); });
+  burst(te,.04,1900,2,.06);                                                       // 스타터 풀리는 소리
+}
+function blowOff(){           // 터보 블로오프 밸브
+  if(!A) return; const ctx=A.ctx, t=ctx.currentTime+.03;
+  const src=ctx.createBufferSource(); src.buffer=A.popBuf;
+  const bp=ctx.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=.8;
+  bp.frequency.setValueAtTime(5200,t); bp.frequency.exponentialRampToValueAtTime(2200,t+.3);
+  const g=ctx.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.22,t+.012); g.gain.exponentialRampToValueAtTime(.001,t+.34);
+  src.connect(bp); bp.connect(g); g.connect(A.mix); src.start(t,0,.4);
+}
+function updateAudio(now, audioThr){
+  if(!A) return; const P=PRESETS[S.preset];
+  if(A.dsp){ A.dsp.rpmT=S.rpm; A.dsp.thrT=audioThr; } else A.node.port.postMessage({rpm:S.rpm,thr:audioThr});
+  A.eng.gain.setTargetAtTime(now < S.shiftCutUntil ? .22 : .9, A.ctx.currentTime, .012);
+  A.hz = P.ev ? S.rpm/60*3 : S.rpm/120*P.cyl;
+}
+
+/* 실차 회전수 변환: 내 차의 공회전~최대 회전수를 고른 음색의 공회전~레드라인으로 늘려 준다 */
+function mapRpm(r, P){
+  if(!S.map) return r;
+  const ci=S.carIdle, cm=Math.max(ci+1000, S.carMax);
+  if(r<=ci) return r/ci*P.idle;
+  return P.idle+Math.min(1.03,(r-ci)/(cm-ci))*(P.redline-P.idle);
+}
+/* ---------- 가상 주행 ---------- */
+function step(dt, now){
+  const P = PRESETS[S.preset]; S.stepAt = now;
+  if(S.live){   // 실차: 동글에서 읽은 값 사용. 다음 값이 올 때까지는 변화 추세로 이어 붙인다
+    const el = Math.min(.1,(now-OBD.t)/1000);
+    const target = S.running ? mapRpm(Math.max(0, OBD.rpm + OBD.rpmRate*el*.8), P) : 0;
+    S.rpm += (target-S.rpm)*(1-Math.exp(-dt/.03));
+    S.v = OBD.kmh/3.6;
+    const thr = S.running ? Math.max(OBD.thr, Math.min(1, Math.max(0, OBD.rpmRate/2500))) : 0;
+    const lift = S.running && S.prevThr>.5 && thr<.08, rnow=(S.rpm-P.idle)/(P.redline-P.idle);
+    if(lift && S.pops && P.pops && rnow>.3) burble();
+    if(lift && P.dsp.turbo && rnow>.25) blowOff();
+    S.prevThr = thr;
+    updateAudio(now, thr);
+    return thr;
+  }
+  let thr = Math.max(S.thr, S.kThr), brake = Math.max(S.brake, S.kBrake);
+  if(!S.running){ thr=0; }
+  if(S.running && now<S.startUntil){
+    /* 시동 순서: 스타터가 물리며 압축 행정마다 출렁이며 회전 → 첫 폭발 몇 번이 더듬거리며 붙음
+       → 회전수가 치솟음 → 살짝 내려앉았다가 냉간 고공회전 → 서서히 공회전 */
+    const t=(now-S.startAt)/1000, tc=S.startCatch, hi=P.idle+320; let at=0; S.v=0;
+    if(t<.06){ S.rpm=0; at=-1; }
+    else if(t<tc-.28){ const u=t-.06, base=235*Math.min(1,u/.1), f=235*P.cyl/120;           // 연료 없이 크랭킹
+      S.rpm=base*(1-.2*Math.abs(Math.sin(Math.PI*f*u))); at=-1; }
+    else if(t<tc){ const u=(t-(tc-.28))/.28, f=235*P.cyl/120;                                // 첫 폭발: 불규칙하게 붙는다
+      S.rpm=235+u*u*260+Math.sin(Math.PI*f*t)*30*(1-u)+(Math.random()-.5)*50; at=.15+.3*u; }
+    else if(t<tc+.5){ const u=(t-tc)/.5, pk=Math.min(5000,P.redline-600); at=1; S.rpm=480+(pk-480)*(u+.15*u*(1-u)); }   // 와앙: 한 번에 치고 올라간다
+    else if(t<tc+3.1){ const u=t-tc-.5, pk=Math.min(5000,P.redline-600); S.rpm=hi+(pk-hi)*Math.exp(-u/.55)+Math.sin(now/61)*5; }      // 정점에서 바로 페달을 놓은 것처럼 떨어진다
+    else { const u=t-tc-3.1; S.rpm += (P.idle+320*Math.exp(-u/1.6)-S.rpm)*(1-Math.exp(-dt/.2)); S.rpm+=Math.sin(now/90)*4; }
+    if(t>tc+.9 && Math.max(S.thr,S.kThr)>.05) S.startUntil=0;                                // 페달을 밟으면 바로 넘겨준다
+    S.prevThr=0; updateAudio(now, at); return at;
+  }
+  let eff = now < S.limitUntil ? 0 : thr;
+  let target;
+  if(S.mode==='P' || !S.running){
+    S.v = Math.max(0, S.v - 6*dt);
+    target = S.running ? P.idle + eff*(P.redline+250-P.idle) : 0;
+    const tau = target>S.rpm ? .22 : .45;
+    S.rpm += (target-S.rpm)*(1-Math.exp(-dt/tau));
+    if(S.running && S.rpm>=P.redline){ S.limitUntil = now+70; if(S.pops && P.pops && Math.random()<.5) burble(1); }
+  }else{
+    // 가속도: 저속은 접지 한계, 고속은 출력 한계
+    const v = S.v;
+    let a = eff * Math.min(8.5, 450000/(2200*Math.max(v,4)));
+    if(v>=V_MAX) a = Math.min(a,0);
+    a -= .00017*v*v + (v>.1?.12:0);          // 공기저항, 구름저항
+    if(eff<.02 && v>.5) a -= 1.3;            // 회생제동
+    a -= brake*9.5;
+    S.v = Math.max(0, v + a*dt);
+    const kmh = S.v*3.6;
+    if(P.ev){
+      target = P.idle + kmh/270*(P.redline-P.idle)*.92 + eff*450;
+      S.gear = 0;
+    }else{
+      const since = now - S.lastShift;
+      let r = Math.max(P.idle, kmh/GEAR_TOP[S.gear]*P.redline);
+      const up = 2600 + eff*(P.redline-300-2600), down = 1300 + eff*2200;
+      if(since>320){
+        if(r>up && S.gear<7){ S.gear++; S.lastShift=now; S.shiftCutUntil=now+75;
+          if(eff>.7 && S.pops && P.pops) burble(1); }
+        else if(r<down && S.gear>0){ S.gear--; S.lastShift=now; if(brake>.1||eff<.05) S.blipUntil=now+130; }
+        r = Math.max(P.idle, kmh/GEAR_TOP[S.gear]*P.redline);
+      }
+      if(S.gear===0) r = Math.max(r, P.idle + eff*1700); // 출발 시 클러치 슬립
+      target = Math.min(r, P.redline+150);
+    }
+    S.rpm += (target-S.rpm)*(1-Math.exp(-dt/.07));
+  }
+  if(S.running && S.rpm < P.idle+200) S.rpm += Math.sin(now/90)*4; // 공회전 흔들림
+  // 페달을 급히 뗄 때 팝콘음
+  const lift = S.running && S.prevThr>.5 && thr<.06, rnow=(S.rpm-P.idle)/(P.redline-P.idle);
+  if(lift && S.pops && P.pops && rnow>.4) burble();
+  if(lift && P.dsp.turbo && rnow>.3) blowOff();
+  S.prevThr = thr;
+  let audioThr = eff; if(now < S.blipUntil) audioThr = Math.max(audioThr,.55);
+  updateAudio(now, audioThr);
+  return thr;
+}
+
+/* ---------- 계기판 ---------- */
+const cv = $('tach'), g2 = cv.getContext('2d');
+const css = getComputedStyle(document.documentElement);
+const C = {line:css.getPropertyValue('--line').trim(), ink:css.getPropertyValue('--ink').trim(), muted:css.getPropertyValue('--muted').trim(), accent:css.getPropertyValue('--accent').trim(), hot:css.getPropertyValue('--hot').trim()};
+function sizeCanvas(){ const r=cv.getBoundingClientRect(), d=Math.min(2,window.devicePixelRatio||1); cv.width=Math.round(r.width*d); cv.height=Math.round(r.height*d); }
+function drawTach(){
+  const P=PRESETS[S.preset], w=cv.width, h=cv.height; if(!w) return;
+  const d=w/cv.getBoundingClientRect().width || 1;
+  const cx=w/2, cy=h*.56, R=Math.min(w/2, h*.56)-10*d;
+  const a0=Math.PI*.75, sweep=Math.PI*1.5, max=Math.ceil(P.redline/1000)+1;
+  const ang = v => a0 + sweep*Math.min(1,Math.max(0,v/(max*1000)));
+  g2.clearRect(0,0,w,h); g2.lineCap='butt';
+  g2.lineWidth=10*d; g2.strokeStyle=C.line; g2.beginPath(); g2.arc(cx,cy,R,a0,a0+sweep); g2.stroke();
+  g2.strokeStyle=C.hot; g2.globalAlpha=.55; g2.beginPath(); g2.arc(cx,cy,R,ang(P.redline),a0+sweep); g2.stroke(); g2.globalAlpha=1;
+  g2.strokeStyle = S.rpm>=P.redline-150 ? C.hot : C.accent;
+  g2.beginPath(); g2.arc(cx,cy,R,a0,ang(S.rpm)); g2.stroke();
+  g2.font=`600 ${13*d}px "Chakra Petch",sans-serif`; g2.textAlign='center'; g2.textBaseline='middle';
+  for(let i=0;i<=max;i++){
+    const a=ang(i*1000), c=Math.cos(a), s=Math.sin(a);
+    g2.strokeStyle=C.muted; g2.lineWidth=2*d; g2.beginPath(); g2.moveTo(cx+c*(R-9*d),cy+s*(R-9*d)); g2.lineTo(cx+c*(R-17*d),cy+s*(R-17*d)); g2.stroke();
+    g2.fillStyle = i*1000>=P.redline ? C.hot : C.muted; g2.fillText(String(i), cx+c*(R-30*d), cy+s*(R-30*d));
+  }
+  const a=ang(S.rpm); g2.strokeStyle=C.ink; g2.lineWidth=3*d; g2.lineCap='round';
+  g2.beginPath(); g2.moveTo(cx+Math.cos(a)*(R-44*d),cy+Math.sin(a)*(R-44*d)); g2.lineTo(cx+Math.cos(a)*(R+4*d),cy+Math.sin(a)*(R+4*d)); g2.stroke();
+}
+function drawUI(thr){
+  const P=PRESETS[S.preset];
+  drawTach();
+  $('speed').textContent = Math.round(S.v*3.6);
+  $('gear').textContent = !S.running ? 'OFF' : S.live ? '실차' : S.mode==='P' ? 'P' : P.ev ? 'D' : 'D'+(S.gear+1);
+  $('rpmTxt').textContent = Math.round(S.rpm/10)*10;
+  $('thrTxt').textContent = Math.round(thr*100)+'%';
+  $('thrBar').style.width = (thr*100)+'%';
+  $('hzTxt').textContent = S.running && A ? Math.round(A.hz||0) : 0;
+  $('gas').querySelector('i').style.height = (thr*100)+'%';
+  $('gas').setAttribute('aria-valuenow', Math.round(thr*100));
+}
+
+/* ---------- 루프 ---------- */
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(.05,(now-last)/1000); last = now;
+  const thr = step(dt, now); drawUI(thr);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- 입력 ---------- */
+function bindPedal(el, key, analog){
+  const set = e => { const r=el.getBoundingClientRect();
+    S[key] = analog ? Math.min(1,Math.max(.12,(r.bottom-e.clientY)/(r.height*.85))) : 1;
+    el.classList.add('on'); if(!analog) el.querySelector('i').style.height='100%'; };
+  const clear = () => { S[key]=0; el.classList.remove('on'); if(!analog) el.querySelector('i').style.height='0'; };
+  el.addEventListener('pointerdown', e=>{ e.preventDefault(); try{el.setPointerCapture(e.pointerId);}catch(_){} set(e); });
+  el.addEventListener('pointermove', e=>{ if(S[key]>0 && e.buttons!==0 || e.pointerType==='touch' && S[key]>0) set(e); });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(n=> el.addEventListener(n, clear));
+  el.addEventListener('contextmenu', e=>e.preventDefault());
+}
+bindPedal($('gas'),'thr',true); bindPedal($('brake'),'brake',false);
+const keyMap = {ArrowUp:'kThr', w:'kThr', W:'kThr', ArrowDown:'kBrake', s:'kBrake', S:'kBrake'};
+addEventListener('keydown', e=>{ const k=keyMap[e.key]; if(k && !e.metaKey && !e.ctrlKey){ if(e.target.matches('input[type=range]')) return; S[k]=1; e.preventDefault(); } });
+addEventListener('keyup', e=>{ const k=keyMap[e.key]; if(k) S[k]=0; });
+addEventListener('blur', ()=>{ S.kThr=S.kBrake=S.thr=S.brake=0; });
+
+$('power').addEventListener('click', async ()=>{
+  const b=$('power');
+  if(!S.running){
+    try{ await buildAudio(); await A.ctx.resume(); }
+    catch(e){ A=null; b.textContent='이 브라우저에서 소리를 켤 수 없습니다'; return; }
+    S.running=true; S.rpm=200; if(!PRESETS[S.preset].ev && !S.live){ const P0=PRESETS[S.preset]; S.startAt=performance.now(); S.startCatch=.06+.62+Math.random()*.3; S.startFlare=({i4:.30,v6:.36,v8:.27,v8hr:.36,v12:.40})[S.preset]||.3; S.startUntil=S.startAt+(S.startCatch+6)*1000; starter(S.startCatch, P0.cyl); } b.textContent='시동 끄기'; b.setAttribute('aria-pressed','true');
+  }else{
+    S.running=false; b.textContent='시동 걸기'; b.setAttribute('aria-pressed','false');
+    const a=A; A=null; if(a){ a.master.gain.setTargetAtTime(0,a.ctx.currentTime,.05); setTimeout(()=>a.ctx.close().catch(()=>{}),300); }
+  }
+});
+document.querySelectorAll('input[name=preset]').forEach(r=> r.addEventListener('change', ()=>{ S.preset=r.value; S.gear=Math.min(S.gear,7); syncTuneUI(); syncMapUI(); applyPreset(); save(); }));
+document.querySelectorAll('input[name=mode]').forEach(r=> r.addEventListener('change', ()=>{ S.mode=r.value; }));
+$('pops').addEventListener('change', e=>{ S.pops=e.target.checked; save(); });
+$('vol').addEventListener('input', e=>{ S.vol=e.target.value/100; if(A) A.master.gain.setTargetAtTime(S.vol, A.ctx.currentTime, .03); save(); });
+document.addEventListener('visibilitychange', ()=>{ if(A && !S.live){ document.hidden ? A.ctx.suspend() : A.ctx.resume(); } });
+
+/* ---------- 실차 연결 (OBD2 BLE 동글) ---------- */
+const OBD = {dev:null, tx:null, wnr:false, buf:'', waiter:null, on:false, rpm:0, rpmRate:0, t:0, thr:0, thrMin:18, thrMax:70, kmh:0, lock:null};
+// 동글마다 통신 채널 식별값이 다르다. 목록에 없는 동글은 여기에 값을 추가해야 연결된다
+const BLE_SERVICES = [0xfff0,0xffe0,0x18f0,0xffb0,'6e400001-b5a3-f393-e0a9-e50e24dcca9e','e7810a71-73ae-499d-8c15-faa9aef0c3f2','49535343-fe7d-4ae5-8fa9-9fafd205e455'];
+function obdStatus(t){ $('obdStatus').textContent = t; }
+function obdRx(e){
+  const v=e.target.value; let str=''; for(let i=0;i<v.byteLength;i++) str+=String.fromCharCode(v.getUint8(i));
+  OBD.buf+=str; const k=OBD.buf.indexOf('>');
+  if(k>=0 && OBD.waiter){ const r=OBD.buf.slice(0,k); OBD.buf=''; const w=OBD.waiter; OBD.waiter=null; w(r); }
+}
+function obdCmd(cmd, ms){
+  return new Promise((res,rej)=>{
+    OBD.buf='';
+    const to=setTimeout(()=>{ OBD.waiter=null; rej(new Error('응답 없음 ('+cmd+')')); }, ms||1500);
+    OBD.waiter=r=>{ clearTimeout(to); res(r.replace(/\s/g,'').toUpperCase()); };
+    const data=new TextEncoder().encode(cmd+'\r');
+    (OBD.wnr ? OBD.tx.writeValueWithoutResponse(data) : OBD.tx.writeValue(data)).catch(e=>{ clearTimeout(to); OBD.waiter=null; rej(e); });
+  });
+}
+function setLiveUI(on){
+  $('obdBtn').textContent = on ? '연결 끊기' : '동글 연결';
+  $('pedals').classList.toggle('off', on);
+  if(!on) $('obdRate').textContent='';
+}
+function obdStop(msg){
+  const was=OBD.on; OBD.on=false; S.live=false; OBD.t=0; OBD.rpmRate=0; setLiveUI(false);
+  try{ if(OBD.dev && OBD.dev.gatt.connected) OBD.dev.gatt.disconnect(); }catch(e){}
+  try{ if(OBD.lock) OBD.lock.release(); }catch(e){} OBD.lock=null;
+  if(msg) obdStatus(msg); else if(was) obdStatus('연결을 끊었습니다.');
+}
+async function obdConnect(){
+  if(!navigator.bluetooth){ obdStatus('이 화면에서는 블루투스를 쓸 수 없습니다. 일반 웹 주소에 올린 페이지를 안드로이드 크롬으로 열어야 합니다.'); return; }
+  try{
+    obdStatus('목록에서 동글을 고르세요.');
+    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:BLE_SERVICES});
+    obdStatus('동글에 연결하는 중입니다.');
+    const gatt=await dev.gatt.connect(); const svcs=await gatt.getPrimaryServices(); let rx=null, tx=null;
+    for(const sv of svcs){
+      rx=tx=null;
+      for(const c of await sv.getCharacteristics()){
+        if(!rx && (c.properties.notify||c.properties.indicate)) rx=c;
+        if(!tx && (c.properties.writeWithoutResponse||c.properties.write)) tx=c;
+      }
+      if(rx&&tx) break;
+    }
+    if(!rx||!tx) throw new Error('동글의 통신 채널을 찾지 못했습니다. 동글 모델명을 알려 주세요.');
+    OBD.dev=dev; OBD.tx=tx; OBD.wnr=!!tx.properties.writeWithoutResponse;
+    rx.addEventListener('characteristicvaluechanged', obdRx); await rx.startNotifications();
+    dev.addEventListener('gattserverdisconnected', ()=>{ if(OBD.on) obdStop('동글과 연결이 끊어졌습니다. 다시 연결하세요.'); });
+    obdStatus('동글을 준비하는 중입니다.');
+    await obdCmd('ATZ',3000).catch(()=>{});
+    for(const c of ['ATE0','ATL0','ATS0','ATH0','ATAT2','ATSP0']) await obdCmd(c);
+    obdStatus('차량 응답을 확인하는 중입니다. 차 시동이 켜져 있어야 합니다.');
+    const r=await obdCmd('0100',12000);
+    if(r.indexOf('4100')<0) throw new Error('차량이 응답하지 않습니다. 시동을 켜고 다시 시도하세요.');
+    OBD.on=true; S.live=true; setLiveUI(true);
+    try{ OBD.lock=await navigator.wakeLock.request('screen'); }catch(e){}
+    obdStatus(S.running ? '연결됨. 실제 RPM으로 소리를 냅니다.' : '연결됨. 위의 시동 걸기를 누르면 소리가 납니다.');
+    obdLoop();
+  }catch(e){ obdStop('연결 실패: '+(e && e.message || e)); }
+}
+async function obdLoop(){
+  let n=0, cnt=0, t0=performance.now(), one=true;   // one: 응답 1개만 기다리게 해서 읽기 속도를 높임
+  while(OBD.on){
+    try{
+      const r=await obdCmd(one?'010C1':'010C',800), m=r.match(/410C([0-9A-F]{4})/);
+      if(m){
+        const rpm=parseInt(m[1],16)/4, now=performance.now();
+        if(OBD.t){ const rate=(rpm-OBD.rpm)/Math.max(.01,(now-OBD.t)/1000); OBD.rpmRate+=(rate-OBD.rpmRate)*.5; }
+        OBD.rpm=rpm; OBD.t=now; cnt++;
+      }else if(one && r.indexOf('?')>=0) one=false;
+      n++;
+      if(n%4===0){
+        const q=await obdCmd(one?'01111':'0111',800), k=q.match(/4111([0-9A-F]{2})/);
+        if(k){ const pc=parseInt(k[1],16)*100/255; OBD.thrMin=Math.min(OBD.thrMin,pc); OBD.thrMax=Math.max(OBD.thrMax,pc);
+          OBD.thr=Math.min(1,Math.max(0,(pc-OBD.thrMin-1.5)/(OBD.thrMax-OBD.thrMin-1.5))); }
+      }
+      if(n%16===8){
+        const q=await obdCmd(one?'010D1':'010D',800), k=q.match(/410D([0-9A-F]{2})/);
+        if(k) OBD.kmh=parseInt(k[1],16);
+      }
+    }catch(e){ if(!OBD.on) break; }
+    const now=performance.now();
+    if(now-S.stepAt>70){ step(Math.min(.2,(now-S.stepAt)/1000), now); }   // 화면이 꺼지거나 다른 앱이 앞에 있어 화면 갱신이 멈춰도 소리는 계속 따라간다
+    if(now-t0>=1000){ $('obdRate').textContent='RPM 읽기: 초당 '+Math.round(cnt*1000/(now-t0))+'회'; cnt=0; t0=now; }
+  }
+}
+$('obdBtn').addEventListener('click', ()=>{ if(OBD.on) obdStop(); else obdConnect(); });
+function syncMapUI(){
+  $('mapOn').checked=S.map; $('carIdle').value=S.carIdle; $('carMax').value=S.carMax;
+  const P=PRESETS[S.preset], ex=Math.round(mapRpm(2000,P)/10)*10;
+  $('mapHint').textContent = S.map ? '예: 내 차가 2,000rpm일 때 이 음색은 '+ex.toLocaleString()+'rpm 소리를 냅니다. 최대 회전수를 낮게 적을수록 소리가 더 빨리 올라갑니다.' : '꺼짐: 내 차의 회전수를 그대로 씁니다.';
+}
+$('mapOn').addEventListener('change', e=>{ S.map=e.target.checked; syncMapUI(); save(); });
+$('carIdle').addEventListener('change', e=>{ const v=+e.target.value; if(v>=400&&v<=1500) S.carIdle=v; syncMapUI(); save(); });
+$('carMax').addEventListener('change', e=>{ const v=+e.target.value; if(v>=2500&&v<=9000) S.carMax=v; syncMapUI(); save(); });
+
+/* ---------- 시작 ---------- */
+function start(d){
+  d = d||{};
+  if(PRESETS[d.preset]) S.preset=d.preset; if(d.mode==='P'||d.mode==='D') S.mode=d.mode;
+  if(typeof d.pops==='boolean') S.pops=d.pops; if(d.vol>=0&&d.vol<=1) S.vol=d.vol;
+  $('p-'+S.preset).checked=true; $(S.mode==='P'?'m-p':'m-d').checked=true;
+  $('pops').checked=S.pops; $('vol').value=Math.round(S.vol*100); buildTuneUI(); syncMapUI();
+  sizeCanvas(); addEventListener('resize', sizeCanvas);
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(sizeCanvas);
+  requestAnimationFrame(t=>{ last=t; frame(t); });
+}
+const hot = window.claude && window.claude.hot;
+if(hot && hot.snapshot) hot.snapshot(()=>({preset:S.preset, mode:S.mode, pops:S.pops, vol:S.vol, tune:S.tune, ex:S.ex}));
+if(hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
+</script>
+</body>
+</html>
