@@ -164,14 +164,8 @@ button{font:inherit;color:inherit;cursor:pointer}
       <div class="tbar">
         <label class="label" for="exType">배기 프리셋</label>
         <select id="exType">
-          <optgroup label="기본 구성" id="exGeneric">
-            <option value="base">기본</option>
-            <option value="stock">순정 머플러 (조용하고 부드럽게)</option>
-            <option value="sport">스포츠 머플러 (크고 선명하게)</option>
-            <option value="x">X파이프 (좌우 배기를 섞어 매끈하게)</option>
-            <option value="straight">직관 (머플러 없이 크고 거칠게)</option>
-          </optgroup>
-          <optgroup label="브랜드 풍 (슬라이더가 함께 바뀜)" id="exBrand"></optgroup>
+          <option value="base">순정</option>
+          <optgroup label="브랜드 풍" id="exBrand"></optgroup>
         </select>
         <button type="button" id="tuneReset">이 음색 초기화</button>
       </div>
@@ -240,7 +234,7 @@ const S = {preset:'i4', mode:'D', pops:true, vol:.7, tune:{}, ex:{}, brand:{}, m
   v:0, gear:0, rpm:0, stepAt:0, startAt:0, startUntil:0, startCatch:1, startFlare:.3, lastShift:0, shiftCutUntil:0, blipUntil:0, limitUntil:0, prevThr:0};
 const $ = id => document.getElementById(id);
 try{ const s = JSON.parse(localStorage.getItem('exhaust-sim')||'{}');
-  if(PRESETS[s.preset]) S.preset=s.preset; if(typeof s.pops==='boolean') S.pops=s.pops; if(s.vol>=0&&s.vol<=1) S.vol=s.vol; if(s.tune&&typeof s.tune==='object') S.tune=s.tune; if(s.ex&&typeof s.ex==='object') S.ex=s.ex; if(s.brand&&typeof s.brand==='object') S.brand=s.brand; if(typeof s.map==='boolean') S.map=s.map; if(s.carIdle>=400&&s.carIdle<=1500) S.carIdle=s.carIdle; if(s.carMax>=2500&&s.carMax<=9000) S.carMax=s.carMax;
+  if(PRESETS[s.preset]) S.preset=s.preset; if(typeof s.pops==='boolean') S.pops=s.pops; if(s.vol>=0&&s.vol<=1) S.vol=s.vol; if(s.tune&&typeof s.tune==='object') S.tune=s.tune; if(s.ex&&typeof s.ex==='object') S.ex=s.ex; if(s.brand&&typeof s.brand==='object') S.brand=s.brand; for(const k in S.ex) if(!S.brand[k]) delete S.ex[k]; if(typeof s.map==='boolean') S.map=s.map; if(s.carIdle>=400&&s.carIdle<=1500) S.carIdle=s.carIdle; if(s.carMax>=2500&&s.carMax<=9000) S.carMax=s.carMax;
 }catch(e){}
 function save(){ try{ localStorage.setItem('exhaust-sim', JSON.stringify({preset:S.preset,pops:S.pops,vol:S.vol,tune:S.tune,ex:S.ex,brand:S.brand,map:S.map,carIdle:S.carIdle,carMax:S.carMax})); }catch(e){} }
 
@@ -278,7 +272,7 @@ class EngineEV{
 class EnginePhys{
   constructor(sr){
     this.sr=sr; this.rpm=800; this.thr=0; this.rpmT=800; this.thrT=0; this.cp=0; this.seed=24680135;
-    this.idle=800; this.redline=7000; this.c=null; this.env=1e9; this.g=0; this.bn=0; this.spool=0; this.wph=0; this.wl=0;
+    this.idle=800; this.redline=7000; this.c=null; this.env=1e9; this.g=0; this.bn=0; this.n1=0; this.n2=0; this.n3=0; this.n4=0; this.spool=0; this.wph=0; this.wl=0;
   }
   rnd(){ this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0; return this.seed/2147483648-1; }
   vol(ph){ const th=ph*12.566371, s=Math.sin(th), r=this.r; return this.Vc+this.Ap*(r*(1-Math.cos(th))+this.rod-Math.sqrt(this.rod*this.rod-r*r*s*s)); }
@@ -319,7 +313,7 @@ class EnginePhys{
       let pman=PA*(.30+.70*thr);
       if(c.turbo){ this.spool+=(thr*(.25+.75*rn)-this.spool)*ksp; pman+=PA*(c.boost||.8)*this.spool; }
       for(let b=0;b<nb;b++){ bk[b].sum=0; bk[b].ac=bk[b].B[bk[b].p]; }
-      const wn=this.rnd();
+      const wn=this.rnd(); this.n1+=(wn-this.n1)*.16; this.n3+=(this.n1-this.n3)*.16; this.n4+=(this.n3-this.n4)*.16; this.n2+=(this.n4-this.n2)*.03; const nz=(this.n4-this.n2)*3;   // 거칠기용 잡음: 고음 '시' 소리가 나지 않게 중음 대역만 쓴다
       for(let i=0;i<n;i++){
         const q=cy[i]; let ph=this.cp+q.off; if(ph>=1) ph-=1;
         if(ph<q.prev){                                   // 새 사이클: 갇힌 공기량만큼 연소 에너지를 정한다
@@ -347,8 +341,8 @@ class EnginePhys{
           }
         }
         if(q.arm && ph>evo+.03){ q.pk=q.arm*PA*.36*(c.popAmp==null?1.5:c.popAmp); q.arm=0; }
-        let pkv=0; if(q.pk>50){ pkv=q.pk*(.55+.45*wn); q.pk*=kPk; }
-        q.F[q.p]=bw*Rp+Zm*md*(1+wn*c.rasp)+pkv;
+        let pkv=0; if(q.pk>50){ pkv=q.pk*(.6+.8*nz); q.pk*=kPk; }
+        q.F[q.p]=bw*Rp+Zm*md*(1+nz*c.rasp)+pkv;
         let dmI=0;
         if(ph>ivo && ph<ivc){
           let l=Math.sin(3.14159*(ph-ivo)/(ivc-ivo)); l*=l; const A=Ain*l, d=pman-P;
@@ -374,10 +368,9 @@ class EnginePhys{
         k.lr+=(-R1*a3+(1+R1)*a4-k.lr)*kAb; k.MB[k.mp]=k.lr*.97; if(++k.mp>=k.nm) k.mp=0;          // 통 안 흡음재가 고음을 먹는다
         k.TF[k.tp]=(1-R1)*a3+R1*a4;
         k.lo+=(a5-k.lo)*kR; const rb=-Rend*k.lo; k.TB[k.tp]=rb; if(++k.tp>=k.nt) k.tp=0;          // 배기구 끝: 일부는 되돌아오고 나머지가 밖으로 나간다
-        const u=a5-rb, km=1-Math.exp(-6.2832*(c.bright*(.4+.6*thr)+400)/sr);
+        const u=a5-rb, km=1-Math.exp(-6.2832*Math.min(9500,c.bright*(.4+.6*thr)+400)/sr);
         k.l1+=(u-k.l1)*km; k.l2+=(k.l1-k.l2)*km;
-        k.nl+=(wn-k.nl)*.35;
-        const y=(k.l2-k.pv)*dN*c.edge+k.l2*c.body+(wn-k.nl)*(k.l2<0?-k.l2:k.l2)*c.hiss; k.pv=k.l2;
+        const y=(k.l2-k.pv)*dN*c.edge+k.l2*c.body+nz*(k.l2<0?-k.l2:k.l2)*c.hiss*.5; k.pv=k.l2;
         if(b) o1=y; else o0=y;
       }
       for(let i=0;i<n;i++){ const q=cy[i]; q.B[q.p]=(bk[q.bank].pj-q.a)*.985; if(++q.p>=q.n) q.p=0; }
@@ -416,7 +409,7 @@ function tunnelIR(ctx){       // 터널: 벽에 부딪혀 돌아오는 또렷한
   return b;
 }
 function hypeCurve(a){         // 포화 곡선: 연출이 셀수록 소리가 두껍고 거칠어진다
-  const n=1024, c=new Float32Array(n), k=1+a*5; for(let i=0;i<n;i++){ const x=i/(n-1)*2-1; c[i]=Math.tanh(x*k)/Math.tanh(k); } return c;
+  const n=1024, c=new Float32Array(n), k=1+a*1.5; for(let i=0;i<n;i++){ const x=i/(n-1)*2-1; c[i]=Math.tanh(x*k)/Math.tanh(k); } return c;
 }
 function cabinIR(ctx){        // 실내 반사음: 짧고 어두운 잔향
   const n=Math.floor(ctx.sampleRate*.14), b=ctx.createBuffer(2,n,ctx.sampleRate);
@@ -436,7 +429,7 @@ async function buildAudio(){
   mix.connect(master); mix.connect(conv); conv.connect(wet); wet.connect(master);
   const f = [0,1,2].map(()=>{ const b=ctx.createBiquadFilter(); b.type='peaking'; b.Q.value=1.4; b.gain.value=4; return b; });
   const eng = ctx.createGain(); eng.gain.value=.9;
-  f[0].type='lowshelf'; f[0].frequency.value=130; f[1].type='peaking'; f[1].frequency.value=3000; f[1].Q.value=.8; f[2].type='highshelf'; f[2].frequency.value=6500;
+  f[0].type='lowshelf'; f[0].frequency.value=130; f[1].type='peaking'; f[1].frequency.value=1800; f[1].Q.value=.8; f[2].type='highshelf'; f[2].frequency.value=6500;
   f.forEach(x=>x.gain.value=0);
   const shp = ctx.createWaveShaper(); shp.oversample='2x'; shp.curve=hypeCurve(0);
   const tun = ctx.createConvolver(), tung = ctx.createGain(); tun.buffer=tunnelIR(ctx); tung.gain.value=0; mix.connect(tun); tun.connect(tung); tung.connect(master);
@@ -485,23 +478,48 @@ const EXTYPE = {base:{}, stock:{muf:1.7,bright:.55,rend:.8,rasp:.6,hiss:.6,level
   x:{xmix:.5,bright:1.25,edge:1.1}, straight:{muf:.02,bright:2.4,rend:1.25,rasp:1.9,hiss:1.8,level:1.15,edge:1.3,body:.9}};
 const TDEF = {tunnel:0}, td = k => TDEF[k]!=null ? TDEF[k] : 50;
 /* 브랜드 풍 프리셋: 배기 구성과 슬라이더 값의 묶음. 실제 제품을 측정한 값이 아니라 알려진 성격에 맞춘 근사치다 */
-const BRANDS = {
-  i4:[['n','N 퍼포먼스 배기 풍 (팝콘 강조)','sport',{pop:78,rasp:60,bright:62,hype:62}],
-      ['dp','다운파이프 직관 풍 (크고 거칠게)','straight',{pop:85,rasp:72,body:60,hype:72}]],
-  v6:[['csl','CSL 풍 (가볍고 날카롭게)','sport',{bright:64,edge:62,hype:62}],
-      ['ss','슈퍼스프린트 풍 (금속성 고음)','sport',{col:38,edge:70,rasp:58,hype:66}]],
-  v8:[['atak','볼라 ATAK 풍 (크고 공격적)','straight',{bright:58,rasp:70,body:66,pop:68,vary:60,hype:74}],
-      ['stype','볼라 S타입 풍 (묵직하고 매끈)','sport',{body:72,rasp:44,bright:56,hype:62}],
-      ['corsa','코르사 익스트림 풍 (높고 선명)','x',{col:40,bright:66,rasp:56,edge:62,hype:66}],
-      ['flow','플로우마스터 풍 (고전 머슬 고동감)','sport',{col:64,body:80,bright:44,vary:72,cam:70,hype:60}]],
-  v8hr:[['akra','아크라포빅 에볼루션 풍 (티타늄 고음)','sport',{col:40,edge:66,bright:66,hype:66}],
-      ['eis','아이젠만 레이스 풍 (날카롭고 크게)','straight',{col:38,rasp:62,edge:70,pop:66,hype:72}]],
-  v12:[['gintani','진타니 풍 풀배기 (비명 같은 고음, 큰 팝콘)','straight',{col:30,bright:60,body:40,rasp:66,edge:74,pop:84,hype:84,tunnel:22}],
-      ['novitec','노비텍 풍 (밝고 매끈한 고음)','x',{col:38,bright:66,edge:64,pop:62,hype:70}],
-      ['capristo','카프리스토 풍 (밸브 열림, 날카롭게)','sport',{col:36,edge:72,rasp:56,pop:70,hype:74}]],
-  r6:[['austin','오스틴 레이싱 풍 풀배기 (GP 숏관, 터널)','straight',{col:28,bright:62,rasp:74,edge:76,pop:86,hype:86,tunnel:58}],
-      ['akra','아크라포빅 풍 풀배기 (맑은 고음)','sport',{bright:64,edge:62,rasp:50,pop:62,hype:66}],
-      ['toce','토체 풍 숏관 (찢어지는 소리)','straight',{col:24,rasp:84,edge:82,pop:78,hype:80}]],
+const BRANDS = {   // [id, 이름, 내부 배기 구성, 슬라이더 값]
+  i4:[['nvalve','N 순정 가변배기 열림 풍 (팝콘 강조)','sport',{pop:70,rasp:52,bright:56,hype:58}],
+      ['junbl','준비엘 캣백 풍 (묵직한 저음)','sport',{body:68,bright:54,pop:62,hype:60}],
+      ['remus','레무스 캣백 풍 (또렷하고 깔끔)','sport',{bright:62,edge:58,pop:60,hype:60}],
+      ['milltek','밀텍 레이스 풍 (크고 공격적)','x',{bright:68,rasp:60,pop:74,hype:68}],
+      ['akra','아크라포빅 풍 (매끈한 티타늄 음)','sport',{col:44,edge:60,rasp:44,pop:58,hype:62}],
+      ['dp','다운파이프 + 직관 풍 (가장 크고 거칠게)','straight',{pop:86,rasp:66,body:60,hype:74}]],
+  v6:[['csl','CSL 풍 (가볍고 날카롭게)','sport',{bright:62,edge:62,hype:60}],
+      ['ss','슈퍼스프린트 풍 (금속성 고음)','sport',{col:38,edge:68,rasp:54,hype:64}],
+      ['eis','아이젠만 풍 (굵고 깊은 울림)','sport',{body:68,rend:62,bright:54,hype:60}],
+      ['akra','아크라포빅 풍 (맑고 높은 음)','x',{col:40,edge:62,rasp:42,hype:64}],
+      ['s1','섹션1 삭제 직관 풍 (찢어지는 라스피)','straight',{col:36,rasp:72,edge:72,pop:68,hype:72}]],
+  v8:[['atak','볼라 ATAK 풍 (가장 크고 공격적)','straight',{bright:56,rasp:62,body:66,pop:68,vary:60,hype:72}],
+      ['stype','볼라 S타입 풍 (묵직하고 매끈)','sport',{body:72,rasp:42,bright:54,hype:62}],
+      ['touring','볼라 투어링 풍 (순정보다 조금 굵게)','stock',{body:62,bright:58,hype:54}],
+      ['corsax','코르사 익스트림 풍 (높고 선명)','x',{col:40,bright:64,rasp:52,edge:62,hype:66}],
+      ['corsas','코르사 스포츠 풍 (깔끔한 중음)','x',{col:46,bright:56,rasp:44,hype:60}],
+      ['flow','플로우마스터 아웃로 풍 (고전 머슬 고동감)','sport',{col:64,body:80,bright:46,vary:72,cam:70,hype:62}],
+      ['mbrp','MBRP 레이스 풍 (거칠고 시끄럽게)','straight',{rasp:70,bright:60,pop:72,vary:64,hype:72}],
+      ['roush','로쉬 풍 (낮고 두꺼운 저음)','sport',{col:58,body:76,rasp:46,hype:62}],
+      ['magna','매그나플로우 풍 (부드럽고 깊게)','sport',{body:68,rasp:36,bright:50,hype:58}],
+      ['lt','롱튜브 헤더 + 직관 풍 (드래그카 느낌)','straight',{run:70,col:56,body:74,rasp:66,cam:76,vary:76,pop:76,hype:78}]],
+  v8hr:[['akra','아크라포빅 에볼루션 풍 (티타늄 고음)','sport',{col:40,edge:64,bright:62,hype:66}],
+      ['eis','아이젠만 레이스 풍 (날카롭고 크게)','straight',{col:38,rasp:56,edge:68,pop:66,hype:70}],
+      ['ss','슈퍼스프린트 풍 (금속성 울림)','x',{col:42,edge:62,rend:60,hype:64}],
+      ['ipe','iPE 풍 (F1 같은 고음)','x',{col:28,run:38,edge:72,bright:64,pop:64,hype:74}],
+      ['str','촉매 삭제 직관 풍 (찢어지는 소리)','straight',{col:34,rasp:70,edge:74,pop:76,hype:78}]],
+  v12:[['gintani','진타니 풍 풀배기 (비명 같은 고음, 큰 팝콘)','straight',{col:30,bright:56,body:40,rasp:58,edge:72,pop:84,hype:80,tunnel:22}],
+      ['novitec','노비텍 풍 (밝고 매끈한 고음)','x',{col:38,bright:62,edge:62,pop:62,hype:68}],
+      ['capristo','카프리스토 풍 (밸브 열림, 날카롭게)','sport',{col:36,edge:70,rasp:50,pop:70,hype:72}],
+      ['ipe','iPE 풍 (F1 같은 고음)','x',{col:24,run:36,edge:74,bright:64,pop:66,hype:76}],
+      ['akra','아크라포빅 풍 (맑고 정제된 음)','sport',{col:40,edge:58,rasp:38,hype:64}],
+      ['kreis','크라이지크 F1 사운드 풍 (가장 높은 음)','x',{col:18,run:30,edge:78,bright:66,body:36,pop:60,hype:78}],
+      ['power','파워크래프트 풍 (굵은 고음)','sport',{col:42,body:58,edge:64,pop:66,hype:70}],
+      ['ryft','라이프트 풍 풀배기 (날것의 큰 소리)','straight',{col:34,rasp:66,edge:70,pop:80,hype:80}]],
+  r6:[['austin','오스틴 레이싱 풍 풀배기 (GP 숏관, 터널)','straight',{col:28,bright:58,rasp:64,edge:74,pop:86,hype:82,tunnel:58}],
+      ['akra','아크라포빅 풍 풀배기 (맑은 고음)','sport',{bright:62,edge:62,rasp:44,pop:62,hype:66}],
+      ['toce','토체 풍 숏관 (찢어지는 소리)','straight',{col:24,rasp:72,edge:80,pop:78,hype:78}],
+      ['yoshi','요시무라 풍 (또렷한 레이스 음)','sport',{col:42,edge:66,bright:60,pop:66,hype:68}],
+      ['sc','SC 프로젝트 풍 (MotoGP 느낌)','straight',{col:32,edge:74,rasp:56,pop:80,hype:78}],
+      ['graves','그레이브스 풍 (굵고 강하게)','x',{body:60,edge:64,pop:68,hype:70}],
+      ['tbr','투브라더스 풍 (깊고 낮게)','sport',{col:58,body:66,rasp:46,hype:64}]],
   ev:[]
 };
 const tv = k => { const t=S.tune[S.preset]; return t&&t[k]!=null ? t[k] : td(k); };
@@ -526,7 +544,7 @@ function buildTuneUI(){
   TUNE.forEach(([k])=> $('t-'+k).addEventListener('input', e=>{ (S.tune[S.preset]=S.tune[S.preset]||{})[k]=+e.target.value; syncTuneUI(); applyPreset(); save(); }));
   $('exType').addEventListener('change', e=>{ const v=e.target.value;
     if(v.startsWith('b:')){ const br=(BRANDS[S.preset]||[]).find(x=>x[0]===v.slice(2)); if(br){ S.ex[S.preset]=br[2]; S.tune[S.preset]=Object.assign({},br[3]); S.brand[S.preset]=br[0]; } }
-    else { S.ex[S.preset]=v; delete S.brand[S.preset]; }
+    else { delete S.ex[S.preset]; delete S.tune[S.preset]; delete S.brand[S.preset]; }
     syncTuneUI(); applyPreset(); save(); });
   $('tuneReset').addEventListener('click', ()=>{ delete S.tune[S.preset]; delete S.ex[S.preset]; delete S.brand[S.preset]; syncTuneUI(); applyPreset(); save(); });
   syncTuneUI();
@@ -535,15 +553,15 @@ function syncTuneUI(){
   const ev = !PRESETS[S.preset].dsp.phys;
   TUNE.forEach(([k])=>{ const v=tv(k), el=$('t-'+k); el.value=v; el.disabled = ev && k!=='wet' && k!=='hype' && k!=='tunnel'; $('tv-'+k).textContent = v===td(k)?'기본':(v>td(k)?'+':'')+(v-td(k)); });
   $('exBrand').innerHTML = (BRANDS[S.preset]||[]).map(b=>`<option value="b:${b[0]}">${b[1]}</option>`).join('');
-  $('exType').value = S.brand[S.preset] ? 'b:'+S.brand[S.preset] : (S.ex[S.preset]||'base'); $('exType').disabled = ev;
-  $('tuneNote').textContent = ev ? '전기 터빈 음색은 연출, 터널 울림, 실내 울림만 조절할 수 있습니다.' : '가운데가 기본값입니다. 음색마다 따로 저장됩니다. 브랜드 풍 프리셋은 실제 제품을 잰 값이 아니라 알려진 성격에 맞춘 근사치입니다.';
+  $('exType').value = S.brand[S.preset] ? 'b:'+S.brand[S.preset] : 'base'; $('exType').disabled = ev;
+  $('tuneNote').textContent = ev ? '전기 터빈 음색은 연출, 터널 울림, 실내 울림만 조절할 수 있습니다.' : '가운데가 기본값입니다. 음색마다 따로 저장됩니다. 프리셋을 고르면 슬라이더가 함께 바뀌고, 거기서 더 다듬을 수 있습니다. 브랜드 풍 프리셋은 실제 제품을 잰 값이 아니라 알려진 성격에 맞춘 근사치입니다.';
 }
 function applyPreset(){
   if(!A) return; const P = PRESETS[S.preset], D = tuned(P);
   A.wet.gain.setTargetAtTime(.32*tv('wet')/50, A.ctx.currentTime, .05);
   if(A.dsp) A.dsp.setPreset(D,P.idle,P.redline); else A.node.port.postMessage({p:D,idle:P.idle,redline:P.redline});
   const hy=Math.max(0,(tv('hype')-20)/80), tn=tv('tunnel')/100, now=A.ctx.currentTime;      // 연출: 저음·존재감 강조와 포화
-  A.f[0].gain.setTargetAtTime(hy*9, now, .05); A.f[1].gain.setTargetAtTime(hy*7, now, .05); A.f[2].gain.setTargetAtTime(hy*4, now, .05);
+  A.f[0].gain.setTargetAtTime(hy*7, now, .05); A.f[1].gain.setTargetAtTime(hy*4, now, .05); A.f[2].gain.setTargetAtTime(hy*1, now, .05);
   if(Math.abs(hy-A.hype)>.02){ A.shp.curve=hypeCurve(hy); A.hype=hy; }
   A.tung.gain.setTargetAtTime(tn*tn*1.1, now, .08);
 }
