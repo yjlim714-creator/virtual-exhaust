@@ -18,7 +18,6 @@ OBD2 동글로 읽은 RPM에 맞춰 폰에서 배기음을 합성해 차 스피�
 
 실차 연결은 모의 동글로만 시험했고, 실제 동글과 차량에서는 아직 검증하지 않았습니다.
 
-## 출처
+## 소리를 만드는 방식
 
-엔진음 생성 방식(실린더별 흡기·배기 도파관 모델)은 DasEtwas의 [enginesound](https://github.com/DasEtwas/enginesound)를 바탕으로 옮긴 것입니다.
-enginesound: Copyright (c) 2020 DasEtwas, MIT License.
+녹음 파일 없이, 실린더 안의 기체 상태(흡기, 압축, 연소, 배기)와 배기관을 오가는 압력파를 매 샘플 계산해서 소리를 만듭니다.

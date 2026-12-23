@@ -156,44 +156,34 @@ button{font:inherit;color:inherit;cursor:pointer}
     </div>
   </section>
 
-  <p class="note"><b>실차 연결은 일반 웹 주소에서만 됩니다.</b> 이 화면 안에서는 블루투스 접근이 막혀 있어 동글 연결 버튼이 동작하지 않고, 같은 파일을 일반 웹 주소에 올려 안드로이드 크롬으로 열어야 합니다. 연결하지 않은 상태의 속도와 변속은 화면 안에서 계산한 가상 주행입니다. 가속감과 기어비는 고성능 전기차를 가정한 근사값입니다. 음색은 각 엔진의 알려진 특성(기통 수, 점화 간격, 회전 한계, 흡배기 구조)에 맞춘 합성음이고 실제 차량 녹음이 아닙니다. 엔진음 생성 방식은 DasEtwas의 오픈소스 enginesound(MIT 라이선스)를 바탕으로 합니다.</p>
+  <p class="note"><b>실차 연결은 일반 웹 주소에서만 됩니다.</b> 이 화면 안에서는 블루투스 접근이 막혀 있어 동글 연결 버튼이 동작하지 않고, 같은 파일을 일반 웹 주소에 올려 안드로이드 크롬으로 열어야 합니다. 연결하지 않은 상태의 속도와 변속은 화면 안에서 계산한 가상 주행입니다. 가속감과 기어비는 고성능 전기차를 가정한 근사값입니다. 음색은 각 엔진의 알려진 특성(기통 수, 점화 간격, 회전 한계, 흡배기 구조)에 맞춘 합성음이고 실제 차량 녹음이 아닙니다. 엔진음은 실린더 안의 흡기·압축·연소·배기와 배기관의 압력파를 실시간으로 계산해 만듭니다.</p>
 </div>
 
 <script>
 'use strict';
 /* ---------- 음색 정의 ---------- */
+// dsp(물리 모델): bore·stroke 실린더 치수(m), cr 압축비, run 매니폴드 길이(m), col 집합관~머플러 길이(m), bank 점화 순서대로 본 뱅크
 const PRESETS = {
-  // 2.0 터보 직렬 4기통: 등간격 점화, 배기음 위주, 터보 휘슬
+  // 2.0 터보 직렬 4기통: 터빈이 배기 맥동을 눌러 주고, 과급으로 폭발이 세다
   i4:{cyl:4, idle:800, redline:6800, formants:[210,640,1450], fg:0, pops:true, popGain:1.35, popCount:5,
-      dsp:{wg:true, turbo:true, n:4, exh:[.146,.167,.167,.188], int:[.146,.125,.229,.083], ext:[.896,1.958,3.125,4.479],
-        exA:.736, exO:-.0007, exB:.06, inA:.753, inO:.01, inB:.024, extB:.0055, pmf:1.385, ign:5, ignT:.159,
-        iv:.219, ev:.727, vv:.054, inNoise:.181, inLp:10937, vibLp:92, sp:[.625,.0577,-.0177], mf:[.354,.417,.458,.5], mfB:-.04,
-        ivs:-.0215, evs:.3325, cf:.197, cfLp:57, gain:8, offG:1.2}},
-  // 고회전 자연흡기 직렬 6기통(개별 스로틀): 흡기음이 배기음보다 크다
+      dsp:{phys:true, turbo:true, boost:.9, n:4, bore:.086, stroke:.086, cr:9.5, twin:false, bank:[0,0,0,0], run:[.30,.33,.31,.34], col:[2.9],
+        runD:.040, cam:6, rp:.80, rend:.62, endLp:700, bright:3600, edge:.55, body:.9, hiss:.5, rasp:.22, intake:.25, level:.42, offG:.6}},
+  // 3.2 자연흡기 직렬 6기통(개별 스로틀): 3기통씩 묶인 등장 매니폴드, 흡기음이 크다
   v6:{cyl:6, idle:900, redline:8000, formants:[300,1100,2600], fg:0, pops:true, popGain:.8, popCount:2,
-      dsp:{wg:true, n:6, exh:[.146,.167,.167,.188,.156,.177], int:[.146,.125,.229,.083,.167,.104], ext:[.9,1.96,3.1,1.3,2.4,3.6],
-        exA:.736, exO:-.0007, exB:.06, inA:.753, inO:.01, inB:.024, extB:.0055, pmf:1.385, ign:5, ignT:.159,
-        iv:.547, ev:.368, vv:.085, inNoise:.181, inLp:10937, vibLp:92, sp:[.625,.0577,-.0177], mf:[.354,.417,.458,.5], mfB:-.04,
-        ivs:-.0203, evs:.0662, cf:.197, cfLp:57, gain:16, offG:1.0}},
-  // 5.0 크로스플레인 V8: 긴 배기관의 낮은 울림. 뱅크별 매니폴드 길이가 달라 울렁인다
+      dsp:{phys:true, n:6, bore:.087, stroke:.091, cr:11.5, twin:true, bank:[0,1,0,1,0,1], run:[.50,.52,.51,.53,.50,.52], col:[2.2,2.3],
+        runD:.042, cam:22, rp:.93, rend:.72, endLp:1300, bright:6500, edge:.9, body:.6, hiss:.4, rasp:.16, intake:.9, inLen:.28, level:.42, offG:.6}},
+  // 5.0 크로스플레인 V8: 뱅크마다 점화 간격이 고르지 않아 울렁이는 저음
   v8:{cyl:8, idle:650, redline:7500, formants:[105,300,780], fg:0, pops:true, popGain:1.1, popCount:3,
-      dsp:{wg:true, n:8, exh:[.958,.333,.708,.958,.5,.8,.42,.65], int:[.146,.125,.229,.146,.19,.11,.21,.17], ext:[.58,1.75,2.7,.75,2.2,.95,.68,2.45],
-        exA:.7145, exO:-.0007, exB:.06, inA:1, inO:.006, inB:-.7576, extB:-.0008, pmf:2.43, ign:5, ignT:.069,
-        iv:.325, ev:.639, vv:.036, inNoise:.181, inLp:10937, vibLp:92, sp:[6.125,.0617,.00165], mf:[.146,.1875,.208,.25], mfB:-.142,
-        ivs:-.0429, evs:-.0035, cf:.33, cfLp:57, gain:24, offG:0.75}},
-  // 4.0 고회전 V8(개별 스로틀): 짧은 배기관, 더 밝고 높은 음
+      dsp:{phys:true, n:8, bore:.0922, stroke:.0927, cr:11, twin:true, bank:[0,1,1,0,1,0,0,1], run:[.42,.50,.46,.55,.44,.52,.48,.40], col:[3.0,3.25],
+        runD:.045, cam:10, rp:.93, rend:.78, endLp:600, bright:3200, edge:.5, body:1.1, hiss:.5, rasp:.25, intake:.3, level:.42, offG:.62}},
+  // 4.0 고회전 V8(개별 스로틀): 짧은 배기 계통, 밝고 높은 음
   v8hr:{cyl:8, idle:800, redline:8400, formants:[170,520,1500], fg:0, pops:true, popGain:.8, popCount:2,
-      dsp:{wg:true, n:8, exh:[.146,.167,.167,.188,.156,.177,.15,.18], int:[.146,.125,.229,.083,.167,.104,.2,.12], ext:[.6,1.3,1.6,.8,1.45,.7,.9,1.75],
-        exA:.736, exO:-.0007, exB:.06, inA:.753, inO:.01, inB:.024, extB:.0055, pmf:1.385, ign:5, ignT:.159,
-        iv:.40, ev:.55, vv:.05, inNoise:.181, inLp:10937, vibLp:92, sp:[2.354,.1235,-.2396], mf:[.271,.25,.167,.146], mfB:.0736,
-        ivs:-.0203, evs:.0662, cf:.15, cfLp:57, gain:18, offG:2.0}},
-  // 6.5 자연흡기 V12: 아주 짧은 배기 계통, 촘촘하고 날카로운 고음
+      dsp:{phys:true, n:8, bore:.092, stroke:.0752, cr:12, twin:true, bank:[0,1,1,0,1,0,0,1], run:[.36,.40,.38,.42,.37,.41,.39,.35], col:[2.0,2.1],
+        runD:.043, cam:24, rp:.93, rend:.72, endLp:1400, bright:6200, edge:.9, body:.65, hiss:.4, rasp:.16, intake:.75, inLen:.25, level:.42, offG:.6}},
+  // 6.5 자연흡기 V12: 뱅크당 직렬 6기통, 아주 짧은 배기 계통의 촘촘한 고음
   v12:{cyl:12, idle:900, redline:8700, formants:[380,1150,2700], fg:0, pops:true, popGain:1.0, popCount:4,
-      dsp:{wg:true, n:12, exh:[.25,.417,.458,.354,.25,.354,.333,.458,.208,.458,.3,.4], int:[.6,.396,.312,.208,.312,.312,.354,.5,.542,.667,.27,.36],
-        ext:[.583,1.875,.562,1.167,.854,1.312,.562,1.458,.812,1.812,.7,1.6],
-        exA:.218, exO:.0545, exB:.06, inA:.852, inO:-.114, inB:-.305, extB:.244, pmf:2.818, ign:4.35, ignT:.145,
-        iv:.319, ev:.589, vv:.093, inNoise:.254, inLp:760, vibLp:4410, sp:[.729,.1247,.1325], mf:[.0208,.0208,.0625,.0625], mfB:-.22,
-        ivs:-.0656, evs:.0353, cf:.2157, cfLp:10.5, gain:14, offG:1.5}},
+      dsp:{phys:true, n:12, bore:.095, stroke:.0764, cr:11.8, twin:true, bank:[0,1,0,1,0,1,0,1,0,1,0,1], run:[.34,.36,.35,.37,.34,.36,.35,.37,.34,.36,.35,.37], col:[1.4,1.48],
+        runD:.042, cam:26, rp:.93, rend:.66, endLp:1900, bright:8200, edge:1.0, body:.5, hiss:.35, rasp:.14, intake:.55, inLen:.22, level:.42, offG:.6}},
   ev:{cyl:6, idle:600, redline:9000, formants:[400,1200,2600], pops:false, ev:true,
       dsp:{ev:true, n:1, bank:[0], twin:false, width:.2, pipe:[8,8], fb:0, tail:1, noise:.1, bright:4000, drive:.6, jitter:0}}
 };
@@ -298,89 +288,120 @@ class EngineDSP{
   }
 }
 
-/* 도파관(waveguide) 엔진 모델: 실린더마다 흡기관·배기관·매니폴드를 지연선으로 두고, 밸브가 열리고 닫힐 때 반사율이 바뀐다.
-   DasEtwas의 오픈소스 enginesound의 생성 방식을 옮기고 스로틀 반응을 더했다.
-   enginesound: Copyright (c) 2020 DasEtwas, MIT License, https://github.com/DasEtwas/enginesound */
-class EngineWG{
+/* 엔진 물리 모델: 실린더 안의 기체(질량·온도·압력)를 매 샘플 계산한다. 흡기 → 압축 → 연소 → 배기밸브가 열릴 때
+   고압 가스가 빠져나가는 흐름이 소리의 원천이고, 그 압력파가 배기 매니폴드·집합관·머플러를 지나며 음색이 된다. */
+class EnginePhys{
   constructor(sr){
-    this.sr=sr; this.rpm=800; this.thr=0; this.rpmT=800; this.thrT=0; this.cp=0; this.seed=987654321;
-    this.inl=0; this.vibl=0; this.cfl=0; this.dcl=0; this.exC=0; this.spool=0; this.wph=0; this.wl=0;
-    this.idle=800; this.redline=7000; this.c=null;
+    this.sr=sr; this.rpm=800; this.thr=0; this.rpmT=800; this.thrT=0; this.cp=0; this.seed=24680135;
+    this.idle=800; this.redline=7000; this.c=null; this.env=1e9; this.g=0; this.spool=0; this.wph=0; this.wl=0;
   }
   rnd(){ this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0; return this.seed/2147483648-1; }
-  wg(ms,a,b){ const n=Math.max(1,Math.round(ms*this.sr/1000)); return {a,b,n,p:0,d0:new Float32Array(n),d1:new Float32Array(n),o0:0,o1:0,r0:0,r1:0}; }
-  pop(w){
-    const i=(w.p+1)%w.n; let c1=w.d1[i], c0=w.d0[i], m;
-    m=c1<0?-c1:c1; if(m>20) c1=(c1<0?-1:1)*(21-1/(m-19));
-    m=c0<0?-c0:c0; if(m>20) c0=(c0<0?-1:1)*(21-1/(m-19));
-    w.o1=c1; w.o0=c0; w.r0=c1*(1-(w.a<0?-w.a:w.a)); w.r1=c0*(1-(w.b<0?-w.b:w.b));
+  vol(ph){ const th=ph*12.566371, s=Math.sin(th), r=this.r; return this.Vc+this.Ap*(r*(1-Math.cos(th))+this.rod-Math.sqrt(this.rod*this.rod-r*r*s*s)); }
+  fl(pu,Tu,pd,A){                                   // 밸브 틈을 지나는 압축성 유량 (kg/s)
+    let pr=pd/pu; if(pr<.5283) pr=.5283;
+    const f = pr>.98 ? .1672*(1-pr)*50 : Math.sqrt(5*(Math.pow(pr,1.42857)-Math.pow(pr,1.71429)));
+    return A*pu/Math.sqrt(287*Tu)*1.1832*f;
   }
-  push(w,x0,x1){ const i=w.p; w.d0[i]=w.o1*w.a+x0; w.d1[i]=w.o0*w.b+x1; w.p=(i+1)%w.n; }
   setPreset(c,idle,redline){
-    this.c=c; this.idle=idle; this.redline=redline; const n=c.n, sr=this.sr;
-    this.cyl=[];
-    for(let i=0;i<n;i++) this.cyl.push({off:c.offs?c.offs[i]:i/n, ex:this.wg(c.exh[i%c.exh.length],c.exA,c.exB), inn:this.wg(c.int[i%c.int.length],c.inA,c.inB),
-      xt:this.wg(c.ext[i%c.ext.length],0,c.extB), snd:0, xe:0, jit:1, pk:0, prev:0, ivr:0});
-    this.sp=this.wg(c.sp[0],c.sp[1],c.sp[2]); this.mf=c.mf.map(ms=>this.wg(ms,0,c.mfB));
-    const k=f=>{ const x=6.2832*f/sr; return x/(x+1); };
-    this.kIn=k(c.inLp); this.kVib=k(c.vibLp); this.kCf=k(c.cfLp); this.kDc=k(12);
-    this.inl=this.vibl=this.cfl=this.dcl=this.exC=0;
+    this.c=c; this.idle=idle; this.redline=redline; const sr=this.sr, n=c.n, cs=520;
+    this.Ap=.7854*c.bore*c.bore; this.r=c.stroke/2; this.rod=c.stroke*1.65; this.Vc=this.Ap*c.stroke/(c.cr-1);
+    this.Aex=.13*c.bore*c.bore*(c.exv||1); this.Ain=.16*c.bore*c.bore;
+    this.Zm=cs/(.7854*c.runD*c.runD)*(c.zs||.5);
+    const ov=(c.cam||0)/720; this.evo=(140-(c.cam||0)*.5)/720; this.evc=370/720+ov*.5; this.ivo=350/720-ov*.5; this.ivc=590/720+ov*.3;
+    const nb=c.twin?2:1; this.bk=[];
+    for(let b=0;b<nb;b++){ const nc=Math.max(8,Math.round(c.col[b%c.col.length]/cs*sr));
+      this.bk.push({n:nc,p:0,F:new Float32Array(nc),B:new Float32Array(nc),cnt:0,sum:0,lr:0,l1:0,l2:0,pv:0,nl:0,y:0,ac:0}); }
+    this.cy=[];
+    for(let i=0;i<n;i++){ const nr=Math.max(4,Math.round(c.run[i%c.run.length]/cs*sr)), bank=c.twin?c.bank[i]:0; this.bk[bank].cnt++;
+      const V=this.vol(i/n);
+      this.cy.push({off:i/n, bank, n:nr, p:0, F:new Float32Array(nr), B:new Float32Array(nr), V, m:101325*V/(287*350)*.5, T:350,
+        Q:0, bs:0, bd:.076, xb:1, prev:i/n, a:0}); }
+    this.ni=Math.max(4,Math.round((c.inLen||.35)/340*sr)); this.IB=new Float32Array(this.ni); this.ip=0; this.il=0; this.ipv=0;
+    this.env=1e9; this.g=0;
   }
   process(L,R,len){
-    const c=this.c, sr=this.sr, n=c.n, cyl=this.cyl, sp=this.sp, mf=this.mf, nm=mf.length;
-    const ks=1-Math.exp(-1/(.025*sr)), ksp=1-Math.exp(-1/(.45*sr)), P4=12.56637, P2=6.283185;
+    const c=this.c, sr=this.sr, dt=1/sr, cy=this.cy, n=cy.length, bk=this.bk, nb=bk.length, PA=101325, Zm=this.Zm;
+    const ks=1-Math.exp(-1/(.025*sr)), ksp=1-Math.exp(-1/(.45*sr)), kEnv=1-Math.exp(-1/(.12*sr)), kG=1-Math.exp(-1/(.03*sr));
+    const kR=1-Math.exp(-6.2832*(c.endLp||900)/sr), dN=sr/1885, Yc=c.yc||2.2, Rp=c.rp||.93, Rend=c.rend||.7;
+    const evo=this.evo, evc=this.evc, ivo=this.ivo, ivc=this.ivc, Aex=this.Aex, Ain=this.Ain;
     for(let s=0;s<len;s++){
       this.rpm+=(this.rpmT-this.rpm)*ks; this.thr+=(this.thrT-this.thr)*ks;
       const thr=this.thr, rpm=this.rpm, rn=Math.min(1,Math.max(0,(rpm-this.idle)/(this.redline-this.idle)));
       this.cp+=rpm/(sr*120); if(this.cp>=1) this.cp-=1;
-      const wn=this.rnd();
-      this.inl+=(wn-this.inl)*this.kIn; const inNoise=this.inl*c.inNoise*(.3+.7*thr);
-      this.cfl+=(this.rnd()-this.cfl)*this.kCf;
-      const base=this.cp+c.cf*this.cfl, lastEx=this.exC/n, ignS=.10+.90*thr;
-      let exC=0, inC=0, vib=0;
+      let pman=PA*(.30+.70*thr);
+      if(c.turbo){ this.spool+=(thr*(.25+.75*rn)-this.spool)*ksp; pman+=PA*(c.boost||.8)*this.spool; }
+      for(let b=0;b<nb;b++){ bk[b].sum=0; bk[b].ac=bk[b].B[bk[b].p]; }
+      let sumI=0; const wn=this.rnd();
       for(let i=0;i<n;i++){
-        const cy=cyl[i]; let cr=base+cy.off; cr-=Math.trunc(cr);
-        if(cy.prev<.5 && cr>=.5){                       // 점화 시점: 폭발마다 세기가 다르고, 감속 중에는 간헐적으로 후연소가 난다
-          cy.jit=1+this.rnd()*.12*(1.6-thr);
-          cy.pk=(thr<.08 && rn>.12 && this.rnd()>.62) ? .25+.35*Math.abs(this.rnd()) : 0;
+        const q=cy[i]; let ph=this.cp+q.off; if(ph>=1) ph-=1;
+        if(ph<q.prev){                                   // 새 사이클: 갇힌 공기량만큼 연소 에너지를 정한다
+          const r1=this.rnd(), r2=this.rnd();
+          q.Q=q.m*2.0e6*(1+r1*(.05+.10*(1-thr))); q.bs=0; q.bd=.076*(1+r2*.15); q.xb=0;
+          if(thr<.08 && rn>.12){                         // 감속 중: 약한 연소와 가끔 늦게 타는 후연소(팝)
+            if(r1>.2){ q.bs=.16+.04*Math.abs(r2); q.bd=.07; q.Q*=1.5; } else if(r2>0) q.Q*=.3;
+          }
         }
-        cy.prev=cr;
-        const ig=(cr>.5 && cr<c.ignT*.5+.5) ? Math.sin(P2*((cr-.5)/c.ignT)) : 0;
-        cy.snd=Math.cos(cr*P4)*c.pmf + ig*c.ign*(ignS*cy.jit+cy.pk);
-        let x=cr+c.evs; x-=Math.trunc(x); const exv=(x>.75 && x<1) ? -Math.sin(x*P4) : 0;
-        x=cr+c.ivs; x-=Math.trunc(x); const inv=(x>0 && x<.25) ? Math.sin(x*P4) : 0;
-        cy.ex.a=c.exA+(c.exO-c.exA)*exv; cy.inn.a=c.inA+(c.inO-c.inA)*inv;
-        this.pop(cy.ex); this.pop(cy.inn); this.pop(cy.xt);
-        cy.xe=cy.xt.r0; this.push(cy.xt, cy.ex.r1, lastEx);
-        inC+=cy.inn.r1; exC+=cy.xt.r1; vib+=cy.snd;
-        x=this.cp+cy.off; x-=Math.trunc(x); cy.ivr=(x>0 && x<.25) ? Math.sin(x*P4) : 0;
+        q.prev=ph;
+        const V=this.vol(ph), dV=V-q.V; let m=q.m, T=q.T; const P=m*287*T/q.V;
+        let dQ=0;
+        if(q.xb<1 && ph>=q.bs){ const x=(ph-q.bs)/q.bd; const xb=x>=1?1:1-Math.exp(-5*x*x*x); dQ=q.Q*(xb-q.xb); q.xb=xb; }
+        const bw=q.B[q.p]; q.a=q.F[q.p];
+        let dmE=0, md=0;
+        if(ph>evo && ph<evc){
+          let l=Math.sin(3.14159*(ph-evo)/(evc-evo)); l*=l; const A=Aex*l;
+          let pp=PA+2*bw; if(pp<.2*PA) pp=.2*PA; else if(pp>4*PA) pp=4*PA;
+          const d=P-pp;
+          if(d>1||d<-1){
+            const m0 = d>0 ? this.fl(P,T,pp,A) : -this.fl(pp,900,P,A);
+            md=m0/(1+m0/d*Zm); dmE=md*dt;
+            const mx=.45*(d<0?-d:d)*q.V/(287*T); if(dmE>mx){ dmE=mx; md=mx*sr; } else if(dmE<-mx){ dmE=-mx; md=-mx*sr; }
+          }
+        }
+        q.F[q.p]=bw*Rp+Zm*md*(1+wn*c.rasp);
+        let dmI=0;
+        if(ph>ivo && ph<ivc){
+          let l=Math.sin(3.14159*(ph-ivo)/(ivc-ivo)); l*=l; const A=Ain*l, d=pman-P;
+          if(d>1||d<-1){
+            const m0 = d>0 ? this.fl(pman,310,P,A) : -this.fl(P,T,pman,A);
+            dmI=m0*dt; const mx=.45*(d<0?-d:d)*q.V/(287*T); if(dmI>mx) dmI=mx; else if(dmI<-mx) dmI=-mx;
+            sumI+=dmI*sr;
+          }
+        }
+        const dU=-P*dV+dQ-6*(T-450)*dt+(dmI>0?1005*310:1005*T)*dmI-(dmE>0?1005*T:1005*900)*dmE;
+        let m2=m+dmI-dmE; if(m2<1e-7) m2=1e-7;
+        T=(m*718*T+dU)/(m2*718); if(T<250) T=250; else if(T>3600) T=3600;
+        q.m=m2; q.T=T; q.V=V; bk[q.bank].sum+=q.a;
       }
-      this.pop(sp); let m0=0, m1=0;
-      for(let j=0;j<nm;j++){ this.pop(mf[j]); m0+=mf[j].r0; m1+=mf[j].r1; }
-      for(let i=0;i<n;i++){
-        const cy=cyl[i], ea=cy.ex.a<0?-cy.ex.a:cy.ex.a, ia=cy.inn.a<0?-cy.inn.a:cy.inn.a;
-        this.push(cy.ex, (1-ea)*cy.snd*.5, cy.xe);
-        this.push(cy.inn, (1-ia)*cy.snd*.5, inC/n+inNoise*cy.ivr);
+      let o0=0, o1=0;
+      for(let b=0;b<nb;b++){
+        const k=bk[b], pj=2*(k.sum+Yc*k.ac)/(k.cnt+Yc); k.pj=pj;
+        const ae=k.F[k.p]; k.F[k.p]=pj-k.ac;
+        k.lr+=(ae-k.lr)*kR; const rb=-Rend*k.lr; k.B[k.p]=rb; if(++k.p>=k.n) k.p=0;
+        const u=ae-rb, km=1-Math.exp(-6.2832*(c.bright*(.4+.6*thr)+400)/sr);   // 머플러: 밟을수록 밝게 열린다
+        k.l1+=(u-k.l1)*km; k.l2+=(k.l1-k.l2)*km;
+        k.nl+=(wn-k.nl)*.35;
+        const y=(k.l2-k.pv)*dN*c.edge+k.l2*c.body+(wn-k.nl)*(k.l2<0?-k.l2:k.l2)*c.hiss; k.pv=k.l2;
+        if(b) o1=y; else o0=y;
       }
-      this.push(sp, exC, m0); this.exC=exC+sp.r0;
-      for(let j=0;j<nm;j++) this.push(mf[j], sp.r1/nm, 0);
-      this.vibl+=(vib-this.vibl)*this.kVib;
-      let v=(inC*c.iv*(.35+.65*thr)+this.vibl*c.vv+m1*c.ev)*.1*c.gain;
-      this.dcl+=(v-this.dcl)*this.kDc; v-=this.dcl;
-      v=Math.tanh(v*(c.offG+(1-c.offG)*thr)*(.45+.55*rn)*1.6)*.62;
-      if(c.turbo){
-        this.spool+=(thr*rn-this.spool)*ksp; const q=this.spool;
-        this.wph+=(1700+q*7200)/sr; if(this.wph>=1) this.wph-=1;
-        this.wl+=(wn-this.wl)*.2; v+=Math.sin(P2*this.wph)*q*q*.045+(wn-this.wl)*q*.02;
-      }
-      L[s]=v; R[s]=v;
+      for(let i=0;i<n;i++){ const q=cy[i]; q.B[q.p]=(bk[q.bank].pj-q.a)*.985; if(++q.p>=q.n) q.p=0; }
+      this.il+=(sumI-this.il)*.18; let yi=(this.il-this.ipv)*dN; this.ipv=this.il;
+      yi+=.55*this.IB[this.ip]; this.IB[this.ip]=yi; if(++this.ip>=this.ni) this.ip=0;
+      yi*=Zm*.25*c.intake;
+      let l,r; if(nb>1){ l=o0*.8+o1*.45+yi; r=o1*.8+o0*.45+yi; } else { l=r=o0+yi; }
+      this.env+=((l*l+r*r)*.5-this.env)*kEnv;                               // 자동 음량: 페달·회전수에 따른 목표 크기로 맞춘다
+      const tgt=c.level*(c.offG+(1-c.offG)*thr)*(.5+.5*rn); let g=tgt/Math.sqrt(this.env+1); if(g>1e-3) g=1e-3;
+      this.g+=(g-this.g)*kG;
+      l=Math.tanh(l*this.g)*.7; r=Math.tanh(r*this.g)*.7;
+      if(c.turbo){ const q=this.spool; this.wph+=(1700+q*7200)/sr; if(this.wph>=1) this.wph-=1;
+        this.wl+=(wn-this.wl)*.2; const w=Math.sin(6.283185*this.wph)*q*q*.04+(wn-this.wl)*q*.018; l+=w; r+=w; }
+      L[s]=l; R[s]=r;
     }
   }
 }
-/* 음색에 따라 두 합성기 중 하나를 고른다 */
+/* 음색에 따라 합성기를 고른다 */
 class EngineSel{
-  constructor(sr){ this.d=new EngineDSP(sr); this.w=new EngineWG(sr); this.cur=this.d; this.rpmT=800; this.thrT=0; }
-  setPreset(p,idle,redline){ this.cur=p.wg?this.w:this.d; this.cur.setPreset(p,idle,redline); }
+  constructor(sr){ this.d=new EngineDSP(sr); this.w=new EnginePhys(sr); this.cur=this.d; this.rpmT=800; this.thrT=0; }
+  setPreset(p,idle,redline){ this.cur=p.phys?this.w:this.d; this.cur.setPreset(p,idle,redline); }
   process(L,R,len){ this.cur.rpmT=this.rpmT; this.cur.thrT=this.thrT; this.cur.process(L,R,len); }
 }
 
@@ -414,7 +435,7 @@ async function buildAudio(){
   // 합성기: 오디오 워클릿을 먼저 시도하고, 막혀 있으면 메인 스레드 처리로 대신한다
   let node=null, dsp=null;
   try{
-    const src = EngineDSP.toString()+'\n'+EngineWG.toString()+'\n'+EngineSel.toString()+`
+    const src = EngineDSP.toString()+'\n'+EnginePhys.toString()+'\n'+EngineSel.toString()+`
 registerProcessor('engine', class extends AudioWorkletProcessor{
   constructor(){ super(); this.d=new EngineSel(sampleRate);
     this.port.onmessage=e=>{ const m=e.data; if(m.p) this.d.setPreset(m.p,m.idle,m.redline); if(m.rpm!==undefined){ this.d.rpmT=m.rpm; this.d.thrT=m.thr; } }; }
