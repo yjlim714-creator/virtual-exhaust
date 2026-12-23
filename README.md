@@ -17,3 +17,8 @@ OBD2 동글로 읽은 RPM에 맞춰 폰에서 배기음을 합성해 차 스피�
 3. 앱에서 "시동 걸기"와 "동글 연결"을 누릅니다.
 
 실차 연결은 모의 동글로만 시험했고, 실제 동글과 차량에서는 아직 검증하지 않았습니다.
+
+## 출처
+
+엔진음 생성 방식(실린더별 흡기·배기 도파관 모델)은 DasEtwas의 [enginesound](https://github.com/DasEtwas/enginesound)를 바탕으로 옮긴 것입니다.
+enginesound: Copyright (c) 2020 DasEtwas, MIT License.
