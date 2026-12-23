@@ -209,8 +209,8 @@ const PRESETS = {
         runD:.042, cam:22, rp:.93, rend:.72, endLp:1300, bright:6500, edge:.9, body:.6, hiss:.4, rasp:.16, intake:.9, inLen:.28, level:.42, offG:.6}},
   // 5.0 크로스플레인 V8: 뱅크마다 점화 간격이 고르지 않아 울렁이는 저음
   v8:{cyl:8, idle:650, redline:7500, formants:[105,300,780], fg:0, pops:true, popGain:1.1, popCount:3,
-      dsp:{phys:true, n:8, bore:.0922, stroke:.0927, cr:11, twin:true, bank:[0,1,1,0,1,0,0,1], run:[.42,.50,.46,.55,.44,.52,.48,.40], col:[3.0,3.25],
-        runD:.045, cam:10, rp:.93, rend:.78, endLp:600, bright:3200, edge:.5, body:1.1, hiss:.5, rasp:.25, intake:.3, level:.42, offG:.62}},
+      dsp:{phys:true, n:8, bore:.0922, stroke:.0927, cr:11, twin:true, bank:[0,1,1,0,1,0,0,1], run:[.40,.56,.47,.62,.43,.58,.50,.38], col:[2.7,3.5],
+        cylQ:[1.18,.86,1.1,.9,1.14,.84,1.06,.92], vary:2, runD:.045, cam:22, rp:.94, rend:.86, endLp:430, bright:2600, edge:.4, body:1.5, hiss:.5, rasp:.3, intake:.25, level:.42, offG:.62}},
   // 4.0 고회전 V8(개별 스로틀): 짧은 배기 계통, 밝고 높은 음
   v8hr:{cyl:8, idle:800, redline:8400, formants:[170,520,1500], fg:0, pops:true, popGain:.8, popCount:2,
       dsp:{phys:true, n:8, bore:.092, stroke:.0752, cr:12, twin:true, bank:[0,1,1,0,1,0,0,1], run:[.36,.40,.38,.42,.37,.41,.39,.35], col:[2.0,2.1],
@@ -373,7 +373,7 @@ class EnginePhys{
         const q=cy[i]; let ph=this.cp+q.off; if(ph>=1) ph-=1;
         if(ph<q.prev){                                   // 새 사이클: 갇힌 공기량만큼 연소 에너지를 정한다
           const r1=this.rnd(), r2=this.rnd();
-          q.Q=q.m*2.0e6*(1+r1*(.05+.10*(1-thr))*(c.vary==null?1:c.vary)); q.bs=0; q.bd=.076*(1+r2*.15); q.xb=0; if(cut) q.Q=0;                     // 연료 없이 스타터로만 도는 중
+          q.Q=q.m*2.0e6*(c.cylQ?c.cylQ[i]:1)*(1+r1*(.05+.10*(1-thr))*(c.vary==null?1:c.vary)); q.bs=0; q.bd=.076*(1+r2*.15); q.xb=0; if(cut) q.Q=0;                     // 연료 없이 스타터로만 도는 중
           if(this.bn>0 && r2>-.3){ this.bn--; q.arm=.55+.45*Math.abs(r1); }               // 이번 배기 때 매니폴드에서 터진다
           if(thr<.08 && rn>.12){                         // 감속 중: 약한 연소와 가끔 늦게 타는 후연소(팝)
             if(r1>1-.3*(c.pop==null?1:c.pop)){ q.bs=.16+.04*Math.abs(r2); q.bd=.07; q.Q*=.7; } else if(r2>0) q.Q*=.3;
@@ -527,7 +527,7 @@ function tuned(P){
   d.rasp *= gm(tv('rasp'),.05,4); d.hiss *= gm(tv('rasp'),.05,4);
   d.rend = Math.min(.96, Math.max(.1, d.rend*(e.rend||1)*gm(tv('rend'),.35,1.4))); d.rp = Math.min(.985, (d.rp||.93)*gm(tv('rend'),.8,1.06));
   d.intake *= gm(tv('intake'),.05,4); d.cam = Math.max(0, (d.cam||0)+(tv('cam')-50)*.6);
-  d.vary = gm(tv('vary'),.05,4); d.pop = tv('pop')/50; d.offG = Math.min(1, Math.max(.15, d.offG+(tv('offG')-50)/50*.45));
+  d.vary = (d.vary||1)*gm(tv('vary'),.05,4); d.pop = tv('pop')/50; d.offG = Math.min(1, Math.max(.15, d.offG+(tv('offG')-50)/50*.45));
   return d;
 }
 function buildTuneUI(){
