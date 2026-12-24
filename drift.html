@@ -75,7 +75,7 @@ body.touch #combo{top:24%}
 </div>
 <div id="menu"><button id="bCam" type="button">시점</button><button id="bReset" type="button">복귀</button><button id="bSet" type="button" aria-expanded="false" aria-controls="panel">설정</button></div>
 <section id="panel" aria-label="설정" hidden>
-  <label for="oFeel">조작감<select id="oFeel"><option value="horizon">호라이즌풍 (빠르고 길게)</option><option value="classic">첫 버전</option></select></label>
+  <label for="oFeel">조작감<select id="oFeel"><option value="sim">새 물리 (네 바퀴 계산)</option><option value="classic">첫 버전</option></select></label>
   <label for="oMap">장소<select id="oMap"><option value="track">산속 서킷</option><option value="pad">연습장 (원돌이·슬라럼)</option></select></label>
   <label for="oEng">V8 소리<select id="oEng"><option value="A">A 수식 합성</option><option value="B">B 관 울림 계산</option><option value="C">C 엔진 물리 계산</option></select></label>
   <label for="oGear">변속<select id="oGear"><option value="auto">자동</option><option value="manual">수동 (Q 내림 · E 올림)</option></select></label>
@@ -87,7 +87,7 @@ body.touch #combo{top:24%}
 </section>
 <section id="start">
   <h1 class="big">V8 드리프트</h1>
-  <p id="intro">가속한 채 핸들을 꺾으면 뒤가 흐릅니다. 누르면 각이 깊어지고, 놓으면 미끄러짐이 잠시 이어지고, 반대로 톡 치면 펴집니다. 각도가 크고 빠를수록 점수가 커집니다.</p>
+  <p id="intro">코너에서 핸들을 꺾고 끝까지 밟으면 뒤가 흐릅니다. 가속을 떼었다 밟으며 각을 조절하고, 핸들을 놓으면 펴집니다. 가속하지 않으면 미끄러지지 않고 돕니다.</p>
   <div class="keys" id="keys"><span><kbd>← →</kbd>핸들</span><span><kbd>↑</kbd>가속</span><span><kbd>↓</kbd>브레이크·후진</span><span><kbd>스페이스</kbd>핸드브레이크</span><span><kbd>Shift</kbd>클러치 킥</span><span><kbd>C</kbd>시점</span><span><kbd>R</kbd>복귀</span></div>
   <button id="go" type="button" disabled>3D 불러오는 중</button>
 </section>
@@ -391,7 +391,7 @@ class Engines{                 // 세 합성기를 모두 들고 있다가 고�
 /* ---------- 차량 물리: 뒷바퀴 굴림, 복합 슬립 타이어, 클러치로 이어진 엔진과 바퀴 ---------- */
 const CAR={m:1720, Iz:2700, a:1.36, b:1.36, h:.5, R:.34, Ie:.22, Iw:3.2, idle:750, limit:7200,
   gears:[-11.5,0,12.6,8.4,6.0,4.6,3.6], lock:.92};           // gears[0]=후진, [1]=중립, [2]=1단 …
-const TUNE={power:1, rear:1, front:1, assist:.85, auto:true, feel:'horizon'};
+const TUNE={power:1, rear:1, front:1, assist:.85, auto:true, feel:'sim'};
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const tire=s=>Math.sin(1.35*Math.atan(9*s));                 // 미끄러질수록 정점 뒤에서 접지력이 서서히 준다
 const torque=rpm=>{ const x=rpm/1000; return clamp(330+75*x-7.4*x*x-(x>6?(x-6)*55:0),120,560); };
@@ -450,54 +450,54 @@ function stepClassic(c,u,dt,grip=1,drag=0){
   c.speed=Math.hypot(c.vx,c.vy); c.beta=c.speed>2?Math.atan2(c.vy,c.vx):0; c.thr=gas;
   c.slipR=Math.hypot(ws-c.vx,vyr); c.slipF=Math.abs(uy);
 }
-/* ---------- 호라이즌풍 조작: 빠르고 묵직하게 길게 흘린다. 회전은 오직 네 바퀴의 힘에서만 생긴다 ---------- */
-const HZ={m:1620,Iz:2900,a:1.27,b:1.45,h:.3,R:.34,Ie:.2,Iw:3.6,idle:750,limit:7300,gears:[-11.5,0,12.6,8.4,6.1,4.7,3.7],lock:.95,
-  muF:1.58,muR:1.45,latR:.8,slide:.2,power:1.75, bite:.19, rate:1.7, max:.9, k:.7, d:.65, still:.06, keep:2.2, q:45, drop:.45, spin0:4, spinV:.55};
-const tireF=s=>Math.sin(1.25*Math.atan(12*s)), tireR=s=>Math.sin(1.3*Math.atan(9*s));
-function stepHorizon(c,u,dt,grip=1,drag=0){
-  const P=HZ, L=P.a+P.b, g=9.81, v=Math.hypot(c.vx,c.vy); let gas=u.gas, brake=u.brake;
+/* ---------- 새 물리: 네 바퀴를 따로 계산한다. 드리프트 각은 정해 두지 않고, 가속과 핸들이 타이어 힘으로 만들어 낸다 ---------- */
+const SIM={m:1560,Iz:2650,a:1.30,b:1.36,tr:1.56,h:.46,rollF:.56,R:.34,Ie:.2,Iw:3.4,idle:800,limit:7300,gears:[-11.5,0,12.4,8.6,6.4,4.9,3.9],lock:.98,
+  muF:1.30,muR:1.38,peakF:.125,peakR:.15,keepF:.93,keepR:.82,sens:.10,power:1.2,      // peak: 가장 세게 무는 미끄럼 각(rad), keep: 완전히 미끄러질 때 남는 접지력
+  bite:1.2,fade:1.0,damp:.15,relF:.12,relR:.2,brake:12500,bias:.68,pedal:1.6};
+const curve=(peak,keep)=>{ const C=2-Math.asin(keep)/1.5707963, B=Math.tan(1.5707963/C)/peak; return s=>Math.sin(C*Math.atan(B*s)); };
+const gripF=curve(SIM.peakF,SIM.keepF), gripR=curve(SIM.peakR,SIM.keepR);
+function stepSim(c,u,dt,grip=1,drag=0){
+  const P=SIM, L=P.a+P.b, g=9.81, v=Math.hypot(c.vx,c.vy), A=Math.min(1,TUNE.assist/.85); let gas=u.gas, brake=u.brake;
   if(TUNE.auto){ if(brake>.1&&gas<.05&&c.vx<1&&c.gear!==0&&v<2) c.gear=0; else if(c.gear===0&&gas>.05&&c.vx>-2) c.gear=2; }
   if(c.gear===0){ const t=gas; gas=brake; brake=t; }
-  c.shift=Math.max(0,c.shift-dt); c.cut=Math.max(0,c.cut-dt);
-  const rpm=c.we*9.549, G=P.gears[c.gear], beta=c.beta;
-  if(TUNE.auto&&c.gear>=2&&c.shift<=0){ const road=k=>v*P.gears[k]/P.R*9.549;
-    if(c.gear<6&&rpm>6800&&road(c.gear)>(Math.abs(beta)>.2?4900:5600)){ c.gear++; c.shift=.12; }
-    else if(c.gear>2&&road(c.gear-1)<3900&&(c.gear>3||(v<5&&Math.abs(beta)<.25))){ c.gear--; c.shift=.1; } }
-  // 조향. 앞바퀴는 진행 방향으로 저절로 돌아가고(자동 카운터), 핸들은 거기서 앞타이어가 잘 무는 각까지만 더 꺾는다.
-  // 미끄러지는 동안 핸들은 드리프트 각을 '더하고 빼는' 역할: 누르면 깊어지고, 놓으면 가속하는 동안 이어지고, 반대로 누르면 펴지며 넘어간다
-  const vyf=c.vy+P.a*c.r, run=clamp((v-3)/5,0,1), fwd=c.vx>.5&&v>2, A=Math.min(1,TUNE.assist/.85), free=fwd?Math.atan2(vyf,c.vx)*run:0;
-  const dr=fwd?clamp((Math.abs(beta)-.09)/.16,0,1)*run:0, db=fwd?c.ayq/Math.max(v,6)-c.r:0;
-  let btv=0; if(dr<.05) c.bt=beta; else { const held=Math.abs(u.steer)>.08;
-    btv=-u.steer*P.rate*(1-brake)-(held&&brake<.2?0:c.bt/(gas>.25?P.keep:P.drop)); if(u.hand>.3&&held) btv*=1.4;
-    const n=clamp(clamp(c.bt+btv*dt,-P.max,P.max),beta-.32,beta+.32); btv=clamp((n-c.bt)/dt,-2,2); c.bt=n; }
-  const hold=P.k*(beta-c.bt)+P.d*(db-btv*.8), bite=clamp(u.steer*P.bite*(1-.55*brake*A*run)*(1-dr*A)+hold*dr*A+P.still*db*(1-dr)*A*run,-P.bite*1.25,P.bite*1.25);
-  const want=clamp(A*free+bite+u.steer*(.40/(1+(v/8)**2)*(1-dr)+(1-A)*.3),-P.lock,P.lock);
-  c.steer+=clamp((want-c.steer)*18,-6.5,6.5)*dt;
-  // 하중과 앞바퀴
-  const Fzf=clamp(P.m*(g*P.b-c.ax*P.h)/L,2500,14000), Fzr=P.m*g-Fzf, cs=Math.cos(c.steer), sn=Math.sin(c.steer), ux=c.vx*cs+vyf*sn, uy=-c.vx*sn+vyf*cs;
-  const sf=uy/Math.max(Math.abs(ux),3), capF=P.muF*TUNE.front*grip*Fzf, fbx=-Math.sign(ux)*Math.min(brake*11000,capF*(.75-.4*A*clamp(Math.abs(beta)/.35,0,1)))*clamp(Math.abs(ux)/.5,0,1);
-  const ffT=-Math.sign(sf)*tireF(Math.abs(sf))*capF*Math.sqrt(1-(fbx/capF)**2); c.fF+=(ffT-c.fF)*Math.min(1,Math.max(v,4)*dt/.25);
-  const Fxf=fbx*cs-c.fF*sn, Fyf=fbx*sn+c.fF*cs;
-  // 뒷바퀴
-  const ws=c.w*P.R, vyr=c.vy-P.b*c.r, ref=Math.max(Math.abs(c.vx),Math.abs(ws)*.8,3), sx=(ws-c.vx)/ref, sy=vyr/ref, s=Math.hypot(sx,sy)+1e-6, FR=P.muR*TUNE.rear*grip*Fzr*tireR(s);
-  // 가속하거나 핸드브레이크를 당기면 옆 접지가 줄어 뒤가 흐르고, 가속을 떼면 다시 문다
-  const lat=1-(1-P.latR)*clamp(Math.max(gas*1.5*(1-brake),u.hand*1.5),0,1), Fxr=FR*(1-P.slide*dr)*sx/s; c.fR+=(-FR*lat*sy/s-c.fR)*Math.min(1,Math.max(v,4)*dt/.35); const Fyr=c.fR;
-  // 엔진: 시원하게 헛돌되, 옆 접지를 다 잃기 직전에서 토크를 살짝 덜어 낸다
-  const over=Math.abs(ws)-Math.abs(c.vx)-(P.spin0+v*P.spinV-Math.max(0,Math.abs(beta)-.75)*20);
-  c.tc+=(clamp(1-over/6,.15,1)-c.tc)*Math.min(1,dt*25); if(!u.clutch) gas*=1-A*(1-c.tc);
-  if(rpm>P.limit) c.cut=.04;
-  let Te=c.cut>0||c.shift>0?-25:gas*torque(rpm)*TUNE.power*P.power-(1-gas)*(16+rpm*.007); if(rpm<P.idle) Te+=(P.idle-rpm)*1.2;
+  gas=Math.pow(gas,P.pedal);                                 // 페달 앞부분은 섬세하게
+  c.shift=Math.max(0,c.shift-dt); c.cut=Math.max(0,c.cut-dt); c.since=(c.since||0)+dt;
+  const rpm=c.we*9.549, G=P.gears[c.gear], beta=c.beta, slide=clamp((Math.abs(beta)-.12)/.15,0,1);
+  if(TUNE.auto&&c.gear>=2&&c.shift<=0&&c.since>.6){ const road=k=>v*P.gears[k]/P.R*9.549;
+    if(c.gear<6&&rpm>6900&&road(c.gear)>5500-slide*300){ c.gear++; c.shift=.1; c.since=0; }
+    else if(c.gear>2&&road(c.gear-1)<4000&&(c.gear>3||(v<5&&slide===0))){ c.gear--; c.shift=.1; c.since=0; } }
+  // 조향: 바퀴는 차가 실제로 가는 방향으로 저절로 돌아간다(자동 카운터). 핸들은 거기서 앞타이어가 가장 잘 무는 각까지만 더 꺾는다.
+  // 이미 많이 돌아가 있으면 더 꺾는 몫을 줄이고, 급하게 돌면 살짝 풀어 준다
+  const vyf=c.vy+P.a*c.r, run=clamp((v-2.5)/5,0,1), fwd=c.vx>.5&&v>1.5, free=fwd?Math.atan2(vyf,c.vx)*run:0, spin=fwd?c.r-c.ayq/Math.max(v,6):0;
+  const into=u.steer*beta<0?clamp(1-(Math.abs(beta)/P.fade)**2,-.3,1):1, bite=P.peakF*P.bite;
+  const want=clamp(A*free+u.steer*(bite*(A*into+1-A)+.42/(1+(v/7)**2)*(1-slide)+(1-A)*.35)-A*run*P.damp*(.35+.65*slide)*spin,-P.lock,P.lock);
+  c.steer+=clamp((want-c.steer)*20,-7,7)*dt;
+  // 하중: 가속하면 뒤로, 코너에서는 바깥으로 옮겨 간다
+  const Wf=P.m*(g*P.b-c.ax*P.h)/L, Wr=P.m*g-Wf, lt=P.m*c.ay*P.h/P.tr, W0=P.m*g/4;
+  const load=[Wf/2-lt*P.rollF,Wf/2+lt*P.rollF,Wr/2-lt*(1-P.rollF),Wr/2+lt*(1-P.rollF)];      // 앞왼 앞오 뒤왼 뒤오
+  const cs=Math.cos(c.steer), sn=Math.sin(c.steer), ws=c.w*P.R; let Fx=0,Fy=0,Mz=0,push=0,K=0;
+  if(!c.lat) c.lat=[0,0,0,0];
+  for(let i=0;i<4;i++){ const fr=i<2, x=(i%2?-1:1)*P.tr/2, z=fr?P.a:-P.b, N=Math.max(150,load[i]), mu=(fr?P.muF*TUNE.front:P.muR*TUNE.rear)*grip*(1-P.sens*(N/W0-1));
+    const wx=c.vx-c.r*x, wy=c.vy+c.r*z;
+    if(fr){ const ux=wx*cs+wy*sn, uy=-wx*sn+wy*cs, cap=mu*N, bf=Math.min(brake*P.brake*P.bias/2,cap*(.8-.35*A*clamp(Math.abs(c.steer)/.12,0,1)))*clamp(Math.abs(ux)/.5,0,1), s=Math.abs(uy)/Math.max(Math.abs(ux),3);
+      const T=-Math.sign(uy)*gripF(s)*cap*Math.sqrt(1-(bf/cap)**2); c.lat[i]+=(T-c.lat[i])*Math.min(1,Math.max(v,5)*dt/P.relF);
+      const fx=-Math.sign(ux)*bf, X=fx*cs-c.lat[i]*sn, Y=fx*sn+c.lat[i]*cs; Fx+=X; Fy+=Y; Mz+=z*Y-x*X; if(!i) c.slipF=Math.abs(uy); }
+    else{ const sx=ws-wx, q=Math.hypot(sx,wy)+1e-4, ref=Math.max(Math.abs(wx),3), F=mu*N*gripR(q/ref), X=F*sx/q; c.lat[i]+=(-F*wy/q-c.lat[i])*Math.min(1,Math.max(v,5)*dt/P.relR);
+      Fx+=X; Fy+=c.lat[i]; Mz+=z*c.lat[i]-x*X; push+=X; K+=F/q; } }
+  // 구동: 두 뒷바퀴는 잠금 디퍼렌셜로 함께 돈다. 똑바로 달릴 때만 헛바퀴를 줄이고, 미끄러질 때는 밟은 대로 돌게 둔다
+  const over=Math.abs(ws)-Math.abs(c.vx)-(1.8+v*.10)-(slide+Math.abs(u.steer)*.8)*40; c.tc+=(clamp(1-over/4,.2,1)-c.tc)*Math.min(1,dt*30); if(!u.clutch) gas*=1-A*(1-c.tc);
+  if(rpm>P.limit) c.cut=.035;
+  let Te=c.cut>0||c.shift>0?-25:gas*torque(rpm)*TUNE.power*P.power-(1-gas)*(14+rpm*.006); if(rpm<P.idle) Te+=(P.idle-rpm)*1.2;
   let Tc=0; if(G&&!u.clutch&&u.hand<.3&&c.shift<=0){ const k=Math.min(20,650*P.Iw/(G*G)), cap=1500*clamp((rpm-700)/1000,0,1); Tc=clamp((c.we-c.w*G)*k,-cap,cap); }
   c.we=Math.max(40,c.we+(Te-Tc)/P.Ie*dt);
-  const In=P.Iw+dt*FR/s/ref*P.R*P.R; let w=c.w+dt*(Tc*G-Fxr*P.R)/In; const Tb=(brake*700+u.hand*5200)*dt/In; c.w=Math.abs(w)<=Tb?0:w-Math.sign(w)*Tb; c.lock=u.hand>.3&&Math.abs(c.w)<2;
-  // 차체
-  const res=v>.01?((120+drag*P.m)*clamp(v,0,1)+.55*v*v)/v:0, ax=(Fxf+Fxr-res*c.vx)/P.m, ay=(Fyf+Fyr-res*c.vy)/P.m;
-  c.ax+=(ax-c.ax)*Math.min(1,dt*9); c.ay+=(ay-c.ay)*Math.min(1,dt*9); c.ayq+=(ay-c.ayq)*Math.min(1,dt*P.q);
-  c.vx+=(ax+c.r*c.vy)*dt; c.vy+=(ay-c.r*c.vx)*dt; c.r+=(P.a*Fyf-P.b*Fyr)/P.Iz*dt; c.yaw+=c.r*dt;
+  const In=P.Iw+dt*K*P.R*P.R; let w=c.w+dt*(Tc*G-push*P.R)/In; const Tb=(brake*P.brake*(1-P.bias)*P.R*(1-.5*A*slide)+u.hand*5200)*dt/In; c.w=Math.abs(w)<=Tb?0:w-Math.sign(w)*Tb; c.lock=u.hand>.3&&Math.abs(c.w)<2;
+  const res=v>.01?((130+drag*P.m)*clamp(v,0,1)+.5*v*v)/v:0, ax=(Fx-res*c.vx)/P.m, ay=(Fy-res*c.vy)/P.m;
+  c.ax+=(ax-c.ax)*Math.min(1,dt*12); c.ay+=(ay-c.ay)*Math.min(1,dt*12); c.ayq+=(ay-c.ayq)*Math.min(1,dt*60);
+  c.vx+=(ax+c.r*c.vy)*dt; c.vy+=(ay-c.r*c.vx)*dt; c.r+=Mz/P.Iz*dt; c.yaw+=c.r*dt;
   const S=Math.sin(c.yaw), C=Math.cos(c.yaw); c.x+=(S*c.vx+C*c.vy)*dt; c.z+=(C*c.vx-S*c.vy)*dt;
-  c.speed=Math.hypot(c.vx,c.vy); c.beta=c.speed>2?Math.atan2(c.vy,c.vx):0; c.thr=gas; c.slipR=Math.hypot(ws-c.vx,vyr); c.slipF=Math.abs(uy);
+  c.speed=Math.hypot(c.vx,c.vy); c.beta=c.speed>2?Math.atan2(c.vy,c.vx):0; c.thr=gas; c.slipR=Math.hypot(ws-c.vx,c.vy-P.b*c.r);
 }
-const stepCar=(...a)=>(TUNE.feel==='horizon'?stepHorizon:stepClassic)(...a);
+const stepCar=(...a)=>(TUNE.feel==='sim'?stepSim:stepClassic)(...a);
 /* ---------- 서킷 중심선 ---------- */
 const HALF=10.5, WALL=18;
 const PTS=[[-130,-62],[-60,-78],[30,-74],[112,-62],[146,-14],[112,30],[58,8],[14,-14],[-24,14],[-4,62],[48,74],[92,86],[84,128],[30,140],[-44,122],[-92,84],[-86,30],[-122,2],[-162,-22]].map(p=>[p[0]*1.75,p[1]*1.75]);
@@ -514,21 +514,22 @@ function buildTrack(){
   T.len=len; return T;
 }
 function nearest(T,x,z){ let bi=0,bd=1e9; for(let i=0;i<T.length;i++){ const d=(T[i].x-x)**2+(T[i].z-z)**2; if(d<bd){bd=d;bi=i;} } const p=T[bi]; return {i:bi,off:(x-p.x)*Math.cos(p.h)-(z-p.z)*Math.sin(p.h),p}; }
-/* 시범 주행: 앞쪽 지점을 향해 속도 방향을 맞추고 코너에서는 뒤를 흘린다 */
+/* 시범 주행: 앞쪽 지점을 보고, 도는 빠르기를 예측해 키보드처럼 핸들과 가속을 눌렀다 뗀다 */
 function pilot(T,c){
-  const n=nearest(T,c.x,c.z), N=T.length, st=T.len/N, at=m=>T[(n.i+Math.round(m/st)+N)%N], look=at(9+c.speed*.75);
-  const dir=c.yaw+c.beta, e0=Math.atan2(look.x-c.x,look.z-c.z)-dir, e=Math.atan2(Math.sin(e0),Math.cos(e0));
-  let k=0; for(let m=0;m<c.speed*1.3+6;m+=4){ const q=at(m).k; if(Math.abs(q)>Math.abs(k)) k=q; }
-  const vmax=Math.min(38,Math.sqrt((TUNE.feel==='horizon'?7:8.2)/Math.max(.004,Math.abs(k)))), ang=Math.abs(c.beta), turn=Math.abs(k)>.014;
-  const steer=clamp(e*3.2-c.r*.22,-1,1), fast=c.speed-vmax;
-  return {steer, gas:turn?(ang>.75?.35:fast>2.5?.45:1):clamp(1-fast*.3,0,1), brake:clamp((fast-3)*.2,0,.8), hand:turn&&ang<.18&&c.speed>14&&Math.abs(e)>.12&&e*k>0?1:0, clutch:false, n};
+  const n=nearest(T,c.x,c.z), N=T.length, st=T.len/N, at=m=>T[(n.i+Math.round(m/st)+N)%N], look=at(8+c.speed*.7), wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  const dir=c.yaw+c.beta, bot=c.bot||(c.bot={dir,rate:0,s:0,g:0}); bot.rate+=(wrap(dir-bot.dir)*60-bot.rate)*.2; bot.dir=dir;
+  const e=wrap(Math.atan2(look.x-c.x,look.z-c.z)-dir)-.45*(bot.rate-at(4+c.speed*.4).k*c.speed);
+  let k=0; for(let m=0;m<c.speed*1.6+8;m+=4) k=Math.max(k,Math.abs(at(m).k));
+  const vmax=Math.sqrt(7.5/Math.max(.004,k)), go=(o,t,r)=>o+clamp(t-o,-r/60,r/60);
+  bot.s=go(bot.s,Math.abs(e)>.06?Math.sign(e):0,4); bot.g=go(bot.g,c.speed<vmax&&Math.abs(c.beta)<.95?1:0,5);
+  return {steer:bot.s, gas:bot.g, brake:c.speed>vmax+4?1:0, hand:0, clutch:false, n};
 }
 
 /* ---------- 설정과 상태 ---------- */
 const $=id=>document.getElementById(id);
-const DEF={feel:'horizon',map:'track',eng:'A',gear:'auto',assist:85,power:100,rear:100,vol:70};
+const DEF={feel:'sim',map:'track',eng:'A',gear:'auto',assist:85,power:100,rear:100,vol:70};
 let O={...DEF}, BEST={track:0,pad:0}, bestLap=0;
-try{ const s=JSON.parse(localStorage.getItem('v8drift')||'{}'); O={...DEF,...s.o}; BEST={...BEST,...s.best}; bestLap=s.lap2||0; }catch(e){}
+try{ const s=JSON.parse(localStorage.getItem('v8drift')||'{}'); O={...DEF,...s.o}; if(O.feel!=='classic') O.feel='sim'; BEST={...BEST,...s.best}; bestLap=s.lap2||0; }catch(e){}
 const save=()=>{ try{ localStorage.setItem('v8drift',JSON.stringify({o:O,best:BEST,lap2:bestLap})); }catch(e){} };
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -690,7 +691,7 @@ addEventListener('pointerdown',e=>{ if(e.pointerType==='touch') showTouch(); });
 function read(dt){ let gp=null; try{ gp=[...(navigator.getGamepads?.()||[])].find(p=>p&&p.connected&&p.mapping==='standard'); }catch(e){}
   let s=(K.l?1:0)-(K.r?1:0)||touch.s, g=Math.max(K.u||0,touch.g), b=Math.max(K.d||0,touch.b), h=Math.max(K.h||0,touch.h), k=K.k||touch.k;
   if(gp){ const a=gp.axes[0], v=i=>gp.buttons[i]?.value||0; if(Math.abs(a)>.1) s=-Math.sign(a)*(Math.abs(a)-.1)/.9; g=Math.max(g,v(7)); b=Math.max(b,v(6)); h=Math.max(h,v(0)); k=k||v(2)>.5; const m=(v(1)>.5?1:0)|(v(3)>.5?2:0)|(v(4)>.5?4:0)|(v(5)>.5?8:0), n=m&~padBtn; padBtn=m; if(n&1) reset(); if(n&2) nextView(); if(n&4) shiftBy(-1); if(n&8) shiftBy(1); }
-  const go=(o,t,up,dn)=>o+clamp(t-o,-dn*dt,up*dt); const k2=O.feel==='horizon'?4:4.2; U.steer=go(U.steer,s,k2,k2); U.gas=go(U.gas,g,5,8); U.brake=go(U.brake,b,5,10); U.hand=h; U.clutch=!!k; return U; }
+  const go=(o,t,up,dn)=>o+clamp(t-o,-dn*dt,up*dt); const k2=O.feel==='sim'?4:4.2; U.steer=go(U.steer,s,k2,k2); U.gas=go(U.gas,g,5,O.feel==='sim'?5:8); U.brake=go(U.brake,b,5,10); U.hand=h; U.clutch=!!k; return U; }
 const reset=()=>{ if(demo) return; bank(); place(); }, nextView=()=>{ view=(view+1)%3; camSnap=true; };
 
 /* ---------- 화면 표시 ---------- */
@@ -719,7 +720,7 @@ registerProcessor('v8',class extends AudioWorkletProcessor{constructor(){super()
   const ty=ctx.createGain(); ty.gain.value=0; sq.forEach(s=>s.v.connect(ty)); ty.connect(master); ns.start(); A={ctx,master,node,dsp,f,ty,sq,nb}; setEngine(); }
 function setEngine(){ if(!A) return; const P=V8[O.eng]; if(A.dsp) A.dsp.set(O.eng); else A.node.port.postMessage({eng:O.eng}); A.f.forEach((b,i)=>{ b.frequency.value=P.formants[i]; b.gain.value=P.fg; }); }
 function thud(v){ if(!A||demo) return; const s=A.ctx.createBufferSource(), b=A.ctx.createBiquadFilter(), g=A.ctx.createGain(), t=A.ctx.currentTime; s.buffer=A.nb; b.type='lowpass'; b.frequency.value=260; g.gain.setValueAtTime(v*1.6,t); g.gain.exponentialRampToValueAtTime(.001,t+.35); s.connect(b); b.connect(g); g.connect(A.master); s.start(t,Math.random()); s.stop(t+.4); }
-function sound(slip,off){ if(!A) return; const rpm=c.we*9.549, thr=c.cut>0?0:c.thr; if(A.dsp){ A.dsp.rpmT=rpm; A.dsp.thrT=thr; } else A.node.port.postMessage({rpm,thr}); const t=A.ctx.currentTime; A.ty.gain.setTargetAtTime(clamp((slip-1.5)/(O.feel==='horizon'?20:12),0,1)*(off?.12:.42),t,.05); const p=1+clamp(c.speed/60,0,.35)-clamp(Math.abs(c.beta)*.15,0,.15); A.sq.forEach(s=>s.b.frequency.setTargetAtTime(s.q*p,t,.08)); }
+function sound(slip,off){ if(!A) return; const rpm=c.we*9.549, thr=c.cut>0?0:c.thr; if(A.dsp){ A.dsp.rpmT=rpm; A.dsp.thrT=thr; } else A.node.port.postMessage({rpm,thr}); const t=A.ctx.currentTime; A.ty.gain.setTargetAtTime(clamp((slip-1.5)/(O.feel==='sim'?20:12),0,1)*(off?.12:.42),t,.05); const p=1+clamp(c.speed/60,0,.35)-clamp(Math.abs(c.beta)*.15,0,.15); A.sq.forEach(s=>s.b.frequency.setTargetAtTime(s.q*p,t,.08)); }
 
 /* ---------- 한 장면 ---------- */
 let last=0, acc=0, flameT=0, hudT=0; const DT=1/600;
@@ -739,12 +740,12 @@ function update(dt){
   // 점수: 각도 × 속도. 끊기지 않으면 배수가 오른다
   const ang=Math.abs(c.beta)*57.3, ok=ang>12&&ang<100&&c.speed>6&&!off&&c.gear!==0; if(!demo){ if(ok){ combo+=ang*c.speed*dt*.6; driftT+=dt; hold=1.1; mult=Math.min(5,1+driftT*.22); } else if(combo>0&&(hold-=dt)<0) bank(); }
   // 바퀴 자국과 연기
-  const S=Math.sin(c.yaw),C=Math.cos(c.yaw), slip=c.slipR; for(let i=0;i<4;i++){ const lx=i%2?-.82:.82, lz=i<2?1.36:-1.36, x=c.x+C*lx+S*lz, z=c.z-S*lx+C*lz, s=i<2?c.slipF*.55:slip, k=clamp((s-2.2)/(O.feel==='horizon'?16:11),0,1); skid(i,x,z,off?0:k*.8);
+  const S=Math.sin(c.yaw),C=Math.cos(c.yaw), slip=c.slipR; for(let i=0;i<4;i++){ const lx=i%2?-.82:.82, lz=i<2?1.36:-1.36, x=c.x+C*lx+S*lz, z=c.z-S*lx+C*lz, s=i<2?c.slipF*.55:slip, k=clamp((s-2.2)/(O.feel==='sim'?16:11),0,1); skid(i,x,z,off?0:k*.8);
     if(i>1||k>.45){ const rate=off?c.speed*.7:k*26; if(Math.random()<rate*dt) puff(x,z,S*c.vx*.25+C*c.vy*.25,C*c.vx*.25-S*c.vy*.25,off?.14:.07+k*.2,off); } }
   smoke(dt); sound(slip+c.slipF*.4,off); if(c.cut>.03&&Math.random()<.25) flameT=.06; flameT-=dt; }
 const v3=new T3.Vector3();
 function draw(dt){
-  car.position.set(c.x,0,c.z); car.rotation.y=c.yaw; const hz=O.feel==='horizon';
+  car.position.set(c.x,0,c.z); car.rotation.y=c.yaw; const hz=O.feel==='sim';
   if(hz){ for(let t=dt;t>0;t-=1/120){ const h=Math.min(t,1/120); sus.rv+=((clamp(c.ay*.0028,-.032,.032)-sus.r)*320-sus.rv*36)*h; sus.r+=sus.rv*h; sus.pv+=((clamp(-c.ax*.0028,-.02,.026)-sus.p)*320-sus.pv*36)*h; sus.p+=sus.pv*h; }
     body.rotation.z=sus.r; body.rotation.x=sus.p; body.position.y=Math.abs(sus.r)*.25+Math.abs(sus.p)*.4; }
   else { body.rotation.z=clamp(c.ay*.003,-.032,.032); body.rotation.x=clamp(-c.ax*.0025,-.02,.02); body.position.y=Math.abs(c.ay)*.001; }
@@ -755,7 +756,7 @@ function draw(dt){
   const D=demo?8.4:tall?8.6:6.6, S=Math.sin(y),C=Math.cos(y);
   if(view===1&&!demo){ const s=Math.sin(c.yaw),k=Math.cos(c.yaw); cam.position.set(c.x+s*.35,1.42,c.z+k*.35); cam.lookAt(c.x+s*20+Math.sin(c.yaw+c.beta)*8,1.0,c.z+k*20+Math.cos(c.yaw+c.beta)*8); body.visible=true; cam.fov=72; }
   else if(view===2&&!demo){ cam.position.set(c.x,46,c.z-22); cam.lookAt(c.x,0,c.z+2); cam.fov=50; }
-  else{ camAx+=(c.ax-camAx)*(1-Math.exp(-dt*4)); const n=hz&&!demo?.9:0, ax=c.x+Math.sin(c.yaw)*n, az=c.z+Math.cos(c.yaw)*n, B=D+n+(n?clamp(camAx*.045,-.25,.35):0);      // 호라이즌풍: 차 앞쪽을 따라가며 진행 방향을 본다. 뒤가 옆으로 흘러나가는 것이 보인다
+  else{ camAx+=(c.ax-camAx)*(1-Math.exp(-dt*4)); const n=hz&&!demo?.9:0, ax=c.x+Math.sin(c.yaw)*n, az=c.z+Math.cos(c.yaw)*n, B=D+n+(n?clamp(camAx*.045,-.25,.35):0);      // 차 앞쪽을 따라가며 진행 방향을 본다. 뒤가 옆으로 흘러나가는 것이 보인다
     camP.set(ax-S*B,demo?1.9:n?2.25:2.5,az-C*B); v3.set(ax+S*2.2,demo?(tall?.1:-.2):1.05,az+C*2.2); if(camSnap) camL.copy(v3); camL.lerp(v3,1-Math.exp(-dt*18)); cam.position.copy(camP); cam.lookAt(v3); cam.fov=(tall?70:58)+clamp(c.speed*.35,0,hz?16:14); }
   if(shake>.01&&!calm){ cam.position.x+=(Math.random()-.5)*shake*.35; cam.position.y+=(Math.random()-.5)*shake*.35; } camSnap=false; cam.updateProjectionMatrix();
   R.render(scene,cam); if(!demo&&(hudT-=dt)<0){ hudT=.04; hud(); } }
