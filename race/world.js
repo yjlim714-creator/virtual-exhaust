@@ -1,13 +1,14 @@
 // 도형 만들기: 모든 정점에 "어느 그래픽 단계부터 어느 단계까지 보이는가"(lo, hi)를 심어 둔다.
 import * as T from './three.module.min.js';
+import { realF40, realCar } from './cars.js';
 
-export const M = { matte:0, paint:1, glass:2, road:3, walk:4, ground:5, wall:6, tail:7, head:8, rubber:9, leaf:10, sign:11, chrome:12, lamp:13, brake:14, neon:15 };
+export const M = { matte:0, paint:1, glass:2, road:3, walk:4, ground:5, wall:6, tail:7, head:8, rubber:9, leaf:10, sign:11, chrome:12, lamp:13, brake:14, neon:15, leafcard:16, mesh:17, carbon:18 };
 const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const hex = c => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255];
 
 export class Geo {
   constructor() { this.p = []; this.n = []; this.c = []; this.a = []; this.u = []; this.i = []; this.lo = 0; this.hi = 8; this.seed = 0; }
-  at(lo, hi = 8) { this.lo = lo; this.hi = hi; return this; } // 화면 단계(0~8)를 그대로 지정
+  at(lo, hi = 8) { this.lo = lo; this.hi = hi; return this; } // 모델 단계(0~9)를 그대로 지정. hi 8 = 끝까지, 10 = 최고 단계(9)만 빼고
   lv(lo, hi = 6) { return this.at([0, 1, 2, 6, 7, 8, 8][lo], [0, 1, 5, 6, 7, 7, 8][hi]); } // 모델 정밀도(0~6): 연필부터 초기 3D까지는 같은 저해상도 모델을 쓴다
   v(p, n, c, m, u = [0, 0]) { this.p.push(...p); this.n.push(...n); this.c.push(...c); this.a.push(m, this.lo, this.hi, this.seed); this.u.push(...u); return this.p.length / 3 - 1; }
   quad(a, b, c, d, n, col, m, uv) { const k = [a, b, c, d].map((p, j) => this.v(p, n, col, m, uv && uv[j])); this.i.push(k[0], k[1], k[2], k[0], k[2], k[3]); }
@@ -43,6 +44,7 @@ export class Geo {
     for (let k = 0; k < pos.length / 3; k++) this.v(pos.slice(k*3, k*3 + 3), [nn.getX(k), nn.getY(k), nn.getZ(k)], c, m); for (const k of ix) this.i.push(b0 + k);
     for (const [r, s] of [[R[0], -1], [R.at(-1), 1]]) { const y = r.reduce((a, v) => a + v[1], 0) / ring, o = this.v([0, y, r[0][2]], [0,0,s], c, m), e = r.map(v => this.v(v, [0,0,s], c, m)); for (let j = 0; j < ring; j++) this.i.push(o, e[j], e[(j+1) % ring]); }
   }
+  cap(h) { for (let k = 0; k < this.a.length; k += 4) { if (this.a[k+1] > h) this.a[k+1] = 99; else this.a[k+2] = Math.min(this.a[k+2], h); } return this; } // h단계까지만 보이게 한다
   build() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3)); g.setAttribute('aC', new T.Float32BufferAttribute(this.c, 3)); g.setAttribute('aM', new T.Uint8BufferAttribute(this.a, 4)); g.setAttribute('uv', new T.Float32BufferAttribute(this.u, 2)); g.setIndex(this.i); return g; }
 }
 
@@ -91,7 +93,7 @@ export function playerCar() { // 레퍼런스: 페라리 F40 (쐐기형 차체, 
   for (const s of [-1,1]) { g.beam([s*.965,.785,-.7],[s*.972,.80,.35],.01, 0x20060a, M.rubber);  g.box(s*.93,1.262,2.0,.012,.05,.36, 0x70090f, M.paint); for (const x of LX) for (let k=0;k<12;k++) { const a=k*.5236; g.beam([s*x+Math.cos(a)*.05,.68+Math.sin(a)*.05,2.213],[s*x+Math.cos(a)*.1,.68+Math.sin(a)*.1,2.213],.004, 0x5a0508, M.rubber); } }
   // 엔진 커버 루버
   g.lv(2, 2); for (let k=0;k<4;k++) g.box(0,1.075-k*.045,.92+k*.21,1.0,.02,.05, K0, M.rubber); g.lv(3); for (let k=0;k<8;k++) { const t=k/7; g.box(0,1.095-t*.175,.86+t*.82,1.04-t*.06,.022,.055, C, M.paint); }
-  return g.build();
+  g.cap(5); realF40(g); return g.build();
 }
 
 export function flame() { // 변속할 때 배기구에서 나오는 불꽃
@@ -119,6 +121,7 @@ export function trafficCar(type, C) {
     lights(y1 - .2, .6, .38, .16, hl); g.lv(3).box(0,.34,hl-.03,1.5,.16,.12,0x18181c,M.rubber); g.box(0,.42,-hl+.02,1.2,.2,.12,0x18181c,M.rubber);
     g.lv(4); g.box(0,y1-.08,hl+.0,.7,.03,.05,0xc9ccd2,M.chrome); for (const s of [-1,1]) { g.box(s*(hw),y1-.13,.1,.03,.025,1.9,0xc9ccd2,M.chrome); g.cyl(s*.55,.3,hl,.045,.12,2,0xc9ccd2,M.chrome,10); }
     if (C === 0xf08a1c) { g.lv(0).box(0,T0+.12,.2,.5,.17,.2,0xffe9a0,M.lamp); }
+    g.cap(5); realCar(g, type, C);
   } else if (type === 'truck') {
     g.lv(0); g.box(0,1.05,-2.75,2.0,1.5,1.6,C,M.paint); g.box(0,1.55,-3.56,1.8,.62,.05,0x18202a,M.glass); g.box(0,.62,.2,1.3,.2,6.4,0x3a3d44); g.box(0,1.95,.75,2.16,2.3,5.5,0xe9ebee,M.paint);
     for (const s of [-1,1]) g.lv(2).box(s*1.01,1.5,-2.8,.03,.5,.8,0x18202a,M.glass);
@@ -147,14 +150,37 @@ export function signTexture() {
 const hUV = k => { const x = (k & 1) * .5, y = 1 - ((k >> 1) + 1) / 16; return [[x, y], [x + .5, y], [x + .5, y + .0625], [x, y + .0625]]; };
 const vUV = k => { const x = (k % 8) / 8, y = .25 - (k >> 3) * .25; return [[x, y], [x + .125, y], [x + .125, y + .25], [x, y + .25]]; };
 
+export function leafTexture() { // 잎 뭉치 네 가지: R 밝기, A 잎 모양
+  const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), r = rng(5); 
+  for (let q = 0; q < 4; q++) { const ox = (q & 1) * N / 2, oy = (q >> 1) * N / 2; x.save(); x.beginPath(); x.rect(ox + 3, oy + 3, N / 2 - 6, N / 2 - 6); x.clip();
+    x.strokeStyle = 'rgb(70,70,70)'; for (let k = 0; k < 9; k++) { const a = r() * 6.28; x.lineWidth = 3; x.beginPath(); x.moveTo(ox + 256, oy + 256); x.lineTo(ox + 256 + Math.cos(a) * 190, oy + 256 + Math.sin(a) * 190); x.stroke(); }
+    for (let k = 0; k < 165; k++) { const a = r() * 6.28, d = Math.sqrt(r()) * 212, s = 17 + r() * 15, v = 60 + k * .72 + r() * 60 | 0; x.save(); x.translate(ox + 256 + Math.cos(a) * d, oy + 256 + Math.sin(a) * d); x.rotate(a + (r() - .5) * 2.2); x.scale(1, .52 + r() * .25);
+      x.fillStyle = `rgb(${v},${v},${v})`; x.beginPath(); x.moveTo(-s, 0); x.quadraticCurveTo(-s * .2, -s * .95, s * 1.15, 0); x.quadraticCurveTo(-s * .2, s * .95, -s, 0); x.fill(); x.strokeStyle = `rgba(255,255,255,.28)`; x.lineWidth = 1.6; x.beginPath(); x.moveTo(-s, 0); x.lineTo(s, 0); x.stroke(); x.restore(); }
+    x.restore(); }
+  const t = new T.CanvasTexture(c); t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; return t;
+}
+function cards(g, r, cx, cy, cz, rx, ry, n, size, cols) { // 수관 표면 가까이에 잎 뭉치 판을 심는다. 법선은 수관 중심에서 바깥쪽
+  for (let k = 0; k < n; k++) { const u = r() * 2 - 1, a = r() * 6.28318, s = Math.sqrt(1 - u * u), d = .55 + .45 * Math.sqrt(r()), D = new T.Vector3(s * Math.cos(a), u, s * Math.sin(a)), P = [cx + D.x * rx * d, cy + D.y * ry * d, cz + D.z * rx * d];
+    const f = new T.Vector3(r() - .5, r() * .6 - .3, r() - .5).addScaledVector(D, .7).normalize(), e = new T.Vector3(r() - .5, r() - .5, r() - .5).cross(f).normalize(), h = new T.Vector3().crossVectors(f, e), z = size * (.75 + r() * .5) / 2, q = r() * 4 | 0, U = (q & 1) * .5, V = (q >> 1) * .5;
+    const pt = (i, j) => [P[0] + e.x * i * z + h.x * j * z, P[1] + e.y * i * z + h.y * j * z, P[2] + e.z * i * z + h.z * j * z], nn = [D.x, D.y * .8 + .25, D.z], c = hex(cols[r() * cols.length | 0]).map(v => v * (.62 + .38 * d) * (.8 + .25 * (u * .5 + .5)));
+    g.quad(pt(-1, -1), pt(1, -1), pt(1, 1), pt(-1, 1), nn, c, M.leafcard, [[U, V], [U + .5, V], [U + .5, V + .5], [U, V + .5]]); }
+}
+function leafTree(g, r, x, z, h) {
+  const bark = 0x5a4a3c, lean = (r() - .5) * .4, top = [x + lean, h * .52, z + (r() - .5) * .4]; g.cyl(x, h * .13, z, .21, h * .26, 1, bark, 0, 12, .15); g.beam([x, h * .24, z], top, .24, bark);
+  const cols = r() < .25 ? [0x76823f, 0x858c40, 0x66763a] : [0x4c6a36, 0x58783c, 0x425e32, 0x647f42];
+  const L = [[0, .74, 0, .23]]; for (let k = 0; k < 5; k++) { const a = k * 1.2566 + r(), q = .15 + r() * .06; L.push([Math.cos(a) * q, .56 + r() * .13, Math.sin(a) * q, .16 + r() * .05]); }
+  for (const [a, b, c, q] of L) { const p = [x + a * h, b * h, z + c * h]; g.beam([x, h * .30, z], p, .09, bark); cards(g, r, p[0], p[1], p[2], q * h, q * h * .82, 46, h * .135, cols); }
+}
+function bush(g, r, x, z, s) { cards(g, r, x, s * .5, z, s * .8, s * .55, 16, s * .75, [0x4d7a36, 0x5c8a3c, 0x3f6a30]); }
 export const CHUNK = 64;
 export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
-  const g = new Geo(), R = rng(seed * 977 + 13), pick = a => a[R() * a.length | 0], W = [0xf0c9a4,0xe58f73,0xd9d3c4,0x9fc4d8,0xf3e2b3,0xb9a4cf,0x8fbf9f,0xc7625a,0xe8e6e0,0x7f94b5], SC = [0xe02848,0x0b8fe0,0xf08a00,0x12a566,0x8a3ff0,0xe0208f,0x00a8b8];
-  const park = seed % 4 === 3;
+  const X = new Geo(), Y = rng(seed * 331 + 7), g = new Geo(), R = rng(seed * 977 + 13), pick = a => a[R() * a.length | 0], W = [0xf0c9a4,0xe58f73,0xd9d3c4,0x9fc4d8,0xf3e2b3,0xb9a4cf,0x8fbf9f,0xc7625a,0xe8e6e0,0x7f94b5], SC = [0xe02848,0x0b8fe0,0xf08a00,0x12a566,0x8a3ff0,0xe0208f,0x00a8b8];
+  const pick2 = a => a[Y() * a.length | 0]; const park = seed % 4 === 3; X.at(9); X.rnd = Y; // X: 최고 단계에서만 쓰는 모델
   const tree = (x, z, h) => {
     g.lv(0,1).box(x,h*.22,z,.28,h*.45,.28,0x7a5a3c); g.ball(x,h*.68,z,h*.3,0x4f9a4a,M.leaf,1);
     g.lv(2,3).cyl(x,h*.22,z,.2,h*.46,1,0x7d5a3a,0,8,.13); for (const [a,b,c,r] of [[0,.7,0,.27],[.16,.56,.1,.2],[-.16,.58,-.08,.21]]) g.ball(x+a*h,b*h,z+c*h,r*h,b>.6?0x58b04e:0x469a48,M.leaf,2);
-    g.lv(4).cyl(x,h*.24,z,.19,h*.5,1,0x4c382a,0,10,.1); for (let k=0;k<9;k++) { const a=k*2.4, q=.19*Math.sqrt(k/9); g.ball(x+Math.cos(a)*q*h,h*(.55+.3*((k*5)%9)/9),z+Math.sin(a)*q*h,h*(.13+R()*.05),k%3?0x3f6b2c:0x56803a,M.leaf,2); }
+    leafTree(X, X.rnd, x, z, h);
+    g.at(7,10).cyl(x,h*.24,z,.19,h*.5,1,0x4c382a,0,10,.1); for (let k=0;k<9;k++) { const a=k*2.4, q=.19*Math.sqrt(k/9); g.ball(x+Math.cos(a)*q*h,h*(.55+.3*((k*5)%9)/9),z+Math.sin(a)*q*h,h*(.13+R()*.05),k%3?0x3f6b2c:0x56803a,M.leaf,2); }
   };
   for (const s of [-1, 1]) {
     // 가로등
@@ -169,9 +195,13 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
     // 전봇대와 전선
     if (s > 0) for (const z of [-20,-52]) { g.lv(1).cyl(s*11.3,4.6,z,.17,9.2,1,0x9a958c,0,8,.12); g.box(s*11.3,8.4,z,2.0,.1,.1,0x6b6560); g.lv(3).cyl(s*11.3,7.3,z+.35,.26,.8,1,0x7a7f86,0,12); g.lv(1);
       for (const x of [-.85,0,.85]) for (let k=0;k<6;k++) { const y=t=>8.5-3.6*t*(1-t); g.beam([s*11.3+x,y(k/6),z-k*32/6],[s*11.3+x,y((k+1)/6),z-(k+1)*32/6],.035,0x2c2c30,M.rubber); } }
+    // 최고 단계 전용: 볼라드, 화단, 배수구
+    for (let z=-3;z>-64;z-=6.4) if (!park) { X.cyl(s*8.15,.62,z+1.5,.055,.9,1,0x8c9298,M.chrome,12); X.cyl(s*8.15,1.08,z+1.5,.062,.05,1,0x2b2e33,0,12); X.cyl(s*8.15,.9,z+1.5,.058,.09,1,0xe8c43a,0,12); }
+    for (let z=-4;z>-64;z-=16) for (let k=0;k<7;k++) X.box(s*7.38,.012,z-k*.09,.42,.016,.045,0x3a3c40,M.chrome);
+    if (park) { for (let k=0;k<46;k++) bush(X, Y, s*(9.6+Y()*2.6), -Y()*64, .55+Y()*.6); }
     if (park) {
       for (let k=0;k<13;k++) tree(s*(12.5+R()*20), -2-k*4.8-R()*2, 5+R()*4);
-      g.lv(3); for (let k=0;k<16;k++) g.ball(s*(11.8+R()*1.2),.35,-k*4-R()*3,.5+R()*.3,0x5a9a46,M.leaf,1,.8);
+      g.at(6,10); for (let k=0;k<16;k++) g.ball(s*(11.8+R()*1.2),.35,-k*4-R()*3,.5+R()*.3,0x5a9a46,M.leaf,1,.8);
       const z=-20-R()*24, x=s*(24+R()*4), c=pick(W); g.seed=R()*250|0; g.lv(0).box(x,2.2,z,9,4.4,9,c,M.wall); g.lv(0); // 박공지붕 집
       const rc=hex(0xb5523c), q=(a,b,c2,d,n)=>g.quad(a,b,c2,d,n,rc,0); q([x-5,4.3,z+5],[x+5,4.3,z+5],[x+5,7,z],[x-5,7,z],[0,.87,.49]); q([x+5,4.3,z-5],[x-5,4.3,z-5],[x-5,7,z],[x+5,7,z],[0,.87,-.49]); q([x-5,4.3,z+5],[x-5,7,z],[x-5,7,z],[x-5,4.3,z-5],[-1,0,0]); q([x+5,4.3,z+5],[x+5,7,z],[x+5,7,z],[x+5,4.3,z-5],[1,0,0]);
       continue;
@@ -185,6 +215,13 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
       g.lv(4); g.beam([x,h+2.5,zc],[x,h+6,zc],.07,0x44474c); g.beam([x-1,h+5,zc],[x+1,h+5,zc],.05,0x44474c);
       for (let k=0;k<Math.min(9,h/3);k++) { const y=5.6+(R()*(h-7)/3.2|0)*3.2, zz=zc+(R()-.5)*(D-2); g.box(f-s*.3,y,zz,.5,.62,.95,0xd4d6d8); g.cyl(f-s*.56,y,zz,.23,.03,0,0x4a4d52,0,12); } // 실외기
       for (const q of [-1,1]) g.box(f-s*.03,h/2,zc+q*(D/2-.18),.2,h,.3,0xcfc9bf);
+      { // 최고 단계 전용: 발코니, 옥상 난간, 배관, 화분, 접시 안테나
+        const fl = Math.floor((h - 6) / 3.2), bw = Math.min(D - 1.5, 4.4 + Y() * 4), bz = zc + (Y() - .5) * (D - bw - 1);
+        if (sd % 3 !== 1) for (let k = 0; k < fl; k++) { const y = 3.72 + (k + 1) * 3.2; if (y > h - 3) break; X.box(f-s*.62,y,bz,1.24,.16,bw,0xb8b4ac); for (let j = 0; j <= bw / .14; j++) X.box(f-s*1.2,y+.55,bz-bw/2+j*.14,.022,.98,.022,sd%2?0x24262a:0xd2d5d8,M.chrome); X.box(f-s*1.2,y+1.06,bz,.06,.05,bw,sd%2?0x24262a:0xd2d5d8,M.chrome); for (const q of [-1,1]) X.box(f-s*.62,y+1.06,bz+q*bw/2,1.2,.05,.05,sd%2?0x24262a:0xd2d5d8,M.chrome); if (Y() < .55) { const zz = bz + (Y() - .5) * (bw - 1); X.box(f-s*1.0,y+.22,zz,.28,.28,.8,0x9a5a3c); cards(X, Y, f-s*1.0, y+.55, zz, .38, .3, 7, .5, [0x4d7a36,0x6a9340,0xb8485a]); } if (Y() < .4) { const zz = bz + (Y() - .5) * (bw - 2); X.box(f-s*.9,y+.9,zz,.02,.75,1.1,pick2([0xe9e6e0,0x7fa3c4,0xd98a7a])); } }
+        for (let j = 0; j <= D / .9; j++) X.box(f+s*.12,h+.95,zc-D/2+j*.9,.035,.9,.035,0x9aa0a6,M.chrome); X.box(f+s*.12,h+1.4,zc,.05,.05,D,0x9aa0a6,M.chrome); X.box(f-s*.10,h+.12,zc,.5,.14,D+.3,0xd8d3c8);
+        X.cyl(f-s*.12,h/2,zc+D/2-.7,.07,h,1,0x8f959b,0,10); for (let y = 2; y < h; y += 3) X.box(f-s*.09,y,zc+D/2-.7,.2,.05,.2,0x6b7076);
+        if (Y() < .7) X.ball(f-s*.1,h+1.7,zc+(Y()-.5)*D*.6,.42,0xe4e6e8,0,2,.9); X.box(f-s*.5,3.32,zc,1.0,.10,D,0x4a4d52); for (let j=0;j<D/2.2;j++) X.box(f-s*.5,3.26,zc-D/2+1.1+j*2.2,.5,.03,.18,0xfff2d8,M.lamp);
+      }
       // 간판: 가로와 세로
       const n = d > 15 ? 2 : 1; for (let k=0;k<n;k++) { const zz=zc+(n>1?(k-.5)*D*.5:0), L=Math.min(6.2,D/n-.8), kx=R()*16|0, col=pick(SC), X=f-s*.36;
         g.lv(1).box(f-s*.2,3.75,zz,.3,1.35,L+.1,0x3a3d44); const p0=[X,3.15,zz-s*L/2], p1=[X,3.15,zz+s*L/2]; g.quad(p0,p1,[p1[0],4.35,p1[2]],[p0[0],4.35,p0[2]],[-s,0,0],hex(col),M.sign,hUV(kx));
@@ -195,6 +232,7 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
       z -= d;
     }
     for (let k=0;k<3;k++) { const zz=-8-k*21-R()*4; g.seed=0; tree(s*9.7,zz,4.2+R()*1.4); g.lv(4).box(s*9.7,.19,zz,1.3,.04,1.3,0x3a3026); }
+    if (!park) for (let k=0;k<2;k++) { const zz=-16-k*21-Y()*5; X.box(s*9.0,.36,zz,.8,.42,3.2,0x8a8378); for (let j=0;j<6;j++) bush(X, Y, s*9.0, zz-1.35+j*.54, .72); }
     g.lv(3); if (R()<.6) { const zz=-10-R()*40; g.box(s*9.3,.62,zz,.5,.8,.5,0x2f7d4f); g.lv(4).cyl(s*9.0,.5,zz+4,.16,.7,1,0xd8372c,0,12); }
   }
   // 사람들과 버스 정류장
@@ -208,7 +246,7 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
   if (seed % 5 === 1) { // 도로 안내판
     g.seed = 0; g.lv(0); g.beam([8.4,0,-58],[8.4,7.6,-58],.24,0x8b9097); g.beam([8.4,7.4,-58],[.4,7.4,-58],.2,0x8b9097); g.box(3.6,6.9,-57.8,5.4,2.0,.12,0x12804a); g.lv(1); g.box(2.4,7.15,-57.72,2.0,.32,.03,0xffffff); g.box(2.4,6.6,-57.72,1.4,.22,.03,0xffffff); g.beam([5.0,6.3,-57.72],[5.0,7.4,-57.72],.13,0xffffff); g.beam([5.0,7.45,-57.72],[4.6,7.05,-57.72],.13,0xffffff); g.beam([5.0,7.45,-57.72],[5.4,7.05,-57.72],.13,0xffffff);
   }
-  return g.build();
+  return [g.build(), X.build()];
 }
 export function ground() { // 플레이어를 따라다니는 바닥
   const g = new Geo(), strip = (x0, x1, y, m, c, nx) => { c = hex(c); const N = 90; for (let k=0;k<N;k++) { const z = t => 25 - 465 * Math.pow(t / N, 1.6); for (let j=0;j<nx;j++) { const a = x0 + (x1-x0)*j/nx, b = x0 + (x1-x0)*(j+1)/nx; g.quad([a,y,z(k)],[b,y,z(k)],[b,y,z(k+1)],[a,y,z(k+1)],[0,1,0],c,m); } } };

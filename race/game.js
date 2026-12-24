@@ -4,12 +4,13 @@ import { playerCar, trafficCar, TYPES, chunk, ground, CHUNK, flame, cone, barrie
 import { Sound } from './audio.js';
 
 /* ---------- 조정값 ---------- */
-export const STAGES = [ // 이 속도(km/h)를 넘으면 해당 그래픽으로 올라간다
-  { at: 0, name: '낙서' }, { at: 60, name: '연필 스케치' }, { at: 85, name: '색칠' }, { at: 115, name: '8비트' }, { at: 150, name: '16비트' },
-  { at: 190, name: '초기 3D' }, { at: 235, name: 'HD 3D' }, { at: 285, name: '실사' }, { at: 335, name: '4K' } ];
+export const STAGES = [ // 이 속도(km/h)를 넘으면 해당 그래픽으로 올라간다. id는 shaders.js의 화풍 번호
+  { at: 0, id: 0, name: '낙서' }, { at: 55, id: 1, name: '연필 스케치' }, { at: 67, id: 2, name: '색칠' }, { at: 106, id: 9, name: '팝아트' }, { at: 130, id: 3, name: '8비트' }, { at: 158, id: 4, name: '16비트' },
+  { at: 188, id: 5, name: '초기 3D' }, { at: 224, id: 10, name: '애니' }, { at: 262, id: 6, name: 'HD 3D' }, { at: 300, id: 7, name: '실사' }, { at: 340, id: 8, name: '4K' }, { at: 385, id: 11, name: '리얼' } ];
 const DROP = 8, LAST = STAGES.length - 1;  // 문턱보다 이만큼 느려지면 그래픽이 한 단계 내려간다
-const ACCEL = [3, 2.9, 2.9, 3, 3.1, 3.1, 3, 2.8, 1.2]; // 단계별 자동 가속 (km/h 매초)
-const START = 45, MIN = 30, TOP = 380, BRAKE = 48;
+const ACCEL = [3, 2.9, 2.9, 2.9, 3, 3.1, 3.1, 3.1, 3, 2.9, 2.6, 1.4]; // 단계별 자동 가속 (km/h 매초)
+const START = 45, MIN = 30, TOP = 430, BRAKE = 48;
+const CLEAN = 10, BOOST = 1.3; // 이만큼(초) 안 부딪치면 속도가 BOOST배. 부딪치면 사라지고 다시 센다
 // 부딪쳤을 때 잃는 속도 = 기본 + 현재 속도 × 비율. 남은 속도가 DEAD 아래면 끝난다
 const LOSS = { cone: [6, .03], swipe: [12, .07], barrier: [20, .12], rear: [25, .14], head: [45, .2], rail: [6, .03] }, DEAD = 32;
 const LANES = [-5.25, -1.75, 1.75, 5.25]; // 왼쪽 둘은 마주 오는 차로
@@ -24,7 +25,7 @@ const G = { mode: 'title', v: 60, dist: 0, x: 1.75, vx: 0, steer: 0, stage: 0, b
 
 /* ---------- 장면 ---------- */
 const player = R.player = R.mesh(playerCar()); R.scene.add(player); R.scene.add(R.mesh(ground()));
-const chunks = Array.from({ length: 8 }, (_, k) => { const m = R.mesh(chunk(k)); m.userData.at = k * CHUNK; R.scene.add(m); return m; });
+const chunks = Array.from({ length: 8 }, (_, k) => { const [a, b] = chunk(k), m = R.mesh(a), x = R.mesh(b); m.add(x); R.extra.push(x); m.userData.at = k * CHUNK; R.scene.add(m); return m; });
 const pool = [];
 for (const [t, cs] of [['sedan', [0xf2f2f0, 0x2f6fd0, 0x23262c, 0xf08a1c, 0xb8bec6]], ['suv', [0x2c7a5a, 0xf0c52e, 0x7a4fc0]], ['truck', [0x2a6fc9, 0x3f9a58]], ['bus', [0x2f7fd8, 0x35a853]]])
   for (const c of cs) { const g = trafficCar(t, c); for (let k = 0; k < (t === 'sedan' ? 2 : 1); k++) { const m = R.mesh(g); m.visible = false; R.scene.add(m); pool.push({ m, hl: TYPES[t][0], hw: TYPES[t][1], on: false }); } }
@@ -77,22 +78,24 @@ function ui() {
 }
 const fmt = m => m < 1000 ? `${Math.floor(m)} m` : `${(m / 1000).toFixed(2)} km`;
 const stageFor = v => { let s = 0; while (s < LAST && v >= STAGES[s + 1].at) s++; return s; };
-function setStage(n) { if (n === u.uS1.value) return; u.uS0.value = u.uS1.value; u.uS1.value = n; G.wave = 0; const up = n > G.stage; G.stage = n; document.body.dataset.stage = n; if (G.mode === 'play') { G.topStage = Math.max(G.topStage, n); snd.level(up, n); { const b = $('banner'); b.textContent = STAGES[n].name; b.classList.toggle('down', !up); b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); } } }
+function setStage(n) { const id = STAGES[n].id; if (id === u.uS1.value) return; u.uS0.value = u.uS1.value; u.uS1.value = id; G.wave = 0; const up = n > G.stage; u.uUp.value = up ? 1 : 0; G.stage = n; document.body.dataset.stage = id; if (G.mode === 'play') { G.topStage = Math.max(G.topStage, n); snd.level(up, n, id); { const b = $('banner'); b.textContent = STAGES[n].name; b.classList.toggle('down', !up); b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); } } }
 function clearCars() { for (const c of [...pool, ...obst]) { c.on = false; c.m.visible = false; } }
 function begin() {
-  snd.start(); askTilt(); clearCars(); inp.touches.clear(); Object.assign(G, { mode: 'play', v: START, dist: 0, x: 1.75, vx: 0, steer: 0, next: 60, hit: 0, crashT: 0, top: 0, topStage: 0, inv: 0, wob: 0, kx: 0, hits: 0, slow: 0, glitch: 0, nextOb: 420 }); player.rotation.set(0, 0, 0); player.position.y = 0;
+  snd.start(); askTilt(); clearCars(); inp.touches.clear(); Object.assign(G, { mode: 'play', v: START, dist: 0, x: 1.75, vx: 0, steer: 0, next: 60, hit: 0, crashT: 0, top: 0, topStage: 0, inv: 0, wob: 0, kx: 0, hits: 0, slow: 0, glitch: 0, nextOb: 420, clean: 0, bk: 1, on: false, boost: 0, ring: 9 }); $('boost').classList.remove('on'); player.rotation.set(0, 0, 0); player.position.y = 0;
   if (G.stage) setStage(0); $('hint').textContent = navigator.maxTouchPoints ? '좌우로 밀거나 기울여 조향, 꾹 누르면 브레이크' : '← → 조향, 스페이스 브레이크'; hint(true); setTimeout(() => hint(), 4500); document.activeElement?.blur(); ui();
 }
 let odo = 0; // odo: 배경용 누적 거리 (재시작해도 끊기지 않는다)
 function pause() { if (G.mode !== 'play') return; G.mode = 'pause'; inp.touches.clear(); keys.clear(); kset(); snd.pause(true); ui(); }
 function resume() { if (G.mode !== 'pause') return; G.mode = 'play'; snd.pause(false); ui(); }
+function endBoost() { G.clean = 0; G.on = false; G.bk = 1; $('boost').classList.remove('on'); }
+function startBoost() { G.on = true; G.ring = 0; G.fire = .8; snd.boost(); navigator.vibrate?.(40); $('boost').classList.add('on'); }
 function hit(kind, c) { // 부딪친 만큼 느려지고, 느려진 만큼 그래픽이 낮아진다
-  const [a, b] = LOSS[kind], loss = a + b * G.v, before = G.v, side = Math.sign(G.x - (c ? c.m.position.x : Math.sign(G.x) * 9)) || 1; G.hits++;
+  const [a, b] = LOSS[kind], before = G.v, keep = G.v / G.bk, loss = before - keep + a + b * keep, bump = a + b * keep, side = Math.sign(G.x - (c ? c.m.position.x : Math.sign(G.x) * 9)) || 1; G.hits++; const boosted = G.on; endBoost();
   if (c) { c.hit = true; const ms = G.v / 3.6; spray((G.x + c.m.position.x) / 2, .6, clamp(c.m.position.z / 2, -2.4, 2), kind === 'cone' ? 4 : 26, 5 + G.v / 40); }
   if (G.v - loss < DEAD && kind !== 'cone' && kind !== 'rail') { crash(c); return; }
-  G.v = Math.max(MIN, G.v - loss); G.inv = kind === 'cone' ? .15 : 1.2; G.hit = Math.min(1, loss / 60); G.glitch = Math.min(1, loss / 55); G.slow = kind === 'cone' || kind === 'rail' ? 0 : .32; G.br = 1; snd.bump(loss / 60); navigator.vibrate?.(Math.min(160, loss * 2));
+  G.v = Math.max(MIN, G.v - loss); G.inv = kind === 'cone' ? .15 : 1.2; G.hit = Math.min(1, bump / 60); G.glitch = Math.min(1, bump / 55 + (boosted ? .15 : 0)); G.slow = kind === 'cone' || kind === 'rail' ? 0 : .32; G.br = 1; snd.bump(bump / 60); navigator.vibrate?.(Math.min(160, bump * 2));
   if (c) { const ms = before / 3.6, p = kind === 'cone' ? 6 : kind === 'swipe' ? 3 : 5; c.push = -side * p * (.7 + Math.random() * .6); c.spin = -side * (kind === 'swipe' ? .8 : 2.6 + Math.random() * 2); c.vy = kind === 'cone' ? 5 + ms * .05 : kind === 'swipe' ? 0 : 2.2 + ms * .025; c.sp = kind === 'head' ? -c.sp * .1 : ms * (kind === 'cone' ? 1.25 : kind === 'swipe' ? .55 : 1.02) + 3; }
-  G.kx = side * (kind === 'cone' ? 0 : kind === 'rail' ? 0 : 4.5); G.wob = side * Math.min(.5, loss / 130);
+  G.kx = side * (kind === 'cone' ? 0 : kind === 'rail' ? 0 : 4.5); G.wob = side * Math.min(.5, bump / 130);
   const n = $('loss'); n.textContent = `-${Math.round(before - G.v)} km/h`; n.classList.remove('go'); void n.offsetWidth; n.classList.add('go');
   if (stageFor(G.v) < G.stage) setStage(stageFor(G.v));
 }
@@ -127,7 +130,9 @@ function step(dt) {
     if (!anyDrag && inp.tiltOn) drag = inp.tilt; }
   const want = demo && !crashing ? autopilot() : live ? clamp(drag + inp.key, -1, 1) : 0;
   G.steer += (want - G.steer) * (1 - Math.exp(-dt * 11));
-  if (live) { G.v = clamp(G.v + (brake ? -BRAKE : G.inv > .6 ? 0 : ACCEL[G.stage]) * dt, MIN, TOP); G.top = Math.max(G.top, G.v); }
+  if (live) { G.clean += dt; if (!G.on && G.clean >= CLEAN) startBoost();
+    const k0 = G.bk; if (G.on) G.bk = Math.min(BOOST, G.bk + dt * (BOOST - 1) / 1.4); // 1.4초에 걸쳐 1.3배가 된다
+    G.v = clamp(G.v * G.bk / k0 + (brake ? -BRAKE : G.inv > .6 ? 0 : ACCEL[G.stage]) * dt, MIN, TOP); G.top = Math.max(G.top, G.v); }
   else if (crashing) { G.crashT += dt; G.v *= Math.exp(-dt * 2.2); } else if (G.mode === 'over') G.v *= Math.exp(-dt * 2); else G.v = 62;
   const ms = G.v / 3.6, adv = ms * dt; if (live) G.dist += adv; odo += adv;
   const vx = G.steer * (5.2 + ms * .1); if (!crashing && G.mode !== 'over') { G.vx = vx; G.x += (vx + (G.kx || 0)) * dt; G.kx = (G.kx || 0) * Math.exp(-dt * 5); G.inv = Math.max(0, (G.inv || 0) - dt);
@@ -155,15 +160,18 @@ function step(dt) {
   near.sort((a, b) => Math.abs(a.m.position.z) - Math.abs(b.m.position.z)); const uc = u.uCars.value; uc[0].set(G.x, 0, HALF_L, 1); for (let k = 0; k < 8; k++) { const c = near[k]; c ? uc[k + 1].set(c.m.position.x, c.m.position.z, c.hl, c.dir) : uc[k + 1].set(0, 0, 0, 1); }
   // 그래픽 단계
   G.wave += dt * (120 + G.wave * 3.2); u.uWave.value = G.wave; if (G.wave > 760) u.uS0.value = u.uS1.value;
-  if (live && G.wave > 760) { const s = G.stage; if (s < LAST && G.v >= STAGES[s + 1].at) setStage(s + 1); else if (s > 0 && G.v < STAGES[s].at - DROP) setStage(s - 1); }
+  if (live && G.wave > 760) { const s = G.stage; if (s < LAST && G.v >= STAGES[s + 1].at) { if (STAGES[s + 1].id !== 11 || R.skyReady) setStage(s + 1); } else if (s > 0 && G.v < STAGES[s].at - DROP) setStage(s - 1); }
   if (crashing && G.crashT > .75 && G.stage > 0 && G.wave > 760) setStage(0); if (crashing && G.crashT > 1.7) over();
-  stepSparks(dt); G.glitch = (G.glitch || 0) * Math.exp(-dt * 4.5); R.fu.uGlitch.value = G.glitch; G.hit *= Math.exp(-dt * 4); R.fu.uHit.value = G.hit; u.uTime.value = G.t % 1000; u.uDist.value = odo % 16384; u.uSpeed.value = G.mode === 'title' || G.mode === 'over' ? 0 : clamp((G.v - 60) / 270, 0, 1);
+  if (G.stage >= 5 && !R.skyReady && live) R.wantSky = true;
+  G.boost = lerp(G.boost || 0, G.on && live ? 1 : 0, 1 - Math.exp(-dt * 4)); G.ring = (G.ring ?? 9) + dt * 1.5; R.fu.uBoost.value = G.boost; R.fu.uRing.value = G.ring;
+  { const w = clamp((ms - 12) / 50, 0, 1), ps = u.uPlume.value, uv = u.uCars.value, bb = u.uBend.value; for (let k = 0; k < 9; k++) { const c = uv[k]; if (!c.z) { ps[k].set(0, 0, 0, 0); continue; } const v = k ? .8 : 1, z = c.y + (k ? c.w : 1) * (c.z + 1.9), d = Math.max(0, -z); ps[k].set(c.x + bb.x * d * d, .42 + bb.y * d * d, z, (k ? .42 : .17) * w * v * (z > 7 ? 0 : 1)); } }
+  stepSparks(dt); G.glitch = (G.glitch || 0) * Math.exp(-dt * 4.5); R.fu.uGlitch.value = G.glitch; G.hit *= Math.exp(-dt * 4); R.fu.uHit.value = G.hit; u.uTime.value = G.t % 1000; u.uDist.value = odo % 16384; u.uSpeed.value = G.mode === 'title' || G.mode === 'over' ? 0 : clamp((G.v - 60) / 300, 0, 1);
   // 카메라
-  const por = innerHeight > innerWidth, k = u.uSpeed.value, cam = R.cam; cam.fov = (por ? 64 : 50) + k * 16; cam.position.set(G.x * .82, (por ? 3.7 : 2.7) - k * .5, (por ? 8.6 : 7.4) - k * .7); if (k > .5) { const j = (k - .5) * .03; cam.position.x += Math.sin(G.t * 47) * j; cam.position.y += Math.sin(G.t * 39 + 1) * j; }
+  const por = innerHeight > innerWidth, k = u.uSpeed.value, cam = R.cam; cam.fov = (por ? 64 : 50) + k * 16 + G.boost * 5; cam.position.set(G.x * .82, lerp(por ? 3.7 : 2.7, por ? 2.75 : 2.05, k), lerp(por ? 8.6 : 7.4, por ? 7.3 : 6.3, k)); if (k > .5) { const j = (k - .5) * .03; cam.position.x += Math.sin(G.t * 47) * j; cam.position.y += Math.sin(G.t * 39 + 1) * j; }
   cam.lookAt(G.x * .88, por ? .9 : 1.1, -9); cam.rotation.z -= G.steer * .022; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const vp = new T.Vector3(b * 22500, 1 + u.uBend.value.y * 22500, -150).project(cam); R.fu.uVP.value.set(vp.x * .5 + .5, vp.y * .5 + .5);
   // 소리: 가상 변속
-  const gears = [0, 62, 108, 160, 220, 290, 390]; let g = 1; while (g < 6 && G.v > gears[g]) g++; if (live && g > G.gear) { G.fire = .22; snd.pop(); } G.gear = g; G.fire = Math.max(0, (G.fire || 0) - dt); fire.visible = G.fire > 0; fire.scale.set(1, 1, .5 + Math.random() * 1.1); const f = (G.v - gears[g - 1] * .55) / (gears[g] - gears[g - 1] * .55); snd.update(1100 + 5600 * clamp(f, 0, 1), brake ? 0 : crashing ? 0 : 1, G.v, G.stage, live ? 1 : crashing ? .3 : 0);
-  if (live) { $('dist').textContent = fmt(G.dist); $('kmh').textContent = Math.round(G.v); const s = G.stage, a = STAGES[s].at, z = s < LAST ? STAGES[s + 1].at : TOP; for (let k = 0; k <= LAST; k++) bars[k].style.transform = `scaleX(${k < s ? 1 : k > s ? 0 : clamp((G.v - a) / (z - a), .04, 1)})`; $('nx').textContent = s < LAST ? `다음 그래픽까지 ${Math.max(0, Math.ceil(z - G.v))} km/h` : `최고 화질 ${R.main.width}×${R.main.height}`; $('bk').classList.toggle('on', brake); }
+  const gears = [0, 62, 108, 165, 235, 320, 440]; let g = 1; while (g < 6 && G.v > gears[g]) g++; if (live && g > G.gear) { G.fire = .22; snd.pop(); } G.gear = g; G.fire = Math.max(0, (G.fire || 0) - dt); fire.visible = G.fire > 0 || (G.on && live && Math.sin(G.t * 9) > .2); fire.scale.set(1, 1, .5 + Math.random() * 1.1); const f = (G.v - gears[g - 1] * .55) / (gears[g] - gears[g - 1] * .55); if (G.on) { fire.scale.z *= .62; fire.scale.x = fire.scale.y = .8; } snd.update(1100 + 5600 * clamp(f, 0, 1), brake ? 0 : crashing ? 0 : 1, G.v, G.stage, live ? 1 : crashing ? .3 : 0);
+  if (live) { $('dist').textContent = fmt(G.dist); $('kmh').textContent = Math.round(G.v); const s = G.stage, a = STAGES[s].at, z = s < LAST ? STAGES[s + 1].at : TOP; for (let k = 0; k <= LAST; k++) bars[k].style.transform = `scaleX(${k < s ? 1 : k > s ? 0 : clamp((G.v - a) / (z - a), .04, 1)})`; $('nx').textContent = s < LAST ? `다음 그래픽까지 ${Math.max(0, Math.ceil(z - G.v))} km/h` : `최고 화질 ${R.main.width}×${R.main.height}`; $('bk').classList.toggle('on', brake); $('cl').style.transform = `scaleX(${G.on ? 1 : clamp(G.clean / CLEAN, 0, 1)})`; }
 }
 
 /* ---------- 버튼과 반복 ---------- */
@@ -174,9 +182,9 @@ if (G.best) $('tbest').textContent = `최고 기록 ${fmt(G.best)}`;
 let last = 0, slow = 0, cnt = 0;
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (G.manual) return;
-  if (G.mode !== 'pause') { let dt = Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); R.render(); }
+  if (G.mode !== 'pause') { let dt = Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); if (R.wantSky && !R.skyReady) R.bakeSky(1); R.render(); }
   // 느린 기기에서는 해상도를 낮춘다
   if (raw < .2 && G.mode === 'play') { slow += raw; if (++cnt === (R.ultra ? 30 : 60)) { const avg = slow / cnt; if (avg > .0235 && R.ultra && (R.qU > .3 || !R.noEnv)) { if (R.qU <= .55) R.noEnv = true; R.qU *= .8; R.resize(); } else if (avg > .0235 && R.q > .5) { R.q *= .85; if (R.q < .65) R.noRefl = true; R.resize(); } slow = cnt = 0; } }
 }
 document.body.dataset.stage = 0; ui(); requestAnimationFrame(t => { last = t; frame(t); });
-window.game = { obst, G, R, step, begin, setStage, pool };
+window.game = { STAGES, obst, G, R, step, begin, setStage, pool };
