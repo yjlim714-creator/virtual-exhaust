@@ -6,8 +6,9 @@ const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(se
 const hex = c => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255];
 
 export class Geo {
-  constructor() { this.p = []; this.n = []; this.c = []; this.a = []; this.u = []; this.i = []; this.lo = 0; this.hi = 5; this.seed = 0; }
-  lv(lo, hi = 5) { this.lo = lo; this.hi = hi; return this; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.a = []; this.u = []; this.i = []; this.lo = 0; this.hi = 8; this.seed = 0; }
+  at(lo, hi = 8) { this.lo = lo; this.hi = hi; return this; } // 화면 단계(0~8)를 그대로 지정
+  lv(lo, hi = 6) { return this.at([0, 1, 2, 6, 7, 8, 8][lo], [0, 1, 5, 6, 7, 7, 8][hi]); } // 모델 정밀도(0~6): 연필부터 초기 3D까지는 같은 저해상도 모델을 쓴다
   v(p, n, c, m, u = [0, 0]) { this.p.push(...p); this.n.push(...n); this.c.push(...c); this.a.push(m, this.lo, this.hi, this.seed); this.u.push(...u); return this.p.length / 3 - 1; }
   quad(a, b, c, d, n, col, m, uv) { const k = [a, b, c, d].map((p, j) => this.v(p, n, col, m, uv && uv[j])); this.i.push(k[0], k[1], k[2], k[0], k[2], k[3]); }
   box(x, y, z, w, h, d, c, m = 0) { // 중심 좌표와 크기
@@ -53,6 +54,9 @@ function wheels(g, zs, x, r, w, lo) {
     g.lv(4).cyl(s * x, r, z, r, w, 0, 0x18181a, M.rubber, 26); g.cyl(s * (x + w/2 - .01), r, z, r * .72, .03, 0, 0x6d7178, M.matte, 20);
     for (let k = 0; k < 5; k++) { const a = k * 1.2566; g.beam([s * (x + w/2 + .015), r, z], [s * (x + w/2 + .015), r + Math.cos(a) * r * .66, z + Math.sin(a) * r * .66], .085, 0xc9ccd2, M.chrome); }
     g.cyl(s * (x + w/2 + .02), r, z, .05, .03, 0, 0xd8dade, M.chrome, 8);
+    g.lv(6); g.cyl(s * (x + w/2 - .002), r, z, r * .52, .02, 0, 0x8c9096, M.chrome, 40); // 브레이크 디스크, 림 테두리, 트레드
+    for (let k = 0; k < 40; k++) { const a = k / 40 * 6.28319, b = (k + 1) / 40 * 6.28319, q = r * .7; g.beam([s * (x + w/2 + .012), r + Math.cos(a) * q, z + Math.sin(a) * q], [s * (x + w/2 + .012), r + Math.cos(b) * q, z + Math.sin(b) * q], .028, 0xd8dade, M.chrome); }
+    for (let k = 0; k < 36; k++) { const a = k / 36 * 6.28319; g.beam([s * x - w * .46, r + Math.cos(a) * (r + .001), z + Math.sin(a) * (r + .001)], [s * x + w * .46, r + Math.cos(a + .09) * (r + .001), z + Math.sin(a + .09) * (r + .001)], .012, 0x060607, M.rubber); }
   }
 }
 function arches(g, zs, x, r) { g.lv(3); for (const z of zs) for (const s of [-1, 1]) g.cyl(s * x, r + .02, z, r, .04, 0, 0x0c0c0e, M.rubber, 22); }
@@ -65,10 +69,10 @@ export function playerCar() { // 레퍼런스: 페라리 F40 (쐐기형 차체, 
   const B = [[-2.2,.74,.24,.40],[-2.08,.86,.17,.47],[-1.75,.94,.15,.63],[-1.3,.965,.15,.765],[-.75,.95,.15,.775],[.2,.955,.15,.80],[.8,.975,.15,.87],[1.3,.985,.16,.90],[1.9,.975,.2,.90],[2.16,.955,.27,.885]];
   const G1 = [[-1.0,.74,.66,.75,.1],[-.35,.74,.7,1.03,.2],[.02,.73,.7,1.12,.24],[.5,.71,.7,1.12,.24],[1.1,.66,.75,1.02,.2],[1.78,.58,.8,.915,.1]];
   const RF = [[-.16,.565,.98,1.09],[.05,.56,1.02,1.142],[.5,.55,1.02,1.14],[.72,.535,.98,1.105]];
-  for (const [lo, hi, r, n] of [[1,2,10,1],[3,3,16,2],[4,5,36,6]]) { g.lv(lo, hi).loft(B, C, M.paint, r, n, 5.2); g.loft(G1, hi < 3 ? 0x33414f : 0x0a0c10, M.glass, r, n, 4.2); g.loft(RF, C, M.paint, Math.min(r, 20), n, 5); }
+  for (const [lo, hi, r, n] of [[1,2,10,1],[3,3,16,2],[4,5,36,6],[6,6,72,14]]) { g.lv(lo, hi).loft(B, C, M.paint, r, n, 5.2); g.loft(G1, hi < 3 ? 0x33414f : 0x0a0c10, M.glass, r, n, 4.2); g.loft(RF, C, M.paint, Math.min(r, 20), n, 5); }
   // 넓은 뒷바퀴
   wheels(g, [Z[0]], .855, .325, .25); wheels(g, [Z[1]], .835, .34, .33); arches(g, [Z[0]], .95, .355); arches(g, [Z[1]], .98, .40);
-  wing(1, 2, .06); wing(3, 5, .055);
+  wing(1, 2, .06); wing(3, 6, .055);
   g.lv(1); for (const s of [-1, 1]) {
     g.beam([s*.72,.76,-.98],[s*.565,1.09,-.14],.06, C, M.paint); g.beam([s*.56,1.09,.5],[s*.66,.86,.95],.17, C, M.paint); g.beam([s*.52,1.07,.72],[s*.6,.89,1.72],.09, C, M.paint); // 앞·뒤 기둥
     g.box(s*1.0,.93,-.62,.2,.12,.13, C, M.paint); g.box(s*.62,.40,-2.13,.34,.07,.12, 0xffffff, M.head);
@@ -79,15 +83,26 @@ export function playerCar() { // 레퍼런스: 페라리 F40 (쐐기형 차체, 
     g.lv(4); g.beam([s*.965,.3,-.62],[s*.965,.74,-.72],.014, 0x4a060a, M.rubber); g.beam([s*.97,.3,.36],[s*.97,.79,.42],.014, 0x4a060a, M.rubber); g.box(s*.5,.665,-1.35,.2,.02,.3, K0, M.rubber); g.box(s*.62,.555,-1.78,.36,.012,.3, 0x8f0d13, M.paint); // 문 틈, 보닛 덕트, 팝업 램프 뚜껑
   }
   // 뒷모습: 검은 그릴, 번호판, 범퍼, 디퓨저, 3구 배기
-  g.lv(2).box(0,.52,2.2,.5,.12,.03, 0xf4f4ee, M.matte);
-  g.lv(3).box(0,.70,2.165,.72,.2,.03, K0, M.rubber); g.box(0,.27,2.1,1.66,.17,.2, K0, M.rubber); g.lv(4); for (let k=0;k<5;k++) g.box(0,.63+k*.036,2.184,.7,.01,.02, 0x34363b, M.matte); for (const s of [-1,1]) for (let k=0;k<4;k++) g.box(s*(.36+k*.14),.26,2.14,.02,.17,.2, 0x050506, M.rubber);
+  g.lv(2).box(0,.52,2.195,.52,.13,.03, 0x0b5e38, M.matte); g.quad([-.25,.46,2.212],[.25,.46,2.212],[.25,.58,2.212],[-.25,.58,2.212],[0,0,1],hex(0x0b5e38),M.sign,hUV(15)); // 옛 초록 번호판
+  g.at(2, 5).box(0,.68,2.175,.62,.2,.03, K0, M.rubber); g.lv(3).box(0,.70,2.165,.72,.2,.03, K0, M.rubber); g.box(0,.27,2.1,1.66,.17,.2, K0, M.rubber); g.lv(4); for (let k=0;k<5;k++) g.box(0,.63+k*.036,2.184,.7,.01,.02, 0x34363b, M.matte); for (const s of [-1,1]) for (let k=0;k<4;k++) g.box(s*(.36+k*.14),.26,2.14,.02,.17,.2, 0x050506, M.rubber);
   g.box(0,.44,2.19,1.86,.018,.02, K0, M.rubber); g.box(0,.80,2.18,1.8,.012,.02, 0x6a0a10, M.rubber);
   g.lv(1, 2).cyl(0,.29,2.2,.09,.12,2, 0x777777, M.chrome, 10); g.lv(3); for (const [x, r] of [[-.17,.072],[0,.06],[.17,.072]]) { g.cyl(x,.30,2.2,r,.2,2, 0xc9ccd2, M.chrome, 18); g.cyl(x,.30,2.302,r*.76,.01,2, 0x030303, M.rubber, 14); }
+  g.lv(6); for (let k=0;k<18;k++) g.box(-.34+k*.04,.70,2.186,.005,.19,.012, 0x3c3f45, M.matte); // 그릴 철망, 램프 렌즈 무늬
+  for (const s of [-1,1]) { g.beam([s*.965,.785,-.7],[s*.972,.80,.35],.01, 0x20060a, M.rubber);  g.box(s*.93,1.262,2.0,.012,.05,.36, 0x70090f, M.paint); for (const x of LX) for (let k=0;k<12;k++) { const a=k*.5236; g.beam([s*x+Math.cos(a)*.05,.68+Math.sin(a)*.05,2.213],[s*x+Math.cos(a)*.1,.68+Math.sin(a)*.1,2.213],.004, 0x5a0508, M.rubber); } }
   // 엔진 커버 루버
   g.lv(2, 2); for (let k=0;k<4;k++) g.box(0,1.075-k*.045,.92+k*.21,1.0,.02,.05, K0, M.rubber); g.lv(3); for (let k=0;k<8;k++) { const t=k/7; g.box(0,1.095-t*.175,.86+t*.82,1.04-t*.06,.022,.055, C, M.paint); }
   return g.build();
 }
 
+export function flame() { // 변속할 때 배기구에서 나오는 불꽃
+  const g = new Geo(); g.at(3); for (const x of [-.17, 0, .17]) { g.cyl(x,0,.28,.055,.56,2,0xff7a18,M.neon,10,.004); g.cyl(x,0,.13,.035,.26,2,0x7fc0ff,M.neon,10,.004); } return g.build();
+}
+export function cone() { const g = new Geo(); g.at(0).box(0,.03,0,.42,.06,.42,0xe85a18); g.cyl(0,.38,0,.16,.66,1,0xf0621c,M.matte,14,.035); g.at(2).cyl(0,.42,0,.115,.16,1,0xf6f6f2,M.matte,14,.085); return g.build(); }
+export function barrier() { // 공사 구간 막이
+  const g = new Geo(); g.at(0); for (const s of [-1, 1]) { g.box(s*.95,.55,0,.09,1.1,.09,0xd8dade); g.box(s*.95,.05,0,.12,.1,.8,0x55585e); } g.box(0,.95,0,2.3,.32,.07,0xf2f2ee); g.box(0,.5,0,2.3,.28,.07,0xf2f2ee);
+  g.at(1); for (let k = 0; k < 5; k++) { g.box(-.92+k*.46,.95,.04,.23,.32,.03,0xe8401c); g.box(-.69+k*.46,.5,.04,.23,.28,.03,k<4?0xe8401c:0xf2f2ee); }
+  for (const s of [-1, 1]) g.box(s*.95,1.2,0,.17,.2,.14,0xffb020,M.neon); return g.build();
+}
 export const TYPES = { sedan:[2.3,.9], suv:[2.35,.95], truck:[3.6,1.08], bus:[5.2,1.2] }; // 반길이, 반폭
 export function trafficCar(type, C) {
   const g = new Geo(), [hl, hw] = TYPES[type]; g.seed = 1;
@@ -98,7 +113,7 @@ export function trafficCar(type, C) {
     const y1 = .93 + u*.6, B = [[-hl,.74,.32,.62+u*.7],[-hl+.18,.85,.25,.74+u*.7],[-1.0,hw,.22,y1-.03],[.4,hw,.22,y1],[1.6,hw,.22,y1+.02],[hl-.12,.86,.26,y1],[hl,.78,.34,y1-.1]];
     const e = type === 'suv' ? 2.2 : 1.85, K = [[-1.05,.72,y1-.12,y1-.02,.05],[-.35,.76,y1-.1,T0-.06,.16],[.3,.76,y1-.1,T0,.16],[1.0+u*2,.75,y1-.1,T0-.05,.16],[e,.68,y1-.1,y1+(type==='suv'?.18:.03),.1]];
     const rf = [[-.36,.655,T0-.14,T0-.03],[.3,.655,T0-.1,T0+.03],[1.02+u*2,.64,T0-.15,T0-.02]];
-    [[1,2,8,1],[3,3,16,2],[4,5,28,4]].forEach(([a,b,ri,su]) => { g.lv(a,b).loft(B,C,M.paint,ri,su,5); g.loft(K,0x10141a,M.glass,ri,su,4.5); g.loft(rf,C,M.paint,ri,su,5); });
+    [[1,2,8,1],[3,3,16,2],[4,6,28,4]].forEach(([a,b,ri,su]) => { g.lv(a,b).loft(B,C,M.paint,ri,su,5); g.loft(K,0x10141a,M.glass,ri,su,4.5); g.loft(rf,C,M.paint,ri,su,5); });
     wheels(g, Z, hw - .1, r, .22); arches(g, Z, hw - .005, r + .06);
     g.lv(1); for (const s of [-1,1]) { g.beam([s*.7,y1,-1.0],[s*.63,T0-.06,-.34],.06,C,M.paint); g.beam([s*.63,T0-.08,1.0+u*2],[s*.67,y1,e],.1,C,M.paint); g.lv(3).beam([s*.76,y1,.35],[s*.655,T0-.05,.35],.06,0x111114,M.rubber); g.lv(1).box(s*(hw+.09),y1+.06,-.7,.18,.13,.1,C,M.paint); }
     lights(y1 - .2, .6, .38, .16, hl); g.lv(3).box(0,.34,hl-.03,1.5,.16,.12,0x18181c,M.rubber); g.box(0,.42,-hl+.02,1.2,.2,.12,0x18181c,M.rubber);
@@ -112,7 +127,7 @@ export function trafficCar(type, C) {
     g.lv(4); for (let k=0;k<6;k++) g.box(-.9+k*.36,.62,3.57,.18,.12,.02,k%2?0xf2c200:0xc01818,k%2?0:M.tail); for (const s of [-1,1]) { g.box(s*1.2,1.7,-3.4,.12,.42,.18,0x18181c,M.rubber); for (let k=0;k<9;k++) g.box(s*1.09,1.95,-1.7+k*.6,.02,2.1,.03,0xc4c8ce); }
   } else {
     g.lv(0,0).box(0,1.75,0,2.4,2.7,10.4,C,M.paint); const B=[[-5.2,1.05,.45,2.9],[-5.0,1.17,.4,3.08],[0,1.2,.4,3.12],[5.0,1.17,.4,3.08],[5.2,1.08,.5,2.95]];
-    [[1,2,8,1],[3,3,16,1],[4,5,28,3]].forEach(([a,b,r,s])=>g.lv(a,b).loft(B,C,M.paint,r,s,9));
+    [[1,2,8,1],[3,3,16,1],[4,6,28,3]].forEach(([a,b,r,s])=>g.lv(a,b).loft(B,C,M.paint,r,s,9));
     g.lv(1); for (const s of [-1,1]) g.box(s*1.19,2.12,.1,.05,.95,9.2,0x16202a,M.glass); g.box(0,2.2,5.2,1.8,.8,.05,0x16202a,M.glass); g.box(0,1.95,-5.2,2.0,1.5,.05,0x16202a,M.glass);
     wheels(g,[-3.2,3.0],1.04,.5,.28); lights(1.0,.9,.24,.36,5.2); g.lv(3).box(0,2.85,5.21,1.2,.24,.04,0xffa21a,M.neon); g.box(0,.55,5.2,2.2,.25,.1,0x22252a,M.rubber); for (let k=0;k<8;k++) for (const s of [-1,1]) g.box(s*1.22,2.12,-4+k*1.15,.03,.95,.08,0x111418,M.rubber);
     g.lv(4).box(0,1.35,5.22,1.4,.5,.03,0x15171b,M.rubber); g.box(0,3.2,1.4,1.6,.2,2.2,0xdfe3e8,M.paint);
@@ -121,7 +136,7 @@ export function trafficCar(type, C) {
 }
 
 /* ---------- 거리 ---------- */
-const SIGNS = ['치킨호프','노래방','24시 국밥','PC방','약국','카페 온','분식천국','당구장','편의점','삼겹살','세탁소','모텔','만화카페','부동산','포차','빵집'];
+const SIGNS = ['치킨호프','노래방','24시 국밥','PC방','약국','카페 온','분식천국','당구장','편의점','삼겹살','세탁소','모텔','만화카페','부동산','포차','서울 40'];
 export function signTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0,0,512,1024); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
   const f = '"Black Han Sans","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif';
@@ -182,6 +197,14 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
     for (let k=0;k<3;k++) { const zz=-8-k*21-R()*4; g.seed=0; tree(s*9.7,zz,4.2+R()*1.4); g.lv(4).box(s*9.7,.19,zz,1.3,.04,1.3,0x3a3026); }
     g.lv(3); if (R()<.6) { const zz=-10-R()*40; g.box(s*9.3,.62,zz,.5,.8,.5,0x2f7d4f); g.lv(4).cyl(s*9.0,.5,zz+4,.16,.7,1,0xd8372c,0,12); }
   }
+  // 사람들과 버스 정류장
+  for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const x = s*(8.9+R()*2.6), z = -4-k*12-R()*9, c = pick([0xd8453a,0x2f6fd0,0xf0c040,0x3aa06a,0x8a5ac0,0xe8e6e0,0x30343c]), pc = pick([0x2b3350,0x4a4a50,0x8a7a60]), sk = pick([0xf0c8a0,0xd8a47c]), w = .16+R()*.14; g.seed = 0;
+    g.at(0,1); g.beam([x,.85,z],[x,1.42,z],.05,0x333333); g.beam([x,.87,z],[x-.05,.17,z-w],.05,0x333333); g.beam([x,.87,z],[x+.05,.17,z+w],.05,0x333333); g.beam([x,1.35,z],[x-.1,.9,z+w],.04,0x333333); g.beam([x,1.35,z],[x+.1,.9,z-w],.04,0x333333); g.ball(x,1.62,z,.17,0xffffff,0,1);
+    g.at(2,6); g.box(x,1.2,z,.44,.62,.26,c); g.beam([x-.1,.95,z],[x-.1,.17,z-w],.17,pc); g.beam([x+.1,.95,z],[x+.1,.17,z+w],.17,pc); g.beam([x-.27,1.45,z],[x-.29,.92,z+w],.11,c); g.beam([x+.27,1.45,z],[x+.29,.92,z-w],.11,c); g.ball(x,1.67,z,.15,sk,0,1); g.ball(x,1.73,z+.03,.155,0x2a2220,0,1,.8);
+    g.at(7); g.cyl(x,1.26,z,.17,.46,1,c,0,16,.21); g.cyl(x,1.0,z,.165,.14,1,pc,0,16,.17); g.ball(x,1.46,z,.205,c,0,2,.42); for (const q of [-1,1]) { g.beam([x+q*.09,.98,z],[x+q*.09,.56,z+q*w*.35],.135,pc); g.beam([x+q*.09,.58,z+q*w*.35],[x+q*.09,.2,z+q*w],.105,pc); g.box(x+q*.09,.2,z+q*w-.05,.09,.08,.25,0x1c1c20); g.beam([x+q*.22,1.44,z],[x+q*.25,1.16,z-q*w*.5],.085,c); g.beam([x+q*.25,1.17,z-q*w*.5],[x+q*.23,.92,z-q*w*1.1],.065,sk); }
+    g.cyl(x,1.54,z,.05,.12,1,sk,0,10); g.ball(x,1.68,z,.105,sk,0,2,1.2); g.ball(x,1.72,z+.022,.113,pick([0x1c1614,0x3a2a1e,0x6a4a2c]),0,2,1.05); if (R()<.4) g.box(x,1.24,z+.2,.26,.36,.14,pick([0x303848,0xa03828]));
+  }
+  if (seed % 4 !== 3) { const s = seed % 2 ? 1 : -1, z = -38, x = s*10.6; g.seed = 0; g.at(1); g.box(x,2.55,z,1.7,.1,4.4,0x3a4048); for (const q of [-1,1]) g.beam([x+s*.7,.17,z+q*2],[x+s*.7,2.55,z+q*2],.09,0x3a4048); g.box(x+s*.4,.6,z,.45,.07,2.6,0xb08050); g.at(2).box(x+s*.72,1.4,z,.04,1.8,4.0,0x9fc0cc,M.glass); g.quad([x-.7,.5,z+2.25],[x+.6,.5,z+2.25],[x+.6,2.3,z+2.25],[x-.7,2.3,z+2.25],[0,0,1],hex(0x1a7fd0),M.sign,vUV(5)); g.box(x-.05,1.4,z+2.18,1.4,1.95,.1,0x2c3036); }
   if (seed % 5 === 1) { // 도로 안내판
     g.seed = 0; g.lv(0); g.beam([8.4,0,-58],[8.4,7.6,-58],.24,0x8b9097); g.beam([8.4,7.4,-58],[.4,7.4,-58],.2,0x8b9097); g.box(3.6,6.9,-57.8,5.4,2.0,.12,0x12804a); g.lv(1); g.box(2.4,7.15,-57.72,2.0,.32,.03,0xffffff); g.box(2.4,6.6,-57.72,1.4,.22,.03,0xffffff); g.beam([5.0,6.3,-57.72],[5.0,7.4,-57.72],.13,0xffffff); g.beam([5.0,7.45,-57.72],[4.6,7.05,-57.72],.13,0xffffff); g.beam([5.0,7.45,-57.72],[5.4,7.05,-57.72],.13,0xffffff);
   }
