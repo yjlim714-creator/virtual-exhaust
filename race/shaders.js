@@ -130,7 +130,7 @@ in vec3 vW,vN,vC; in vec2 vUv; in float vD; flat in vec4 vM;
 layout(location=0) out vec4 oC; layout(location=1) out vec4 oN;
 uniform vec4 uCars[9]; // x, z, 반길이, 방향(1 앞 / -1 마주 옴)
 uniform float uBrake,uShadowOn,uReflOn,uSpeed;
-uniform vec2 uRes; uniform sampler2D tShadow,tRefl,tSign; uniform mat4 uShadowM; uniform samplerCube tEnv; uniform float uEnvOn,uShadowS,uUp; uniform vec2 uShR; uniform sampler2D tLeaf;
+uniform vec2 uRes; uniform sampler2D tShadow,tRefl,tSign; uniform mat4 uShadowM; uniform samplerCube tEnv; uniform float uEnvOn,uShadowS,uUp; uniform vec2 uShR; uniform sampler2D tLeaf,tDecal;
 ${GEO}
 
 float shadow(vec3 p,vec3 n,float S){
@@ -243,7 +243,7 @@ void main(){
       vec2 g=shp?vec2(u,vW.y)/cs:vec2(u,vW.y-.5)/cs, f=fract(g), gi=floor(g); if(shp) gi.y=-3.; float fw=max(fwidth(u/cs.x),fwidth(vW.y/cs.y)), far=smoothstep(.12,.45,fw), nr=exp(-vD*.018);
       float kind=mod(sd,4.), hw=h21(gi+sd*7.3); vec2 lo=kind<1.?vec2(.08,.28):kind<2.?vec2(.2,.25):kind<3.?vec2(.04,.40):vec2(.26,.18);
       vec4 rc=shp?vec4(.22,.35,4.18,3.05):vec4(lo*cs,(1.-lo.x)*cs.x,.86*cs.y); vec2 p=f*cs; bool in0=all(greaterThan(p,rc.xy))&&all(lessThan(p,rc.zw))&&vW.y>.36;
-      vec3 wa=mix(alb,vec3(dot(alb,vec3(.33))),.42)*.86; float grime=fbm(vec2(u*.35,vW.y*.5)+sd); wa*=.80+.36*grime;
+      vec3 wa=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.04,1.,.93),.66)*.84; float grime=fbm(vec2(u*.35,vW.y*.5)+sd); wa*=.80+.36*grime;
       if(kind<1.){ wa=mix(wa,mod(sd,8.)<4.?vec3(.52,.27,.20):vec3(.48,.42,.36),.75); vec2 bk=vec2(u*4.4,vW.y*13.); bk.x+=.5*mod(floor(bk.y),2.); vec2 bf=fract(bk); float q=smoothstep(.09,.05,min(bf.x,1.-bf.x)*.5)+smoothstep(.16,.08,min(bf.y,1.-bf.y)); q=min(q,1.)*exp(-vD*.05); wa*=1.+(h21(floor(bk))-.5)*.42*nr; wa=mix(wa,vec3(.60,.57,.53),q*.6); n=normalize(n+(Tn*(bf.x-.5)*.10+vec3(0.,(bf.y-.5)*.16,0.))*exp(-vD*.05)); }
       else if(kind<2.){ vec2 tl=vec2(u,vW.y)/vec2(1.1,.8), tf=fract(tl); wa*=1.-.35*max(step(.985,tf.x),step(.98,tf.y))*nr; wa*=.95+.1*h21(floor(tl)); rough=.45; }
       else wa*=1.+(vn(vec2(u,vW.y)*26.)-.5)*.16*nr;
@@ -256,7 +256,9 @@ void main(){
         if(gl){ vec2 e2=min(q-rc.xy,rc.zw-q); float mu=shp?abs(fract(q.x/1.32+.5)-.5)*1.32:abs(q.x-.5*(rc.x+rc.z)); bool fr=min(e2.x,e2.y)<.055||mu<.03||(!shp&&hw>.4&&abs(q.y-rc.y-.55)<.025);
           vec2 q2=q+st.xy/max(st.z,.02)*dep; if(st.z<=0.||any(lessThan(q2,rc.xy))||any(greaterThan(q2,rc.zw))) sunK=0.;
           if(fr&&far<.8){ alb=mod(sd,5.)<2.?vec3(.14,.14,.15):vec3(.78,.78,.77); rough=.4; }
-          else { float cur=shp?0.:step(.45,fract(hw*53.)); vec3 sz=shp?vec3(4.4,3.4,5.):vec3(cs,3.6); vec3 rm=room(shp?vec2(q.x,q.y-.2):q,d3,sz,hw)*vec3(1.,.86,.68)*(shp?.40:(hw>.7?.22:.05)); 
+          else { float cur=shp?0.:step(.45,fract(hw*53.)); vec3 sz=shp?vec3(4.4,3.4,5.):vec3(cs,3.6); vec3 rm;
+            if(shp){ vec2 b=vec2(q.x,q.y-.3)+d3.xy/d3.z*1.7; float kk=floor(hw*8.); vec2 w=clamp(b/vec2(4.4,3.0),0.,1.); vec2 at=(vec2(mod(kk,4.),2.+floor(kk/4.))+vec2(w.x*.98+.01,1.-(w.y*.97+.015)))*vec2(.25,.125); rm=lin(textureLod(tDecal,vec2(at.x,1.-at.y),clamp(log2(px*150.),0.,4.)).rgb); rm=mix(vec3(dot(rm,vec3(.33))),rm,.72)*vec3(.92,.84,.72); vec2 ob=max(-b,b-vec2(4.4,3.0)); rm*=exp(-max(max(ob.x,ob.y),0.)*1.1)*(b.y<0.?.55:1.); }
+            else rm=room(q,d3,sz,hw)*vec3(1.,.86,.68)*(hw>.7?.22:.05); 
             float cx=(q.x-rc.x)/(rc.z-rc.x); float ct=step(abs(cx-.5),.5)*step(.22+.2*fract(hw*91.),abs(cx-.5)); vec3 cc=mix(vec3(.75,.72,.66),vec3(.55,.62,.66),fract(hw*19.))*(.55+.35*sin(cx*70.+hw*9.)*sin(cx*70.+hw*9.)); rm=mix(rm,cc*(.16+.5*sunK*step(0.,st.z)*st.z),ct*cur);
             alb=vec3(.02); em=rm*(1.-far*.7); rough=.03; refl=1.; n=normalize(n+vec3(0.,h21(gi+3.)-.5,h21(gi+5.)-.5)*.018); }
           cav=.8; }
@@ -293,6 +295,11 @@ void main(){
       if(q2<.33) discard; alb*=.55+.9*q2; n=normalize(n+vec3(q-.5,q2-.4,q2-.5)*1.3); } }
   else if(m==16.){ vec4 lf=textureLod(tLeaf,vUv,clamp(log2(px*420.),0.,5.)); if(lf.a<mix(.5,.28,clamp(vD*.02,0.,1.))) discard; alb=vC*(.55+.9*lf.r); rough=.42; }
   else if(m==17.){ vec2 h=vUv*vec2(62.,62.); h.x+=.5*mod(floor(h.y),2.); vec2 f=abs(fract(h)-.5); float w=fwidth(h.x)+fwidth(h.y); float hole=smoothstep(.40+w*.5,.40-w*.5,max(f.x,f.y)); hole=mix(hole,.62,smoothstep(.5,1.4,w)); if(ul&&w<.55&&hole>.5) discard; alb=mix(vec3(.30,.31,.33),vec3(.012),hole); rough=mix(.4,.9,hole); refl=.2; } // 철망
+  else if(m==19.){ vec2 q=vec2(atan(vN.x,vN.z)*3.2,vW.y*1.3); float b1=vn(q*vec2(2.6,1.6)+sd),b2=vn(q*vec2(7.,3.5)); float cr=smoothstep(.30,.62,b1*.65+b2*.45); alb=vC*mix(.38,1.15,cr)*(.85+.3*vn(vW.xy*9.)); n=normalize(n+vec3((b1-.5)*.9,0.,(b2-.5)*.9)*exp(-vD*.03)); rough=.95; } // 나무껍질
+  else if(m==20.){ vec4 d=texture(tDecal,vUv); if(d.a<.4) discard; alb=d.rgb/max(d.a,.4); rough=.35; if(vUv.x>.67&&vUv.y<.17&&vUv.y>.10&&s>=4.) em=lin(alb)*(s>5.?3.:1.2); }
+  else if(m==21.){ float fo=vn(vec2(atan(vN.x,vN.z)*1.6+sd,vW.y*7.+vW.x*3.)); n=normalize(n+vec3(fo-.5,(vn(vW.zy*11.)-.5)*.7,fo-.5)*.55); alb=vC*(.80+.32*fo)*(.94+.12*vn(vW.xy*90.)); rough=.95; } // 천 주름
+  else if(m==22.){ rough=.5; }
+  else if(m==23.){ rough=.38; refl=.3; alb=vC*(.9+.2*vn(vW.xy*3.)); }
   else if(m==1.){ refl=1.; rough=.12; if(s>=4.&&!pl){ rough=.2; } }
   else if(m==2.){ refl=1.; rough=.03; if(s<2.) alb=vec3(s<.5?1.:.35); else if(s==3.){ float k=fract(vW.x*.55+vW.y*.7); alb=mix(vec3(.12,.2,.34),vec3(.55,.8,.95),step(.72,k)*step(k,.86)); } }
   else if(m==12.){ refl=1.5; rough=.08; }
@@ -330,7 +337,8 @@ void main(){
   if(top){
     vec3 A=lin(alb), Nn=normalize(vN); if(dot(Nn,V)<0.) Nn=-Nn; float cc=0.,spk=1.; vec3 F0=vec3(.04); float wet=0.,pd=0.; bool gd=m>=3.&&m<=5.;
     if(m==12.){ metal=1.; F0=A*.9; rough=.16; } else if(m==9.) rough=.55; else if(m==11.){ rough=.3; } else if(m==0.&&!pl) rough=.62;
-    if(m==1.){ cc=1.; rough=.42; if(pl) A=vec3(.135,.0018,.0025); else A*=.8; A*=1.+(h21(floor((vW.xy+vW.zz)*420.))-.5)*.2*exp(-vD*.10); }
+    if(m==23.){ metal=.55; F0=mix(vec3(.04),A,.6)+.12; } if(m==0.&&!pl&&abs(sd-1.)>.5||m==11.) A=mix(A,vec3(dot(A,vec3(.33))),m==11.?.42:.34)*(m==11.?.66:.80);
+    if(m==1.){ cc=1.; rough=.42; if(pl) A=vec3(.135,.0018,.0025); else A=mix(vec3(dot(A,vec3(.33))),A,.72)*.75; A*=1.+(h21(floor((vW.xy+vW.zz)*420.))-.5)*.2*exp(-vD*.10); }
     if(m==2.){ A=vec3(.006,.008,.010); cc=1.; } if(m==14.||m==7.||m==18.) cc=1.; if(m==14.&&vUv.x>0.) A*=.8;
     if(pl&&(m==1.||m==2.)&&vD<16.){ // 차체에 맺힌 빗방울
       vec3 lp=vW-vec3(uCars[0].x,0.,0.); vec3 an=abs(Nn); vec2 w2=an.y>.55?lp.xz:an.z>an.x?lp.xy:lp.zy; vec3 dn=vec3(0.); float fd=smoothstep(16.,7.,vD)*(an.y>.55?1.:.65);
@@ -345,6 +353,7 @@ void main(){
     float NV=max(dot(n,V),.02); float dl2=dot(n,SD); vec3 LS=vec3(8.8,7.1,5.0); vec3 amb=max(envR(n,6.4),vec3(.12,.14,.17))*1.45; float sh=0.; float nd=max(dl2,0.);
     if(dl2>0.||m==16.||m==10.) sh=shadow11(vW,Nn*sign(dot(Nn,SD)+1e-4))*sunK;
     if(m==10.||m==16.){ float w=.35; nd=clamp((dl2+w)/(1.+w),0.,1.); float tr=pow(max(dot(-V,SD),0.),3.)*.6+max(-dl2,0.)*.38; col=A*(LS*(nd*vec3(1.)+tr*vec3(1.0,1.05,.35))*sh+amb*1.15); F0=vec3(.03); cav=.7; }
+    else if(m==22.){ vec3 w=vec3(.42,.20,.14); vec3 nw=clamp((vec3(dl2)+w)/(1.+w),0.,1.); col=A*(LS*nw*nw*max(sh,step(dl2,0.)*.3)+amb*ao); }
     else if(cc>0.) amb*=.62; col=A*(1.-metal)*(LS*nd*sh*mix(1.,.55,1.-ao)+amb*ao*cav);
     vec3 H=normalize(V+SD); float NH=max(dot(n,H),0.),VH=max(dot(V,H),0.); vec3 F=F0+(1.-F0)*pow(1.-VH,5.); 
     col+=LS*min(ggx(NH,max(rough,.09)),40.)*F*.25*nd*sh/max(NV,.25)*(gd?.5:1.);
@@ -356,7 +365,7 @@ void main(){
       vec3 rf; if(uReflOn>.5){ vec2 q=gl_FragCoord.xy/uRes+vec2(nz*mix(.018,.0035,pd),nz*mix(.03,.004,pd)); rf=vec3(0.); float sp=mix(.05,.0,pd); for(int i=0;i<6;i++) rf+=min(textureLod(tRefl,q+vec2(0.,(float(i)-2.+h21(gl_FragCoord.xy)-.5)*sp*.3),mix(3.2,.3,pd)).rgb,vec3(7.))/6.; } else rf=envR(R,mix(4.,1.,pd));
       col=col*mix(1.,.55,pd)+rf*mix(1.,ao,.6)*(pd*(fr*1.15+.035)+(1.-pd)*wet*fr*.55); }
     if(ug){ vec3 ng=normalize(vec3(clamp((vW.x-uCars[0].x)*.35,-.3,.3),.93,.33)); float fr=.05+.95*pow(1.-max(dot(ng,V),0.),5.); col=col*.62+envR(reflect(-V,ng),.6)*fr*1.5; }
-    if(m==15.) { col=(vec3(.75)+.25*lin(vC))*(amb*.8+LS*nd*sh*.25); em=vec3(0.); if(vC.r>.9&&vC.b<.2||vC.b>.98&&vC.r<.6) em=vC.b>.98?vec3(.5,1.4,4.):vec3(3.,.75,.10); } if(m==7.||m==14.) { em*=mix(.10,.8,uBrake*float(m==14.)); } col+=em; 
+    if(m==15.) { col=(vec3(.75)+.25*lin(vC))*(amb*.8+LS*nd*sh*.25); em=vec3(0.); if(sd>.5&&!pl) col=lin(vC)*.25*(amb+LS*nd*sh)+vec3(.02); else if(vC.g>.98&&vC.r<.2) em=vec3(.25,4.5,1.7); else if(vC.r>.9&&vC.b<.2||vC.b>.98&&vC.r<.6) em=vC.b>.98?vec3(.5,1.4,4.):vec3(3.,.75,.10); } if(m==7.||m==14.) { em*=mix(.10,.8,uBrake*float(m==14.)); } col+=em; 
     float fg=1.-exp(-max(vD-12.,0.)*.0021); vec3 vd=normalize(vW-cameraPosition); vec3 fc2=skyT(normalize(vec3(vd.x,.045,vd.z))); fc2=mix(fc2,vec3(.62,.72,.84),.45); col=mix(col,fc2,fg);
   }
   else if(ani){ // 셀 애니: 두 단계 음영, 푸른 그림자, 붓 자국
@@ -430,7 +439,7 @@ export const DEPTH_VERT = /* glsl */`
 precision highp float; in vec4 aM; uniform float uShadowS; out vec2 vUv; flat out float vK; ${GEO}
 void main(){ gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); vUv=uv; vK=aM.x;
   if(!vis(uShadowS,aM)||(aM.x>2.5&&aM.x<5.5)) gl_Position=vec4(0.,0.,2.,1.); }`;
-export const DEPTH_FRAG = `precision highp float; in vec2 vUv; flat in float vK; uniform sampler2D tLeaf; out vec4 o; void main(){ if(vK>15.5&&textureLod(tLeaf,vUv,1.).a<.45) discard; o=vec4(1.); }`;
+export const DEPTH_FRAG = `precision highp float; in vec2 vUv; flat in float vK; uniform sampler2D tLeaf; out vec4 o; void main(){ if(vK>15.5&&vK<16.5&&textureLod(tLeaf,vUv,1.).a<.45) discard; o=vec4(1.); }`;
 
 export const QUAD_VERT = `precision highp float; out vec2 q; void main(){ q=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`;
 export const BRIGHT = /* glsl */`precision highp float; in vec2 q; out vec4 o; uniform sampler2D t; uniform vec2 d;
@@ -566,10 +575,11 @@ float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 e=vec2(0.,1.);
   return mix(mix(mix(h31(i),h31(i+e.yxx),f.x),mix(h31(i+e.xyx),h31(i+e.yyx),f.x),f.y),mix(mix(h31(i+e.xxy),h31(i+e.yxy),f.x),mix(h31(i+e.xyy),h31(i+e.yyy),f.x),f.y),f.z); }
 float bl(vec3 p){ return 1.-abs(n3(p)*2.-1.)*0.-pow(1.-abs(n3(p)*2.-1.),2.)*.9; }
-float f3(vec3 p){ return n3(p)*.42+bl(p*2.03+5.)*.27+bl(p*4.3+9.)*.17+bl(p*9.1+2.)*.09+n3(p*19.7)*.05; }
+float pf(vec3 p){ return 1.-abs(n3(p)*2.-1.); }
+float f3(vec3 p){ return n3(p)*.30+bl(p*2.03+5.)*.27+(1.-pf(p*4.3+9.))*.20+(1.-pf(p*9.1+2.))*.13+(1.-pf(p*19.7))*.07+(1.-pf(p*41.))*.04; }
 const float B0=.9,B1=3.0; const vec2 OFF=vec2(22.9,40.1);
-float dens(vec3 p,bool hi){ float h=(p.y-B0)/(B1-B0); if(h<0.||h>1.) return 0.; vec2 pc=p.xz+OFF; float cv=vn(pc*.42)*.55+vn(pc*1.05+1.7)*.45; cv=smoothstep(.46,.76,cv);
-  float top=mix(.22,1.,cv); float pr=smoothstep(0.,.07,h)*smoothstep(top,top*.45,h); float b=hi?f3(p*1.55+7.):n3(p*1.55+7.)*.42+.36; return clamp((cv*pr-(1.-b)*.78)*5.,0.,1.); }
+float dens(vec3 p,bool hi){ float h=(p.y-B0)/(B1-B0); if(h<0.||h>1.) return 0.; vec2 pc=p.xz+OFF; float cv=vn(pc*.42)*.44+vn(pc*1.05+1.7)*.36+vn(pc*2.7+4.)*.20; cv=smoothstep(.45,.72,cv);
+  float top=mix(.16,1.,cv*clamp(.35+.95*vn(pc*1.9+9.),0.,1.)); float pr=smoothstep(0.,.07,h)*smoothstep(top,top*.35,h); float b=hi?f3(p*1.55+7.):n3(p*1.55+7.)*.42+.36; return clamp((cv*pr-(1.-b)*.80)*9.,0.,1.); }
 vec3 base(vec3 d){ float y=max(d.y,0.); vec3 c=mix(vec3(.78,.92,1.12),vec3(.24,.47,.95),smoothstep(0.,.28,y)); c=mix(c,vec3(.055,.17,.56),smoothstep(.12,.85,y)); float mu=max(dot(d,SUN),0.); c+=vec3(1.,.74,.44)*pow(mu,8.)*.5+vec3(1.,.85,.6)*pow(mu,64.)*1.6; return c; }
 float ridge(float az,float f,float a,float sd){ return a*(vn(vec2(az*f,sd))*.62+vn(vec2(az*f*2.7,sd+4.))*.24+vn(vec2(az*f*7.,sd+8.))*.10+vn(vec2(az*f*21.,sd+8.))*.03); }
 void main(){
@@ -580,9 +590,9 @@ void main(){
   // 새털구름
   float ci=fbm(vec2(d.x/(d.y+.12)*1.1,d.z/(d.y+.12)*.42)*2.2); c=mix(c,vec3(1.25,1.22,1.18),smoothstep(.50,.78,ci)*.30*smoothstep(.06,.4,d.y));
   if(d.y>.008){ // 뭉게구름
-    float t0=B0/d.y,t1=min(B1/d.y,60.); if(t0<60.){ const int NS=72; float dt=min((t1-t0)/float(NS),.32), t=t0+dt*h21(gl_FragCoord.xy); float T=1.; vec3 L=vec3(0.); float mu=dot(d,SUN); float ph=.62+.5*pow(max(mu,0.),6.)+.25*pow(max(-mu,0.),2.); float da=0.;
+    float t0=B0/d.y,t1=min(B1/d.y,60.); if(t0<60.){ const int NS=150; float dt=min((t1-t0)/float(NS),.15), t=t0+dt*h21(gl_FragCoord.xy); float T=1.; vec3 L=vec3(0.); float mu=dot(d,SUN); float ph=.62+.5*pow(max(mu,0.),6.)+.25*pow(max(-mu,0.),2.); float da=0.;
       for(int i=0;i<NS;i++){ vec3 p=d*t; float de=dens(p,true); if(de>.01){ float od=0.; float ls=.10; vec3 lp=p; for(int j=0;j<5;j++){ lp+=SUN*ls; od+=dens(lp,j<2)*ls; ls*=1.65; }
-            float h=(p.y-B0)/(B1-B0); float be=exp(-od*7.)*.75+exp(-od*1.6)*.30; float pw=1.-exp(-de*9.)*.55; vec3 S=vec3(3.3,2.85,2.35)*be*pw*ph+mix(vec3(.26,.31,.40),vec3(.50,.62,.82),h)*.80; float a=1.-exp(-de*dt*9.); vec3 fogc=base(vec3(d.x,.03,d.z)); S=mix(S,fogc*.95,1.-exp(-t*.055)); L+=T*a*S; T*=1.-a; if(T<.01) break; }
+            float h=(p.y-B0)/(B1-B0); float be=exp(-od*11.)*.70+exp(-od*2.6)*.26; float pw=1.-exp(-de*9.)*.55; vec3 S=vec3(2.75,2.35,1.92)*be*pw*ph+mix(vec3(.24,.29,.38),vec3(.44,.55,.74),h)*.72; float a=1.-exp(-de*dt*9.); vec3 fogc=base(vec3(d.x,.03,d.z)); S=mix(S,fogc*.95,1.-exp(-t*.055)); L+=T*a*S; T*=1.-a; if(T<.01) break; }
         t+=dt; if(t>t1) break; }
       c=c*T+L; } }
   // 무지개: 해의 반대쪽 42도, 바깥에 흐린 두 번째 무지개

@@ -2,6 +2,7 @@
 import * as T from './three.module.min.js';
 import * as S from './shaders.js';
 import { signTexture, leafTexture } from './world.js';
+import { decalTexture } from './street.js';
 
 export class Renderer {
   constructor(canvas) {
@@ -13,13 +14,13 @@ export class Renderer {
     this.black = new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
     const coarse = matchMedia('(pointer:coarse)').matches, depth = n => { const t = new T.WebGLRenderTarget(n, n); t.depthTexture = new T.DepthTexture(n, n, T.UnsignedIntType); return t; };
     this.shadowA = depth(1536); this.shadowB = null; this.shadowN = coarse ? 2048 : 3072; this.sun11 = new T.Vector3(-.359, .499, .789).normalize();
-    this.skyW = coarse ? 3072 : 4096; this.skyH = this.skyW / 4; this.skyK = 0; this.skyN = 96;
+    this.skyW = coarse ? 3072 : 4096; this.skyH = this.skyW / 4; this.skyK = 0; this.skyN = 192;
     const co = { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter };
     this.cube = new T.WebGLCubeRenderTarget(coarse ? 256 : 512, co); this.cube0 = new T.WebGLCubeRenderTarget(4, co); this.cc = new T.CubeCamera(.4, 260, this.cube); this.cc.coordinateSystem = this.gl.coordinateSystem; this.cc.updateCoordinateSystem(); this.face = 0;
     this.sc = new T.OrthographicCamera(-34, 34, 34, -34, 1, 260);
     this.u = { uS0:{value:0}, uS1:{value:0}, uWave:{value:999}, uTime:{value:0}, uDist:{value:0}, uMirror:{value:0}, uSun:{value:this.sun}, uBend:{value:new T.Vector2()},
       uCars:{value:Array.from({length:9},()=>new T.Vector4())}, uBrake:{value:0}, uShadowOn:{value:0}, uReflOn:{value:0}, uSpeed:{value:0}, uRes:{value:new T.Vector2()},
-      tShadow:{value:this.shadowA.depthTexture}, uShR:{value:new T.Vector2(1/1536, 68)}, uUp:{value:1}, tSkyT:{value:this.black}, tLeaf:{value:leafTexture()}, uFwd:{value:new T.Vector3()}, uPlume:{value:Array.from({length:9},()=>new T.Vector4())}, tRefl:{value:this.black}, tSign:{value:signTexture()}, uShadowM:{value:new T.Matrix4()}, tEnv:{value:this.cube0.texture}, uEnvOn:{value:0}, uShadowS:{value:0}, uIPV:{value:new T.Matrix4()}, uCam:{value:new T.Vector3()} };
+      tShadow:{value:this.shadowA.depthTexture}, uShR:{value:new T.Vector2(1/1536, 68)}, uUp:{value:1}, tSkyT:{value:this.black}, tLeaf:{value:leafTexture()}, tDecal:{value:decalTexture()}, uFwd:{value:new T.Vector3()}, uPlume:{value:Array.from({length:9},()=>new T.Vector4())}, tRefl:{value:this.black}, tSign:{value:signTexture()}, uShadowM:{value:new T.Matrix4()}, tEnv:{value:this.cube0.texture}, uEnvOn:{value:0}, uShadowS:{value:0}, uIPV:{value:new T.Matrix4()}, uCam:{value:new T.Vector3()} };
     const mk = (v, f, o) => new T.ShaderMaterial({ glslVersion: T.GLSL3, vertexShader: v, fragmentShader: f, uniforms: this.u, side: T.DoubleSide, ...o });
     this.mat = mk(S.VERT, S.FRAG); this.depthMat = mk(S.DEPTH_VERT, S.DEPTH_FRAG);
     this.tri = new T.BufferGeometry(); this.tri.setAttribute('position', new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0], 3));
