@@ -240,7 +240,12 @@ void main(){
     if(s<2.) alb=vec3(s<.5?1.:.95); else if(s>=4.) alb*=(ul?.55:.75)*(.6+.7*fbm(vec2(vW.x,a)*.6));
   }
   else if(m==6.){ // 건물 외벽과 창
-    if(top&&abs(n.y)<.5){ // 벽 속으로 파인 창: 시선과 햇빛을 창틀 깊이만큼 따라간다
+    if(top&&abs(n.y)<.5&&vW.y>4.6&&mod(sd,7.)<.5){ // 유리 외벽: 패널마다 조금씩 다른 각도로 하늘과 맞은편 건물을 비춘다
+      bool sx=abs(n.x)>.5; float u=sx?a:vW.x+sd*3.; vec2 cs=vec2(1.5,3.4), g=vec2(u,vW.y)/cs, f=fract(g), gi=floor(g); float fw=max(fwidth(g.x),fwidth(g.y)), far=smoothstep(.15,.6,fw); vec2 e=min(f,1.-f)*cs; float h=h21(gi+sd), h2=h21(gi*1.7+3.);
+      bool sp=f.y<.24; vec2 pw=max(vec2(fwidth(u),fwidth(vW.y)),1e-4); vec2 ln=clamp((.035+pw*.5-e)/pw,0.,1.)*min(vec2(1.),.10/pw); float l3=clamp((.03+pw.y*.5-abs(f.y-.24)*cs.y)/pw.y,0.,1.)*min(1.,.08/pw.y); float fr=max(max(ln.x,ln.y),l3); vec3 tint=mix(vec3(.05,.10,.12),vec3(.06,.09,.15),step(.5,fract(sd*.37)));
+      alb=sp?tint*1.6:tint; rough=.03; refl=2.-fr*.45; cav=1.; alb=mix(alb,vec3(.40,.42,.44),fr);
+      { em=(1.-fr)*(sp?vec3(0.):step(.80,h)*vec3(1.,.82,.6)*.10*(.4+f.y)+step(.55,h2)*smoothstep(.45,.5,f.y)*vec3(.10,.10,.095))*(1.-far*.6); n=normalize(n+vec3(h-.5,h2-.5,h21(gi+9.)-.5)*.022*(1.-far)+vec3(0.,(f.y-.5)*.012,0.)); }
+    } else if(top&&abs(n.y)<.5){ // 벽 속으로 파인 창: 시선과 햇빛을 창틀 깊이만큼 따라간다
       bool sx=abs(n.x)>.5; float u=sx?a:vW.x+sd*3.; vec3 Tn=sx?vec3(0.,0.,-1.):vec3(1.,0.,0.), rv=-V; bool shp=vW.y<4.2; vec2 cs=shp?vec2(4.4,4.2):vec2(2.2+mod(sd,3.)*.7,3.2);
       vec2 g=shp?vec2(u,vW.y)/cs:vec2(u,vW.y-.5)/cs, f=fract(g), gi=floor(g); if(shp) gi.y=-3.; float fw=max(fwidth(u/cs.x),fwidth(vW.y/cs.y)), far=smoothstep(.12,.45,fw), nr=exp(-vD*.018);
       float kind=mod(sd,4.), hw=h21(gi+sd*7.3); vec2 lo=kind<1.?vec2(.08,.28):kind<2.?vec2(.2,.25):kind<3.?vec2(.04,.40):vec2(.26,.18);
@@ -357,13 +362,13 @@ void main(){
     if(m==10.||m==16.){ float w=.35; nd=clamp((dl2+w)/(1.+w),0.,1.); float tr=pow(max(dot(-V,SD),0.),3.)*.6+max(-dl2,0.)*.38; col=A*(LS*(nd*vec3(1.)+tr*vec3(1.0,1.05,.35))*sh+amb*1.15); F0=vec3(.03); cav=.7; }
     else if(gd) { amb=mix(amb,vec3(dot(amb,vec3(.33)))*vec3(1.02,1.,.98),.62); col=A*(LS*nd*sh*mix(1.,.55,1.-ao)+amb*ao*cav); }
     else if(m==22.){ vec3 w=vec3(.42,.20,.14); vec3 nw=clamp((vec3(dl2)+w)/(1.+w),0.,1.); col=A*(LS*nw*nw*max(sh,step(dl2,0.)*.3)+amb*ao); }
-    else if(cc>0.) amb*=.62; col=A*(1.-metal)*(LS*nd*sh*mix(1.,.55,1.-ao)+amb*ao*cav);
+    else if(cc>0.) amb=pl?mix(amb,vec3(dot(amb,vec3(.33))),.7)*vec3(1.12,1.,.94):amb*.62; col=A*(1.-metal)*(LS*nd*sh*mix(1.,.55,1.-ao)+amb*ao*cav);
     vec3 H=normalize(V+SD); float NH=max(dot(n,H),0.),VH=max(dot(V,H),0.); vec3 F=F0+(1.-F0)*pow(1.-VH,5.); 
     col+=LS*min(ggx(NH,max(rough,.09)),40.)*F*.25*nd*sh/max(NV,.25)*(gd?.5:1.);
     vec3 R=reflect(-V,n); vec3 Fe=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-NV,5.);
     if(!gd&&m!=10.) col+=envR(R,rough*7.)*Fe*ao*cav*(m==6.&&refl<.5?.5:1.);
-    if(refl>.5&&m==6.) col+=envR(R,.8)*(.10+.9*pow(1.-NV,5.))*.85;
-    if(cc>0.){ vec3 nc=n; float nv=max(dot(nc,V),.02), fc=.045+.955*pow(1.-nv,5.); vec3 rc2=reflect(-V,nc); vec3 er=envR(rc2,.4); col=col*(1.-fc)*spk+er*(fc*(pl?.80:1.15)+.02)*ao+(m==1.?envR(reflect(-V,n),4.)*A*.25:vec3(0.)); col+=LS*min(ggx(max(dot(nc,H),0.),.055),260.)*.25*fc*sh*step(0.,dl2)*1.2; }
+    if(refl>1.5&&m==6.) col+=(refl-1.5)*2.*envR(R,.7)*(.30+.70*pow(1.-NV,5.))*vec3(.86,.95,1.); else if(refl>.5&&m==6.) col+=envR(R,.8)*(.10+.9*pow(1.-NV,5.))*.85;
+    if(cc>0.){ vec3 nc=n; float nv=max(dot(nc,V),.02), fc=.045+.955*pow(1.-nv,5.); vec3 rc2=reflect(-V,nc); vec3 er=envR(rc2,.4); if(pl) er=mix(er,vec3(dot(er,vec3(.3,.59,.11))),.45); col=col*(1.-fc)*spk+er*(fc*(pl?.62:1.15)+.012)*ao+(m==1.?envR(reflect(-V,n),4.)*A*.25:vec3(0.)); col+=LS*min(ggx(max(dot(nc,H),0.),.055),260.)*.25*fc*sh*step(0.,dl2)*1.2; }
     if(gd){ float fr=.02+.98*pow(1.-max(V.y,0.),5.); float nz=(vn(vec2(vW.x*7.,a*2.2)+uTime*.6)-.5);
       vec3 rf; if(uReflOn>.5){ vec2 q=gl_FragCoord.xy/uRes+vec2(nz*mix(.018,.0035,pd),nz*mix(.03,.004,pd)); rf=vec3(0.); float sp=mix(.05,.0,pd); for(int i=0;i<6;i++) rf+=min(textureLod(tRefl,q+vec2(0.,(float(i)-2.+h21(gl_FragCoord.xy)-.5)*sp*.3),mix(3.2,.3,pd)).rgb,vec3(7.))/6.; } else rf=envR(R,mix(4.,1.,pd));
       col=col*mix(1.,.55,pd)+rf*mix(1.,ao,.6)*(pd*(fr*1.15+.035)+(1.-pd)*wet*fr*.55); }
@@ -480,6 +485,12 @@ float erfa(float x){ x=clamp(1.2025*x,-5.,5.); float a=exp(x),b=exp(-x); return 
 float plume(vec3 o,vec3 d,float T,vec4 c,out vec3 at){ vec3 k=vec3(.95,1.7,.36); vec3 q=(o-c.xyz)*k,e=d*k; float a=length(e); e/=a; float tm=-dot(q,e); vec3 n=q+e*tm; at=o+d*(tm/a); float I=erfa(T*a-tm)-erfa(-tm); return exp(-dot(n,n))*I*.886/a*c.w; }
 const vec3 POP[12]=vec3[12](vec3(1.,.99,.95),vec3(.06,.05,.09),vec3(1.,.87,.05),vec3(.93,.08,.14),vec3(.05,.62,.95),vec3(.45,.86,1.),vec3(1.,.45,.62),vec3(.45,.32,.85),vec3(.12,.72,.35),vec3(1.,.52,.10),vec3(1.,.84,.66),vec3(.74,.70,.93));
 float dots(vec2 p,float ang,float sp,float amt){ float c=cos(ang),s=sin(ang); vec2 g=fract(vec2(c*p.x+s*p.y,-s*p.x+c*p.y)/sp)-.5; float r=sqrt(clamp(amt,0.,1.))*.62; float w=1.1/sp; return smoothstep(r+w,r-w,length(g)); }
+// 계단 현상 줄이기: 밝기 경계의 방향을 찾아 그 방향으로만 섞는다
+float lm(vec3 c){ return dot(c/(1.+max(c.r,max(c.g,c.b))),vec3(.3,.59,.11)); }
+vec3 smoothEdge(vec2 u,vec3 c){ vec2 d=1./uRes; float M=lm(c),a=lm(texture(tC,u+vec2(-.5,-.5)*d).rgb),b=lm(texture(tC,u+vec2(.5,-.5)*d).rgb),e=lm(texture(tC,u+vec2(-.5,.5)*d).rgb),f=lm(texture(tC,u+vec2(.5,.5)*d).rgb);
+  float lo=min(M,min(min(a,b),min(e,f))),hi=max(M,max(max(a,b),max(e,f))); if(hi-lo<max(.02,hi*.10)) return c;
+  vec2 g=vec2(-((a+b)-(e+f)),(a+e)-(b+f)); float k=1./(min(abs(g.x),abs(g.y))+max((a+b+e+f)*.03125,.0078)); g=clamp(g*k,-6.,6.)*d;
+  vec3 A=min(texture(tC,u-g*.1667).rgb,vec3(20.))*.5+min(texture(tC,u+g*.1667).rgb,vec3(20.))*.5, B=A*.5+(min(texture(tC,u-g*.5).rgb,vec3(20.))+min(texture(tC,u+g*.5).rgb,vec3(20.)))*.25; float l=lm(B); return l<lo||l>hi?A:B; }
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 void main(){
   vec2 uv=q; if(uHit>0.) uv+=(vec2(vn(vec2(uTime*31.,1.)),vn(vec2(uTime*27.,5.)))-.5)*.03*uHit;
@@ -538,7 +549,7 @@ void main(){
     vec2 f=fract(p/cell); if(cell>2.5){ float gl=max(step(1.-1.01/cell,f.x),step(f.y,1.01/cell)); col*=1.-gl*(s<3.5?.13:.08); }
     if(s<4.5) col*=.97+.03*sin(p.y/uRes.y*900.);
   } else {
-    col=C.rgb; 
+    col=s>5.5?smoothEdge(uv,C.rgb):C.rgb;
     if(s>6.5&&N.w<90.&&uTime>=0.){ // 틈새 음영: 평면에서는 0이 되는 역깊이 비교
       float ic=1./N.w, oc=0.; float rr=min(.42/N.w*uRes.y,.09*uRes.y); float ja=h21(p)*3.14;
       for(int i=0;i<8;i++){ float t=ja+float(i)*2.4; vec2 d=vec2(cos(t),sin(t))*rr*sqrt((float(i)+.6)/8.)/uRes; float z1=texture(tN,uv+d).w,z2=texture(tN,uv-d).w; float k=((1./z1+1./z2)*.5-ic)*N.w; oc+=clamp(k*26.-.05,0.,1.)*smoothstep(.22,.06,k); }

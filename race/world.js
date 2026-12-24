@@ -209,22 +209,22 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
       continue;
     }
     let z = 0; while (z > -58) {
-      const d = Math.min(64 + z, 12 + R() * 10), h = 9 + R() ** 2 * 40, w = 13 + R() * 8, c = pick(W), x0 = 12.6 + R() * 1.6, x = s * (x0 + w/2), zc = z - d/2, sd = Math.max(2, R() * 250 | 0), f = s * x0; g.seed = sd; const D = d - .6;
+      const d = Math.min(64 + z, 12 + R() * 10), h = 9 + R() ** 2 * 40, w = 13 + R() * 8, c = pick(W), x0 = 12.6 + R() * 1.6, x = s * (x0 + w/2), zc = z - d/2, sd = (q => h > 24 && q % 5 < 3 ? q - q % 7 + 7 : q % 7 ? q : q + 1)(Math.max(2, R() * 240 | 0)), f = s * x0, gl = sd % 7 === 0; g.seed = sd; const D = d - .6; // gl: 유리 외벽 건물
       g.lv(0).box(x,h/2,zc,w,h,D,c,M.wall);
       g.lv(1).box(x,h+.25,zc,w+.5,.5,D+.3,0x9b968e); 
-      g.lv(3); g.box(f - s*.05,4.3,zc,.5,.35,D,0x6b665f); for (let y=7.4;y<h-2;y+=sd%2?3.2:6.4) g.box(f-s*.04,y,zc,.22,.14,D+.1,0xd9d4ca);
+      g.lv(3); g.box(f - s*.05,4.3,zc,.5,.35,D,0x6b665f); if (!gl) for (let y=7.4;y<h-2;y+=sd%2?3.2:6.4) g.box(f-s*.04,y,zc,.22,.14,D+.1,0xd9d4ca);
       g.lv(2).box(x-s*w*.1,h+1.4,zc,3.4,2.2,3.2,0xb8b2a8); g.lv(3).cyl(x+s*w*.2,h+1.5,zc+D*.2,1.1,1.9,1,sd%3?0xe8c23a:0x4aa0d8,0,14); // 옥탑과 물탱크
       g.lv(4); g.beam([x,h+2.5,zc],[x,h+6,zc],.07,0x44474c); g.beam([x-1,h+5,zc],[x+1,h+5,zc],.05,0x44474c);
-      for (let k=0;k<Math.min(9,h/3);k++) { const y=5.6+(R()*(h-7)/3.2|0)*3.2, zz=zc+(R()-.5)*(D-2); g.box(f-s*.3,y,zz,.5,.62,.95,0xd4d6d8); g.cyl(f-s*.56,y,zz,.23,.03,0,0x4a4d52,0,12); } // 실외기
-      for (const q of [-1,1]) g.box(f-s*.03,h/2,zc+q*(D/2-.18),.2,h,.3,0xcfc9bf);
+      for (let k=0;k<Math.min(9,h/3);k++) { const y=5.6+(R()*(h-7)/3.2|0)*3.2, zz=zc+(R()-.5)*(D-2); if (gl) continue; g.box(f-s*.3,y,zz,.5,.62,.95,0xd4d6d8); g.cyl(f-s*.56,y,zz,.23,.03,0,0x4a4d52,0,12); } // 실외기
+      if (!gl) for (const q of [-1,1]) g.box(f-s*.03,h/2,zc+q*(D/2-.18),.2,h,.3,0xcfc9bf);
       { // 최고 단계 전용: 발코니, 옥상 난간, 배관, 화분, 접시 안테나
         const fl = Math.floor((h - 6) / 3.2), bw = Math.min(D - 1.5, 4.4 + Y() * 4), bz = zc + (Y() - .5) * (D - bw - 1);
-        if (sd % 3 !== 1) for (let k = 0; k < fl; k++) { const y = 3.72 + (k + 1) * 3.2; if (y > h - 3) break; X.box(f-s*.62,y,bz,1.24,.16,bw,0xb8b4ac); for (let j = 0; j <= bw / .14; j++) X.box(f-s*1.2,y+.55,bz-bw/2+j*.14,.022,.98,.022,sd%2?0x24262a:0xd2d5d8,M.chrome); X.box(f-s*1.2,y+1.06,bz,.06,.05,bw,sd%2?0x24262a:0xd2d5d8,M.chrome); for (const q of [-1,1]) X.box(f-s*.62,y+1.06,bz+q*bw/2,1.2,.05,.05,sd%2?0x24262a:0xd2d5d8,M.chrome); if (Y() < .55) { const zz = bz + (Y() - .5) * (bw - 1); X.box(f-s*1.0,y+.22,zz,.28,.28,.8,0x9a5a3c); cards(X, Y, f-s*1.0, y+.55, zz, .38, .3, 7, .5, [0x4d7a36,0x6a9340,0xb8485a]); } if (Y() < .4) { const zz = bz + (Y() - .5) * (bw - 2); X.box(f-s*.9,y+.9,zz,.02,.75,1.1,pick2([0xe9e6e0,0x7fa3c4,0xd98a7a])); } }
+        if (!gl && sd % 3 !== 1) for (let k = 0; k < fl; k++) { const y = 3.72 + (k + 1) * 3.2; if (y > h - 3) break; X.box(f-s*.62,y,bz,1.24,.16,bw,0xb8b4ac); for (let j = 0; j <= bw / .14; j++) X.box(f-s*1.2,y+.55,bz-bw/2+j*.14,.022,.98,.022,sd%2?0x24262a:0xd2d5d8,M.chrome); X.box(f-s*1.2,y+1.06,bz,.06,.05,bw,sd%2?0x24262a:0xd2d5d8,M.chrome); for (const q of [-1,1]) X.box(f-s*.62,y+1.06,bz+q*bw/2,1.2,.05,.05,sd%2?0x24262a:0xd2d5d8,M.chrome); if (Y() < .55) { const zz = bz + (Y() - .5) * (bw - 1); X.box(f-s*1.0,y+.22,zz,.28,.28,.8,0x9a5a3c); cards(X, Y, f-s*1.0, y+.55, zz, .38, .3, 7, .5, [0x4d7a36,0x6a9340,0xb8485a]); } if (Y() < .4) { const zz = bz + (Y() - .5) * (bw - 2); X.box(f-s*.9,y+.9,zz,.02,.75,1.1,pick2([0xe9e6e0,0x7fa3c4,0xd98a7a])); } }
         for (let j = 0; j <= D / .9; j++) X.box(f+s*.12,h+.95,zc-D/2+j*.9,.035,.9,.035,0x9aa0a6,M.chrome); X.box(f+s*.12,h+1.4,zc,.05,.05,D,0x9aa0a6,M.chrome); X.box(f-s*.10,h+.12,zc,.5,.14,D+.3,0xd8d3c8);
         X.cyl(f-s*.12,h/2,zc+D/2-.7,.07,h,1,0x8f959b,0,10); for (let y = 2; y < h; y += 3) X.box(f-s*.09,y,zc+D/2-.7,.2,.05,.2,0x6b7076);
         if (Y() < .7) { const dz=zc+(Y()-.5)*D*.6, dy=h+1.55, dx=f+s*.3; lathe(X, dx, dy, dz, 2, [[.02,-.10,0xd9dbdd,M.metal],[.22,-.07,0xd9dbdd,M.metal],[.40,.03,0xd9dbdd,M.metal],[.41,.04,0xd9dbdd,M.metal],[.38,.03,0xc9ccd0,M.metal],[.2,-.05,0xc9ccd0,M.metal],[.01,-.08,0xc9ccd0,M.metal]], 28); X.beam([dx,dy-.05,dz-.08],[dx,h+.4,dz-.12],.05,0x8f959b,M.metal); X.beam([dx,dy-.36,dz],[dx,dy,dz+.38],.02,0x8f959b,M.metal); X.box(dx,dy,dz+.40,.07,.07,.10,0x2b2d31,M.metal); } X.box(f-s*.5,3.32,zc,1.0,.10,D,0x4a4d52); for (let j=0;j<D/2.2;j++) X.box(f-s*.5,3.26,zc-D/2+1.1+j*2.2,.5,.03,.18,0xfff2d8,M.lamp);
       }
-      if (h > 18) { const ww = w * .62, y = h - 5.2, t = uvWall(sd & 3); X.quad([x-ww/2,y,zc+D/2+.03],[x+ww/2,y,zc+D/2+.03],[x+ww/2,y+ww*.293,zc+D/2+.03],[x-ww/2,y+ww*.293,zc+D/2+.03],[0,0,1],[1,1,1],M.decal,t); }
+      if (h > 18) { const ww = w * .62, y = h - 5.2, t = uvWall(gl ? 1 : sd & 3); X.quad([x-ww/2,y,zc+D/2+.03],[x+ww/2,y,zc+D/2+.03],[x+ww/2,y+ww*.293,zc+D/2+.03],[x-ww/2,y+ww*.293,zc+D/2+.03],[0,0,1],[1,1,1],M.decal,t); }
       // 간판: 가로와 세로
       const n = d > 15 ? 2 : 1; for (let k=0;k<n;k++) { const zz=zc+(n>1?(k-.5)*D*.5:0), L=Math.min(6.2,D/n-.8), kx=R()*16|0, col=pick(SC), X=f-s*.36;
         { XX.box(f-s*.2,3.75,zz,.32,1.30,L+.1,0x2b2d31,M.metal); const e=f-s*.37, uv=uvSign(kx); XX.quad([e,3.12,zz-s*L/2],[e,3.12,zz+s*L/2],[e,4.38,zz+s*L/2],[e,4.38,zz-s*L/2],[-s,0,0],[1,1,1],M.decal,uv); for (const y of [3.09,4.41]) XX.box(e,y,zz,.05,.05,L+.08,0x9aa0a6,M.metal); for (let j=0;j<3;j++) { const lz2=zz+(j-1)*L*.36; XX.beam([f-s*.3,4.45,lz2],[f-s*.85,4.62,lz2],.03,0x22242a,M.metal); XX.box(f-s*.88,4.60,lz2,.14,.07,.34,0x22242a,M.metal); }
