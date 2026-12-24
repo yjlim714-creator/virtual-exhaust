@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>V8 드리프트 시뮬레이션</title>
-<meta name="claude:search" content="노을 진 넓은 산속 서킷에서 노란 V8 머슬카로 드리프트하는 3D 운전 시뮬레이션 게임. 키보드, 터치, 게임패드로 몰고 드리프트 각도와 속도로 점수를 얻는다. 서킷과 콘이 있는 연습장, 출력·접지력·카운터스티어 조절, 계산으로 만든 V8 배기음이 있다. 3D drift simulator, racing game.">
+<meta name="claude:search" content="노을 진 넓은 산속 서킷에서 노란 V8 머슬카로 드리프트하는 3D 운전 시뮬레이션 게임. 키보드, 터치, 게임패드로 몰고 드리프트 각도와 속도로 점수를 얻는다. 서킷, 상가와 차들이 있는 도심, 콘이 있는 연습장, 출력·접지력·카운터스티어 조절, 계산으로 만든 V8 배기음이 있다. 3D drift simulator, racing game.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
 <style>
 :root{color-scheme:dark;--plum:#26152b;--plum2:#3a2340;--line:#6a4a68;--ink:#fff3e2;--soft:#dcc3c9;--sun:#ffd21f;--red:#ff4b33}
@@ -76,7 +76,7 @@ body.touch #combo{top:24%}
 <div id="menu"><button id="bCam" type="button">시점</button><button id="bReset" type="button">복귀</button><button id="bSet" type="button" aria-expanded="false" aria-controls="panel">설정</button></div>
 <section id="panel" aria-label="설정" hidden>
   <label for="oFeel">조작감<select id="oFeel"><option value="sim">새 물리 (네 바퀴 계산)</option><option value="classic">첫 버전</option></select></label>
-  <label for="oMap">장소<select id="oMap"><option value="track">산속 서킷</option><option value="pad">연습장 (원돌이·슬라럼)</option></select></label>
+  <label for="oMap">장소<select id="oMap"><option value="track">산속 서킷</option><option value="city">도심</option><option value="pad">연습장 (원돌이·슬라럼)</option></select></label>
   <label for="oEng">V8 소리<select id="oEng"><option value="A">A 수식 합성</option><option value="B">B 관 울림 계산</option><option value="C">C 엔진 물리 계산</option></select></label>
   <label for="oGear">변속<select id="oGear"><option value="auto">자동</option><option value="manual">수동 (Q 내림 · E 올림)</option></select></label>
   <label for="oAssist">카운터스티어 보조<output></output><input type="range" id="oAssist" min="0" max="100"><small>낮출수록 핸들을 직접 반대로 돌려야 합니다</small></label>
@@ -502,10 +502,14 @@ const stepCar=(...a)=>(TUNE.feel==='sim'?stepSim:stepClassic)(...a);
 const HALF=10.5, WALL=18;
 const PTS=[[-130,-62],[-60,-78],[30,-74],[112,-62],[146,-14],[112,30],[58,8],[14,-14],[-24,14],[-4,62],[48,74],[92,86],[84,128],[30,140],[-44,122],[-92,84],[-86,30],[-122,2],[-162,-22]].map(p=>[p[0]*1.75,p[1]*1.75]);
 function buildTrack(){
-  const n=PTS.length, raw=[], N=720;
+  const n=PTS.length, raw=[];
   for(let i=0;i<n;i++){ const p=k=>PTS[(i+k+n)%n], [a,b,c,d]=[p(-1),p(0),p(1),p(2)];
     for(let j=0;j<80;j++){ const t=j/80,t2=t*t,t3=t2*t, f=q=>.5*(2*b[q]+(c[q]-a[q])*t+(2*a[q]-5*b[q]+4*c[q]-d[q])*t2+(3*b[q]-a[q]-3*c[q]+d[q])*t3); raw.push([f(0),f(1)]); } }
   let P=raw; for(let k=0;k<260;k++) P=P.map((q,i)=>{ const a=P[(i+P.length-6)%P.length], b=P[(i+6)%P.length]; return [q[0]*.6+(a[0]+b[0])*.2,q[1]*.6+(a[1]+b[1])*.2]; });
+  return resample(P,720);
+}
+/* 점들을 같은 간격 N개로 나누고 방향(h)과 굽은 정도(k)를 구한다 */
+function resample(P,N){
   const cum=[0]; for(let i=0;i<P.length;i++){ const a=P[i],b=P[(i+1)%P.length]; cum.push(cum[i]+Math.hypot(b[0]-a[0],b[1]-a[1])); }
   const len=cum[P.length], T=[]; let j=0;
   for(let i=0;i<N;i++){ const s=len*i/N; while(cum[j+1]<s) j++; const t=(s-cum[j])/(cum[j+1]-cum[j]), a=P[j], b=P[(j+1)%P.length]; T.push({x:a[0]+(b[0]-a[0])*t,z:a[1]+(b[1]-a[1])*t}); }
@@ -528,7 +532,7 @@ function pilot(T,c){
 /* ---------- 설정과 상태 ---------- */
 const $=id=>document.getElementById(id);
 const DEF={feel:'sim',map:'track',eng:'A',gear:'auto',assist:85,power:100,rear:100,vol:70};
-let O={...DEF}, BEST={track:0,pad:0}, bestLap=0;
+let O={...DEF}, BEST={track:0,pad:0,city:0}, bestLap=0;
 try{ const s=JSON.parse(localStorage.getItem('v8drift')||'{}'); O={...DEF,...s.o}; if(O.feel!=='classic') O.feel='sim'; BEST={...BEST,...s.best}; bestLap=s.lap2||0; }catch(e){}
 const save=()=>{ try{ localStorage.setItem('v8drift',JSON.stringify({o:O,best:BEST,lap2:bestLap})); }catch(e){} };
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -613,6 +617,7 @@ ribbon(TR,-HALF-1.1,HALF+1.1,0,0,'#e8d8c8','#d43a2c',3,gTrack,-12);
   const bt=new T3.CanvasTexture(bc); bt.encoding=T3.sRGBEncoding; for(const s of [0,Math.PI]){ const bn=new T3.Mesh(new T3.PlaneGeometry(HALF*2+7,2),new T3.MeshBasicMaterial({map:bt})); bn.position.set(0,6.2,s?-.4:.4); bn.rotation.y=s; gate.add(bn); } gTrack.add(gate);
   const line=layer(flat(HALF*2,1.2),mat('#fff3e2'),-8,gTrack); line.position.set(s0.x,0,s0.z); line.rotation.y=s0.h; }
 
+const dum=new T3.Object3D();
 /* 연습장 */
 const PAD=135, cones=[];
 { const p=layer(flat(PAD*2,PAD*2),mat('#fff',{map:(()=>{ const t=asphalt.clone(); t.repeat.set(30,30); t.needsUpdate=true; return t; })()}),-12,gPad);
@@ -623,7 +628,106 @@ const PAD=135, cones=[];
   const tl=[]; for(let i=0;i<360;i++){ const a=rnd()*6.283,r=PAD*1.5+rnd()*130,s=.9+rnd()*1.2; tl.push({x:Math.sin(a)*r,z:Math.cos(a)*r,r:rnd()*6,s:[s,s,s]}); } trees(tl,gPad); stand(0,-PAD-4,0,gPad); }
 cones.forEach(c=>Object.assign(c,{x0:c.x,z0:c.z,y:0,vx:0,vy:0,vz:0,t:0,q:0}));
 const coneM=(()=>{ const p=[[.0,.72],[.05,.72],[.09,.5],[.14,.26],[.19,.05],[.28,.05],[.28,0]].map(a=>new T3.Vector2(...a)).reverse(); return new T3.InstancedMesh(new T3.LatheGeometry(p,12),mat('#ff5a1f',{side:T3.DoubleSide}),cones.length); })(); coneM.castShadow=true; coneM.frustumCulled=false; gPad.add(coneM);
-const dum=new T3.Object3D(); function drawCones(){ cones.forEach((c,i)=>{ dum.position.set(c.x,c.y+Math.abs(Math.sin(c.t))*.2,c.z); dum.rotation.set(0,c.q,c.t); dum.updateMatrix(); coneM.setMatrixAt(i,dum.matrix); }); coneM.instanceMatrix.needsUpdate=true; } drawCones();
+function drawCones(){ cones.forEach((c,i)=>{ dum.position.set(c.x,c.y+Math.abs(Math.sin(c.t))*.2,c.z); dum.rotation.set(0,c.q,c.t); dum.updateMatrix(); coneM.setMatrixAt(i,dum.matrix); }); coneM.instanceMatrix.needsUpdate=true; } drawCones();
+
+/* 도심: 처음 고를 때 한 번 만든다. 도로는 격자, 가운데는 회전교차로, 블록 하나는 빈 주차장, 하나는 공원 */
+const CX=[-270,-150,-20,110,250], CZ=[-250,-130,0,120,240], HUB={x:-20,z:0,r:40}, roadW=(a,i)=>(i===2?30:22);
+const cityEdge=(A,i)=>[A[i]+roadW(A,i)/2,A[i+1]-roadW(A,i+1)/2];
+let CITY=null;
+function buildCity(){
+  const g=new T3.Group(), hash=new Map(), key=(x,z)=>Math.floor(x/20)*1000+Math.floor(z/20), pick=a=>a[Math.floor(rnd()*a.length)]; scene.add(g);
+  const solid=o=>{ const [x0,x1,z0,z1]=o.r?[o.x-o.r,o.x+o.r,o.z-o.r,o.z+o.r]:[o.x0,o.x1,o.z0,o.z1]; for(let i=Math.floor((x0-3)/20);i<=Math.floor((x1+3)/20);i++) for(let j=Math.floor((z0-3)/20);j<=Math.floor((z1+3)/20);j++){ const k=i*1000+j; (hash.get(k)||hash.set(k,[]).get(k)).push(o); } };
+  // 면을 모아 한 번에 그리는 묶음
+  const batch=()=>{ const p=[],n=[],u=[],c=[],ix=[]; const col=new T3.Color(); return {
+    quad(P,N,uv=[0,0,1,1],cl='#fff'){ const k=p.length/3; col.set(cl); for(const q of P) p.push(...q); for(let i=0;i<4;i++){ n.push(...N); c.push(col.r,col.g,col.b); } u.push(uv[0],uv[1],uv[2],uv[1],uv[2],uv[3],uv[0],uv[3]); ix.push(k,k+1,k+2,k,k+2,k+3); },
+    flat(x0,x1,z0,z1,y,cl){ this.quad([[x0,y,z1],[x1,y,z1],[x1,y,z0],[x0,y,z0]],[0,1,0],[x0/9,z1/9,x1/9,z0/9],cl); },
+    side(d,x0,x1,z0,z1,y0,y1,uv,cl,o=0){ const S={s:[[x0,y0,z1+o],[x1,y0,z1+o],[x1,y1,z1+o],[x0,y1,z1+o]],n:[[x1,y0,z0-o],[x0,y0,z0-o],[x0,y1,z0-o],[x1,y1,z0-o]],e:[[x1+o,y0,z1],[x1+o,y0,z0],[x1+o,y1,z0],[x1+o,y1,z1]],w:[[x0-o,y0,z0],[x0-o,y0,z1],[x0-o,y1,z1],[x0-o,y1,z0]]}, N={s:[0,0,1],n:[0,0,-1],e:[1,0,0],w:[-1,0,0]}; this.quad(S[d],N[d],uv,cl); },
+    box(x0,x1,z0,z1,y0,y1,cl){ for(const d of 'snew') this.side(d,x0,x1,z0,z1,y0,y1,undefined,cl); this.flat(x0,x1,z0,z1,y1,cl); },
+    mesh(m,par,shadow=true){ const b=new T3.BufferGeometry(); b.setAttribute('position',new T3.Float32BufferAttribute(p,3)); b.setAttribute('normal',new T3.Float32BufferAttribute(n,3)); b.setAttribute('uv',new T3.Float32BufferAttribute(u,2)); b.setAttribute('color',new T3.Float32BufferAttribute(c,3)); b.setIndex(ix); m.vertexColors=true; const o=new T3.Mesh(b,m); o.castShadow=shadow; o.receiveShadow=true; par.add(o); return o; } }; };
+  const cv=(w,h,f)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; f(c.getContext('2d')); const t=new T3.CanvasTexture(c); t.encoding=T3.sRGBEncoding; t.anisotropy=8; t.wrapS=t.wrapT=T3.RepeatWrapping; return t; };
+  // 외벽 네 종류: 창 4칸 × 4층이 한 장(12m × 13.2m)
+  const walls=[['#c9b39d','#5c4a52',34,40],['#5f6f8c','#33405e',52,50],['#d8cfc6','#4c4658',30,34],['#a4604d','#43303c',30,40]].map(([wall,glass,w,h],k)=>{ const lit=[]; for(let i=0;i<16;i++) lit.push(rnd()<.36?pick(['#ffd998','#ffc978','#ffe9c0']):null);
+    const paint=(q,em)=>{ q.fillStyle=em?'#000':wall; q.fillRect(0,0,256,256); if(!em){ q.fillStyle='rgb(0 0 0/.14)'; for(let r=0;r<4;r++) q.fillRect(0,r*64+60,256,4); if(k===1){ for(let i=0;i<4;i++) q.fillRect(i*64,0,3,256); } }
+      for(let i=0;i<16;i++){ const x=(i%4)*64+(64-w)/2,y=Math.floor(i/4)*64+(62-h)/2; if(em&&!lit[i]) continue; q.fillStyle=lit[i]||glass; q.fillRect(x,y,w,h); if(!em){ q.fillStyle='rgb(255 190 160/.22)'; if(!lit[i]) q.fillRect(x,y,w,h*.35); q.fillStyle=wall; if(k!==1) q.fillRect(x+w/2-1,y,2,h); } } };
+    return {b:batch(),m:mat('#fff',{map:cv(256,256,q=>paint(q,0)),emissive:'#fff',emissiveMap:cv(256,256,q=>paint(q,1)),emissiveIntensity:.6,roughness:k===1?.35:.85})}; });
+  // 1층 상가 16칸
+  const names=['커피집','약국','분식','편의점','꽃집','서점','세탁소','미용실','빵집','치킨','안경','문구','국수집','사진관','옷가게','과일'], tone=['#7a3b2a','#1f7a4d','#d43a2c','#2b57a5','#b8487a','#6b4a2f','#2c7f94','#8a3f78','#c27a24','#c9331f','#26304f','#3c6e3a','#a1422d','#33333d','#6d5469','#d5582a'];
+  const shopTex=cv(2048,512,q=>names.forEach((nm,i)=>{ const x=i%4*512,y=Math.floor(i/4)*128; q.fillStyle='#3a2f3a'; q.fillRect(x,y,512,128); q.fillStyle=tone[i]; q.fillRect(x+6,y+4,500,40); q.fillStyle='#fff3e2'; q.font='700 32px "IBM Plex Sans KR","Noto Sans KR",sans-serif'; q.textAlign='center'; q.fillText(nm,x+256,y+36);
+    const gr=q.createLinearGradient(0,y+48,0,y+128); gr.addColorStop(0,'#ffe2a6'); gr.addColorStop(1,'#c98f52'); for(let j=0;j<4;j++){ q.fillStyle=gr; q.fillRect(x+10+j*125,y+50,117,76); q.fillStyle='rgb(60 35 30/.5)'; for(let n=0;n<4;n++) q.fillRect(x+16+j*125+n*28,y+92-(n*7+j*5+i*3)%22,18,34+(n*7+j*5+i*3)%22); } }));
+  const shops=batch(), roofs=batch(), plain=batch(), marks=batch(), blades=batch();
+  const bladeTex=cv(512,256,q=>['호프','노래방','한의원','피아노','태권도','치과','당구장','여관'].forEach((nm,i)=>{ q.fillStyle=tone[(i*3+2)%16]; q.fillRect(i*64,0,64,256); q.fillStyle='#fff3e2'; q.font='700 44px "IBM Plex Sans KR","Noto Sans KR",sans-serif'; q.textAlign='center'; [...nm].forEach((ch,j)=>q.fillText(ch,i*64+32,76+j*62)); }));
+  const building=(x0,x1,z0,z1,h,face)=>{ const W=pick(walls), fl=Math.max(3,Math.round(h/3.3)), H=4+fl*3.3, o=Math.floor(rnd()*4)/4, tint=pick(['#ffffff','#f1e4dc','#e3d6da','#fff0df']); solid({x0,x1,z0,z1,h:H});
+    for(const d of 'snew'){ const len=d==='s'||d==='n'?x1-x0:z1-z0, n=Math.max(1,Math.round(len/3))/4; W.b.side(d,x0,x1,z0,z1,4,H,[o,0,o+n,fl/4],tint);
+      if(!face.includes(d)){ plain.side(d,x0,x1,z0,z1,0,4,undefined,'#7d6a70'); continue; }
+      const m=Math.max(1,Math.round(len/11)); for(let i=0;i<m;i++){ const s=Math.floor(rnd()*16), u=s%4/4, v=1-Math.floor(s/4)/4, a=i/m, b=(i+1)/m, uv=[u,v-.25,u+.25,v], ew=d==='e'||d==='w', L=ew?[x0,x1,z0+(z1-z0)*a,z0+(z1-z0)*b]:[x0+(x1-x0)*a,x0+(x1-x0)*b,z0,z1]; shops.side(d,...L,0,4,uv); }
+      if(rnd()<.55&&len>9){ const i=Math.floor(rnd()*8), uv=[i/8,0,(i+1)/8,1], t=.2+rnd()*.6, ew=d==='e'||d==='w', y=5; if(ew){ const z=z0+len*t, xa=d==='e'?x1:x0-1.3; blades.side('s',xa,xa+1.3,z,z,y,y+5.2,uv); blades.side('n',xa,xa+1.3,z,z,y,y+5.2,uv); } else { const x=x0+len*t, za=d==='s'?z1:z0-1.3; blades.side('e',x,x,za,za+1.3,y,y+5.2,uv); blades.side('w',x,x,za,za+1.3,y,y+5.2,uv); } } }
+    roofs.flat(x0,x1,z0,z1,H,pick(['#5f8068','#7b6b70','#8d7d7a','#6c6274'])); for(const [a,b,e,f] of [[x0,x1,z0,z0+.3],[x0,x1,z1-.3,z1],[x0,x0+.3,z0,z1],[x1-.3,x1,z0,z1]]) roofs.box(a,b,e,f,H,H+.9,'#b9a49c');
+    const rx=x0+2+rnd()*(x1-x0-7), rz=z0+2+rnd()*(z1-z0-7); roofs.box(rx,rx+3.5,rz,rz+3.5,H,H+2.8,'#a08d8a'); if(rnd()<.4) roofs.box(rx+4,rx+5.6,rz,rz+1.6,H,H+1.7,'#d2a24a'); };
+  // 보도 블록(모서리는 둥글게, 회전교차로 쪽은 원호로 파낸다)
+  const slab=(x0,x1,z0,z1)=>{ const P=[], R=9; for(const [x,z,sx,sz,a] of [[x1,z1,1,1,0],[x0,z1,-1,1,1],[x0,z0,-1,-1,2],[x1,z0,1,-1,3]]){ const hub=Math.hypot(x-HUB.x,z-HUB.z)<30;
+      if(hub){ const dx=x-HUB.x,dz=z-HUB.z, e1=[x,HUB.z+Math.sign(dz)*Math.sqrt(HUB.r**2-dx*dx)], e2=[HUB.x+Math.sign(dx)*Math.sqrt(HUB.r**2-dz*dz),z], A=p=>Math.atan2(p[1]-HUB.z,p[0]-HUB.x), [s,e]=a%2?[e2,e1]:[e1,e2]; let q=A(s), w=A(e)-q; w=Math.atan2(Math.sin(w),Math.cos(w)); for(let i=0;i<=12;i++) P.push([HUB.x+Math.cos(q+w*i/12)*HUB.r,HUB.z+Math.sin(q+w*i/12)*HUB.r]); }
+      else for(let i=0;i<=8;i++){ const t=a*Math.PI/2+i/8*Math.PI/2; P.push([x-sx*R+Math.cos(t)*R,z-sz*R+Math.sin(t)*R]); } }
+    const s=new T3.Shape(P.map(p=>new T3.Vector2(p[0],-p[1])).reverse()); const m=new T3.Mesh(new T3.ExtrudeGeometry(s,{depth:.15,bevelEnabled:false}).rotateX(-Math.PI/2),[walkM,curbM]); m.receiveShadow=true; g.add(m); };
+  const walkT=cv(128,128,q=>{ q.fillStyle='#a8979a'; q.fillRect(0,0,128,128); q.fillStyle='#988689'; for(let i=0;i<4;i++)for(let j=0;j<4;j++) if((i+j)%2) q.fillRect(i*32,j*32,32,32); q.strokeStyle='rgb(60 45 55/.35)'; for(let i=0;i<=4;i++){ q.strokeRect(i*32,-1,.5,130); q.strokeRect(-1,i*32,130,.5); } }); walkT.repeat.set(.4,.4);
+  const walkM=mat('#fff',{map:walkT}), curbM=mat('#c9bdb8');
+  const ground=layer(flat(760,740),mat('#fff',{map:(()=>{ const t=asphalt.clone(); t.repeat.set(84,82); t.needsUpdate=true; return t; })()}),-12,g); ground.position.set(-10,0,-5);
+  const lampL=[], treeL=[], parked=[], blocks=[], hubD=(x,z)=>Math.hypot(x-HUB.x,z-HUB.z);
+  const sidewalkStuff=(x0,x1,z0,z1)=>{ const run=(a,b,f)=>{ let i=0; for(let s=a+16;s<b-14;s+=12,i++){ const p=f(s); if(hubD(p.x,p.z)<HUB.r+2) continue; if(i%3===1) lampL.push(p); else treeL.push({...p,r:rnd()*6,s:[.62,.72+rnd()*.2,.62]}); } };
+    run(x0,x1,s=>({x:s,z:z1-1.3,h:Math.PI})); run(x0,x1,s=>({x:s,z:z0+1.3,h:0})); run(z0,z1,s=>({x:x1-1.3,z:s,h:-Math.PI/2})); run(z0,z1,s=>({x:x0+1.3,z:s,h:Math.PI/2}));
+    const pk=(a,b,f)=>{ for(let s=a+18;s<b-18;s+=6.4) if(rnd()<.2){ const p=f(s); if(hubD(p.x,p.z)>HUB.r+12) parked.push(p); } }; pk(x0,x1,s=>({x:s,z:z1+1.4,r:-Math.PI/2})); pk(z0,z1,s=>({x:x0-1.4,z:s,r:Math.PI})); };
+  const fill=(x0,x1,z0,z1,B)=>{ const w=x1-x0,d=z1-z0; if(w>31||d>31){ if(w>=d){ const m=x0+w*(.4+rnd()*.2); fill(x0,m,z0,z1,B); fill(m,x1,z0,z1,B); } else { const m=z0+d*(.4+rnd()*.2); fill(x0,x1,z0,m,B); fill(x0,x1,m,z1,B); } return; }
+    const face=(x0===B[0]?'w':'')+(x1===B[1]?'e':'')+(z0===B[2]?'n':'')+(z1===B[3]?'s':''), i=()=>rnd()<.5?.25:1.2; const a=x0+(face.includes('w')?0:i()), b=x1-(face.includes('e')?0:i()), e=z0+(face.includes('n')?0:i()), f=z1-(face.includes('s')?0:i());
+    const nx=clamp(HUB.x,a,b), nz=clamp(HUB.z,e,f); if(hubD(nx,nz)<HUB.r+6) return; const mid=hubD((a+b)/2,(e+f)/2); building(a,b,e,f,face?(9+rnd()*13)*(rnd()<.22&&mid<210?2.1:1):14+rnd()*24,face); };
+  for(let i=0;i<4;i++) for(let j=0;j<4;j++){ const [x0,x1]=cityEdge(CX,i), [z0,z1]=cityEdge(CZ,j), kind=i===3&&j===1?'lot':i===0&&j===2?'park':'';
+    blocks.push({x0,x1,z0,z1,kind});
+    if(kind==='lot'){ for(let r=0;r<2;r++) for(let x=x0+12;x<x1-10;x+=2.8) marks.flat(x,x+.13,z0+(r?z1-z0-9:4),z0+(r?z1-z0-4:9),0,'#efe4d6'); for(const [a,b] of [[x0+3,z0+3],[x1-3,z0+3],[x0+3,z1-3],[x1-3,z1-3]]) lampL.push({x:a,z:b,h:Math.atan2((x0+x1)/2-a,(z0+z1)/2-b)}); continue; }
+    slab(x0,x1,z0,z1); sidewalkStuff(x0,x1,z0,z1);
+    if(kind==='park'){ const grass=new T3.Mesh(flat(x1-x0-14,z1-z0-14),mat('#74793f')); grass.position.set((x0+x1)/2,.17,(z0+z1)/2); grass.receiveShadow=true; g.add(grass); const pond=new T3.Mesh(new T3.CircleGeometry(15,36).rotateX(-Math.PI/2),mat('#7d6f96',{roughness:.12,metalness:.5})); pond.position.set((x0+x1)/2,.2,(z0+z1)/2); g.add(pond); solid({x:(x0+x1)/2,z:(z0+z1)/2,r:15,h:.3});
+      for(let k=0;k<70;k++){ const x=x0+10+rnd()*(x1-x0-20), z=z0+10+rnd()*(z1-z0-20); if(Math.hypot(x-(x0+x1)/2,z-(z0+z1)/2)>18) treeL.push({x,z,r:rnd()*6,s:[1,1+rnd()*.4,1]}); } continue; }
+    const B=[x0+5.5,x1-5.5,z0+5.5,z1-5.5]; fill(...B,B); }
+  // 바깥 둘레: 건물로 막는다
+  { const X0=CX[0]-11, X1=CX[4]+11, Z0=CZ[0]-11, Z1=CZ[4]+11; for(const [a,b,e,f,fc] of [[X0-30,X1+30,Z0-30,Z0,'s'],[X0-30,X1+30,Z1,Z1+30,'n'],[X0-30,X0,Z0,Z1,'e'],[X1,X1+30,Z0,Z1,'w']]){ const m=new T3.Mesh(new T3.BoxGeometry(b-a,.15,f-e),walkM); m.position.set((a+b)/2,.075,(e+f)/2); m.receiveShadow=true; g.add(m);
+      const hor=fc==='s'||fc==='n'; for(let s=hor?a:e, end=hor?b:f;s<end-6;){ const w=Math.min(end-s,16+rnd()*14), h=10+rnd()*22; if(hor) building(s,s+w-.4,e+(fc==='n'?4:0),f-(fc==='s'?4:0),h,fc); else building(a+(fc==='w'?4:0),b-(fc==='e'?4:0),s,s+w-.4,h,fc); s+=w; } } }
+  // 차선, 횡단보도, 정지선
+  { const Y='#e8b23a', W='#efe4d6', line=(ver,c,w,a,b)=>{ const rec=(o,ww,s,e,cl)=>ver?marks.flat(c+o-ww/2,c+o+ww/2,s,e,0,cl):marks.flat(s,e,c+o-ww/2,c+o+ww/2,0,cl); rec(-.16,.12,a,b,Y); rec(.16,.12,a,b,Y); for(const o of w>25?[-5,5]:[-4.2,4.2]) for(let s=a+2;s<b-4;s+=9) rec(o,.13,s,s+4,W);
+      for(const [s,q] of [[a-5.2,1],[b+1.2,-1]]){ for(let o=-w/2+1;o<w/2-.6;o+=1.1) rec(o+.28,.56,s,s+4,W); if(q>0) rec(-w/4,w/2-.8,a+.4,a+.8,W); else rec(w/4,w/2-.8,b-.8,b-.4,W); } };
+    for(const [A,B,ver] of [[CX,CZ,true],[CZ,CX,false]]) A.forEach((c,i)=>{ for(let j=0;j<4;j++){ let [a,b]=cityEdge(B,j); a+=9; b-=9; if(i===2){ if(j===1) b=B[2]-HUB.r-9; if(j===2) a=B[2]+HUB.r+9; } line(ver,c,roadW(A,i),a,b); } }); }
+  const mk=marks.mesh(mat('#fff'),g,false); mk.material.depthWrite=false; mk.renderOrder=-9;
+  // 회전교차로
+  { const ring=(r,w,c)=>{ const m=layer(new T3.RingGeometry(r-w/2,r+w/2,72).rotateX(-Math.PI/2),mat(c),-8,g); m.position.set(HUB.x,0,HUB.z); }; ring(11,.25,'#e8b23a'); ring(25,.14,'#efe4d6');
+    const add=(geo,m,y)=>{ const o=new T3.Mesh(geo,m); o.position.set(HUB.x,y,HUB.z); o.castShadow=o.receiveShadow=true; g.add(o); }; const st=mat('#d9c7b6'); add(new T3.CylinderGeometry(8,8.3,.6,48),st,.3); add(new T3.CylinderGeometry(7.4,7.4,.1,48),mat('#8174a0',{roughness:.1,metalness:.5}),.6); add(new T3.CylinderGeometry(1.6,2.4,3.4,8),st,2); add(new T3.CylinderGeometry(.35,1,9,8),st,8); add(new T3.IcosahedronGeometry(1.5,1),mat('#ffc400',{metalness:.5,roughness:.3}),13.4); solid({x:HUB.x,z:HUB.z,r:8.3,h:3}); }
+  // 가로등과 신호등
+  { const pole=new T3.CylinderGeometry(.08,.13,7.5,7).translate(0,3.75,0), arm=new T3.BoxGeometry(.1,.1,2.4).translate(0,7.45,-1.1), head=new T3.BoxGeometry(.34,.1,.8).translate(0,7.38,-2.1), L=lampL.map(p=>({x:p.x,z:p.z,r:p.h})), dark=mat('#3d3040');
+    // h는 도로 반대쪽을 향하므로 팔은 도로 쪽(-z)으로 뻗는다
+    many(pole,dark,L,g); many(arm,dark,L,g,false); many(head,new T3.MeshBasicMaterial({color:'#ffe7b0'}),L,g,false); L.forEach(p=>solid({x:p.x,z:p.z,r:.16,h:7}));
+    const sig=[]; CX.forEach((x,i)=>CZ.forEach((z,j)=>{ if(i===2&&j===2) return; const a=roadW(CX,i)/2+2.6,b=roadW(CZ,j)/2+2.6; for(const [sx,sz,r] of [[-1,1,0],[1,1,Math.PI/2],[1,-1,Math.PI],[-1,-1,-Math.PI/2]]){ const px=x+sx*a,pz=z+sz*b; if(px<CX[0]-11||px>CX[4]+11||pz<CZ[0]-11||pz>CZ[4]+11) continue; sig.push({x:px,z:pz,r}); } }));
+    many(new T3.CylinderGeometry(.1,.15,6,7).translate(0,3,0),dark,sig,g); many(new T3.BoxGeometry(5,.12,.12).translate(2.5,5.9,0),dark,sig,g,false); many(new T3.BoxGeometry(1.5,.5,.3).translate(4.6,5.9,0),mat('#1d1520'),sig,g,false); sig.forEach(p=>solid({x:p.x,z:p.z,r:.18,h:6}));
+    [['#ff3b2a',4.1,p=>p.r===0||p.r===Math.PI],['#ffb52a',4.6,()=>false],['#4fe08a',5.1,p=>p.r!==0&&p.r!==Math.PI]].forEach(([c,x,on])=>many(new T3.CylinderGeometry(.17,.17,.36,12).rotateX(Math.PI/2).translate(x,5.9,0),new T3.MeshBasicMaterial({color:'#fff'}),sig.map(p=>({...p,c:on(p)?c:'#33262f'})),g,false)); }
+  trees(treeL,g); treeL.forEach(p=>solid({x:p.x,z:p.z,r:.3,h:4}));
+  walls.forEach(w=>w.b.mesh(w.m,g)); shops.mesh(mat('#fff',{map:shopTex,emissive:'#fff',emissiveMap:shopTex,emissiveIntensity:.5}),g); plain.mesh(mat('#fff'),g); roofs.mesh(mat('#fff'),g); blades.mesh(mat('#fff',{map:bladeTex,emissive:'#fff',emissiveMap:bladeTex,emissiveIntensity:.55}),g,false);
+  // 주차된 차와 다니는 차
+  const boxes=(list)=>{ const b=batch(); for(const [x0,x1,z0,z1,y0,y1,t=0] of list){ const P=[[x0,y0,z1],[x1,y0,z1],[x1,y0,z0],[x0,y0,z0]], Q=[[x0+t*.35,y1,z1-t],[x1-t*.35,y1,z1-t],[x1-t*.35,y1,z0+t],[x0+t*.35,y1,z0+t]]; [[0,1,[0,0,1]],[1,2,[1,0,0]],[2,3,[0,0,-1]],[3,0,[-1,0,0]]].forEach(([a,c,n])=>b.quad([P[a],P[c],Q[c],Q[a]],n)); b.quad(Q,[0,1,0]); } const h=new T3.Group(), m=b.mesh(mat('#fff'),h); return m.geometry; };
+  const paintG=boxes([[-.88,.88,-2.15,2.15,.3,.82,.06],[-.66,.66,-1.35,.65,1.36,1.42]]), glassG=boxes([[-.8,.8,-1.75,1.15,.8,1.38,.55],[-.9,-.68,1,1.62,0,.62],[.68,.9,1,1.62,0,.62],[-.9,-.68,-1.62,-1,0,.62],[.68,.9,-1.62,-1,0,.62]]), headG=boxes([[-.8,-.45,2.1,2.18,.55,.7],[.45,.8,2.1,2.18,.55,.7]]), tailG=boxes([[-.8,-.45,-2.18,-2.1,.58,.72],[.45,.8,-2.18,-2.1,.58,.72]]);
+  const cols=['#efe6df','#2b2733','#8f8a94','#b8c0cc','#c9402f','#2f5b96','#f0a02c','#5e6b52'], fleet=(L,par)=>[many(paintG,mat('#fff',{roughness:.35,metalness:.2}),L.map(p=>({...p,c:pick(cols)})),par),many(glassG,mat('#1f1926',{roughness:.3}),L,par),many(headG,new T3.MeshBasicMaterial({color:'#fff1cf'}),L,par,false),many(tailG,new T3.MeshBasicMaterial({color:'#c2261c'}),L,par,false)];
+  fleet(parked,g); parked.forEach(p=>{ const ew=Math.abs(Math.sin(p.r))>.5; solid({x0:p.x-(ew?2.15:.9),x1:p.x+(ew?2.15:.9),z0:p.z-(ew?.9:2.15),z1:p.z+(ew?.9:2.15),h:1.4}); });
+  const loop=(x0,x1,z0,z1,R,n)=>{ const P=[]; for(const [x,z,a] of [[x1-R,z1-R,0],[x0+R,z1-R,1],[x0+R,z0+R,2],[x1-R,z0+R,3]]) for(let i=0;i<=16;i++){ const t=(a+i/16)*Math.PI/2; P.push([x+Math.cos(t)*R,z+Math.sin(t)*R]); } return resample(P,n); };
+  const gCars=new T3.Group(); g.add(gCars); const traffic=[]; blocks.forEach((b,i)=>{ if(Math.hypot(clamp(HUB.x,b.x0,b.x1)-HUB.x,clamp(HUB.z,b.z0,b.z1)-HUB.z)<30) return; const T=loop(b.x0-5.6,b.x1+5.6,b.z0-5.6,b.z1+5.6,12,360); for(let k=0;k<(i%2?2:1);k++) traffic.push({T,go:T.len*(k*.5+rnd()*.3),v:9,x:0,z:0,r:0,stop:0,vmax:8+rnd()*4}); });
+  const cars=fleet(traffic,gCars);
+  const demoT=loop(CX[1],CX[3],CZ[1],CZ[3],26,720), near=[];
+  CITY={g,gCars,traffic,cars,demoT,blocks,
+    around(x,z){ return hash.get(key(x,z))||near; },
+    walk(x,z){ if(x<CX[0]-11||x>CX[4]+11||z<CZ[0]-11||z>CZ[4]+11) return true; if(hubD(x,z)<HUB.r) return false; for(const b of blocks) if(b.kind!=='lot'&&x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1) return true; return false; } };
+}
+function moveTraffic(dt){ const d=dum; CITY.traffic.forEach((t,i)=>{ const S=Math.sin(t.r),C=Math.cos(t.r), dx=c.x-t.x,dz=c.z-t.z, f=dx*S+dz*C, l=Math.abs(dx*C-dz*S); t.stop-=dt; let v=t.stop>0||(f>0&&f<13&&l<2.6)?0:t.vmax; const p0=t.T[Math.floor(t.go/t.T.len*360)%360]; if(Math.abs(p0.k)>.02) v=Math.min(v,6); t.v+=clamp(v-t.v,-9*dt,2.5*dt); t.go=(t.go+t.v*dt)%t.T.len;
+    const q=t.go/t.T.len*360, a=t.T[Math.floor(q)%360], b=t.T[(Math.floor(q)+1)%360], w=q%1; t.x=a.x+(b.x-a.x)*w; t.z=a.z+(b.z-a.z)*w; t.r=a.h+Math.atan2(Math.sin(b.h-a.h),Math.cos(b.h-a.h))*w; d.position.set(t.x,0,t.z); d.rotation.set(0,t.r,0); d.scale.set(1,1,1); d.updateMatrix(); for(const m of CITY.cars) m.setMatrixAt(i,d.matrix); }); for(const m of CITY.cars) m.instanceMatrix.needsUpdate=true; }
+/* 도심 충돌: 차를 앞·가운데·뒤 세 원으로 보고, 닿은 곳에서 밀어내며 튕긴다 */
+function hitCity(){ const test=(off,o)=>{ const S=Math.sin(c.yaw),C=Math.cos(c.yaw), x=c.x+S*off, z=c.z+C*off, R=.95; let px,pz,rr=R; if(o.r!==undefined&&o.x0===undefined){ px=o.x; pz=o.z; rr+=o.r; } else { px=clamp(x,o.x0,o.x1); pz=clamp(z,o.z0,o.z1); }
+    let nx=x-px,nz=z-pz,d=Math.hypot(nx,nz); if(d>=rr) return false; if(d<1e-4){ const e=[[x-o.x0,-1,0],[o.x1-x,1,0],[z-o.z0,0,-1],[o.z1-z,0,1]].sort((a,b)=>a[0]-b[0])[0]; nx=e[1]; nz=e[2]; d=-e[0]; } else { nx/=d; nz/=d; }
+    c.x+=nx*(rr-d); c.z+=nz*(rr-d); const wx=S*c.vx+C*c.vy, wz=C*c.vx-S*c.vy, vn=wx*nx+wz*nz; if(vn<0){ const side=nx*C-nz*S; bounce(nx,nz); c.r+=clamp(-vn*side*Math.sign(off)*.22,-2.2,2.2); } return true; };
+  for(const off of [1.4,-1.4,0]) for(const o of CITY.around(c.x+Math.sin(c.yaw)*off,c.z+Math.cos(c.yaw)*off)) test(off,o);
+  if(!demo) for(const t of CITY.traffic) if(Math.abs(t.x-c.x)<6&&Math.abs(t.z-c.z)<6) for(const k of [1.25,-1.25,0]) for(const off of [1.4,-1.4]) if(test(off,{x:t.x+Math.sin(t.r)*k,z:t.z+Math.cos(t.r)*k,r:.9})){ t.stop=2.5; t.v*=.3; } }
+/* 카메라가 건물 속으로 들어가면 당긴다 */
+function camClear(x0,z0,x1,z1,y){ let f=1; for(let i=1;i<=10;i++){ const t=i/10,x=x0+(x1-x0)*t,z=z0+(z1-z0)*t; for(const o of CITY.around(x,z)) if(o.x0!==undefined&&o.h>y&&x>o.x0-.5&&x<o.x1+.5&&z>o.z0-.5&&z<o.z1+.5) return Math.max(.3,(i-1)/10); } return f; }
 
 /* 차: 특정 상표 없는 롱노즈 패스트백 */
 const car=new T3.Group(), body=new T3.Group(), wheels=[]; car.add(body); scene.add(car); let flames, brakeL;
@@ -663,9 +767,14 @@ function smoke(dt){ for(let i=0;i<SM;i++){ const p=puffs[i]; if(p.l<=0){ smS[i*2
 
 /* ---------- 놀이 상태 ---------- */
 let c=newCar(), demo=true, view=0, near=nearest(TR,0,0), score=0, combo=0, mult=1, hold=0, driftT=0, lostT=0, lapT=0, lapOn=false, prevI=0, hitT=0, shake=0;
-const camP=new T3.Vector3(), camL=new T3.Vector3(); const sus={r:0,rv:0,p:0,pv:0}; let camAx=0, camYaw=0, camSnap=true;
-function place(){ if(O.map==='track'){ const n=demo?{i:20}:near.used?near:{i:20}, p=TR[n.i]; c=newCar(p.x,p.z,p.h); } else c=newCar(0,0,0); c.we=90; camSnap=true; skL.fill(null); combo=0; driftT=0; mult=1; }
-function restart(){ near={i:20}; score=0; lapOn=false; lapT=0; gTrack.visible=O.map==='track'; gPad.visible=!gTrack.visible; skC.fill(0); skG.attributes.color.needsUpdate=true; cones.forEach(k=>Object.assign(k,{x:k.x0,z:k.z0,y:0,vx:0,vy:0,vz:0,t:0})); drawCones(); place(); drawMap(); }
+const camP=new T3.Vector3(), camL=new T3.Vector3(); const sus={r:0,rv:0,p:0,pv:0}; let carY=0, camF=1, camAx=0, camYaw=0, camSnap=true;
+function place(){ if(O.map==='track'){ const n=demo?{i:20}:near.used?near:{i:20}, p=TR[n.i]; c=newCar(p.x,p.z,p.h); } else if(O.map==='city') c=cityStart(); else c=newCar(0,0,0); c.we=90; camSnap=true; skL.fill(null); combo=0; driftT=0; mult=1; }
+function cityStart(){ if(demo){ const p=CITY.demoT[40]; return newCar(p.x,p.z,p.h); } if(!cityIn) { cityIn=true; return newCar(CX[2]-6,-205,0); }      // 복귀: 가장 가까운 도로 위에 바로 세운다
+  const f=(A,v)=>A.reduce((a,b)=>Math.abs(b-v)<Math.abs(a-v)?b:a), x=f(CX,c.x), z=f(CZ,c.z), hub=Math.hypot(c.x-HUB.x,c.z-HUB.z)<60; if(hub) return newCar(HUB.x-6,HUB.z-58,0);
+  return Math.abs(x-c.x)<Math.abs(z-c.z)?newCar(x-(Math.cos(c.yaw)<0?-4:4),clamp(c.z,CZ[0],CZ[4]),Math.cos(c.yaw)<0?Math.PI:0):newCar(clamp(c.x,CX[0],CX[4]),z+(Math.sin(c.yaw)<0?-4:4),Math.sin(c.yaw)<0?-Math.PI/2:Math.PI/2); }
+let cityIn=false;
+function restart(){ const city=O.map==='city'; if(city&&!CITY) buildCity(); if(CITY){ CITY.g.visible=city; CITY.gCars.visible=!demo; } cityIn=false; { const s=sun.shadow.camera, w=city?72:34; Object.assign(s,{left:-w,right:w,top:w,bottom:-w,far:city?300:180}); s.updateProjectionMatrix(); }
+  near={i:20}; score=0; lapOn=false; lapT=0; gTrack.visible=O.map==='track'; gPad.visible=O.map==='pad'; skC.fill(0); skG.attributes.color.needsUpdate=true; cones.forEach(k=>Object.assign(k,{x:k.x0,z:k.z0,y:0,vx:0,vy:0,vz:0,t:0})); drawCones(); place(); drawMap(); }
 const fmt=n=>Math.round(n).toLocaleString('ko-KR'), time=t=>`${Math.floor(t/60)}:${(t%60).toFixed(2).padStart(5,'0')}`;
 function bank(){ if(combo>0){ score+=combo*mult; if(score>BEST[O.map]){ BEST[O.map]=Math.round(score); save(); } } combo=0; driftT=0; mult=1; }
 function crash(hard){ if(hitT>0) return; hitT=.5; shake=Math.min(1,hard/12); thud(Math.min(1,hard/10)); if(!demo&&combo>50){ lostT=1.4; $('cPts').textContent='충돌'; $('cTxt').textContent=`${fmt(combo*mult)}점을 잃었습니다`; } combo=0; driftT=0; mult=1; }
@@ -697,7 +806,8 @@ const reset=()=>{ if(demo) return; bank(); place(); }, nextView=()=>{ view=(view
 /* ---------- 화면 표시 ---------- */
 const arc=(cx,cy,r,a,b)=>{ const p=t=>[cx+Math.sin(t)*r,cy-Math.cos(t)*r], A=p(a),B=p(b); return `M${A[0].toFixed(1)} ${A[1].toFixed(1)}A${r} ${r} 0 ${Math.abs(b-a)>Math.PI?1:0} ${b>a?1:0} ${B[0].toFixed(1)} ${B[1].toFixed(1)}`; };
 const rA=r=>-2.1+4.2*clamp(r/8000,0,1); $('tBase').setAttribute('d',arc(90,80,68,-2.1,2.1)); $('tRed').setAttribute('d',arc(90,80,68,rA(6800),2.1));
-function drawMap(){ const s=$('mapSvg'); if(O.map==='track'){ s.setAttribute('viewBox','-280 -270 570 430'); s.innerHTML=`<path d="M${TR.filter((_,i)=>i%6===0).map(p=>(-p.x).toFixed(0)+' '+(-p.z).toFixed(0)).join('L')}Z" fill="none" stroke="#dcc3c9" stroke-width="17" stroke-linejoin="round"/><path id="dot" d="M0-27L20 21H-20Z" fill="#ffd21f"/>`; }
+function drawMap(){ const s=$('mapSvg'); if(O.map==='city'){ const L=(x0,z0,x1,z1,w)=>`<path d="M${-x0} ${-z0}L${-x1} ${-z1}" stroke="#dcc3c9" stroke-width="${w}" stroke-linecap="square"/>`; s.setAttribute('viewBox','-275 -265 570 540'); s.innerHTML=CX.map((x,i)=>L(x,CZ[0],x,CZ[4],i===2?20:12)).join('')+CZ.map((z,i)=>L(CX[0],z,CX[4],z,i===2?20:12)).join('')+`<circle cx="${-HUB.x}" cy="${-HUB.z}" r="32" fill="#dcc3c9"/><circle cx="${-HUB.x}" cy="${-HUB.z}" r="10" fill="#3a2340"/><path id="dot" d="M0-27L20 21H-20Z" fill="#ffd21f" stroke="#26152b" stroke-width="6"/>`; }
+  else if(O.map==='track'){ s.setAttribute('viewBox','-280 -270 570 430'); s.innerHTML=`<path d="M${TR.filter((_,i)=>i%6===0).map(p=>(-p.x).toFixed(0)+' '+(-p.z).toFixed(0)).join('L')}Z" fill="none" stroke="#dcc3c9" stroke-width="17" stroke-linejoin="round"/><path id="dot" d="M0-27L20 21H-20Z" fill="#ffd21f"/>`; }
   else{ s.setAttribute('viewBox','-141 -141 282 282'); s.innerHTML='<rect x="-135" y="-135" width="270" height="270" rx="5" fill="none" stroke="#dcc3c9" stroke-width="4"/><circle cx="34" cy="30" r="18" fill="none" stroke="#dcc3c9" stroke-width="3"/><circle cx="-34" cy="30" r="18" fill="none" stroke="#dcc3c9" stroke-width="3"/><path d="M-72-38H72" stroke="#dcc3c9" stroke-width="3" stroke-dasharray="3 15"/><path id="dot" d="M0-16L12 13H-12Z" fill="#ffd21f"/>'; } }
 function hud(){ $('score').textContent=fmt(score); $('best').textContent='최고 '+fmt(BEST[O.map]); $('lap').textContent=O.map!=='track'?'':lapOn?`랩 ${time(lapT)}`+(bestLap?` · 최고 ${time(bestLap)}`:''):bestLap?`최고 랩 ${time(bestLap)}`:'출발선을 지나면 랩 시작';
   const rpm=c.we*9.549; $('tNow').setAttribute('d',arc(90,80,68,-2.1,rA(rpm))); $('tNow').setAttribute('stroke',rpm>6800?'#ff4b33':'#fff3e2'); $('rpmT').textContent=fmt(Math.round(rpm/50)*50)+' rpm'; $('gear').textContent=c.gear===0?'R':c.gear===1?'N':c.gear-1; $('kmh').textContent=Math.round(c.speed*3.6);
@@ -727,11 +837,12 @@ let last=0, acc=0, flameT=0, hudT=0; const DT=1/600;
 function frame(now){ requestAnimationFrame(frame); const dt=Math.min(.05,(now-last)/1000||0); last=now; update(dt); draw(dt); }
 function update(dt){
   TUNE.assist=demo?.85:O.assist/100; TUNE.power=demo?1:O.power/100; TUNE.rear=demo?1:O.rear/100; TUNE.auto=demo||O.gear==='auto'; TUNE.feel=O.feel;
-  const track=O.map==='track'; let u; if(demo) u=track?pilot(TR,c):{steer:.42,gas:1,brake:0,hand:0,clutch:false}; else u=read(dt);
+  const track=O.map==='track'; let u; const city=O.map==='city'; if(demo) u=track||city?pilot(track?TR:CITY.demoT,c):{steer:.42,gas:1,brake:0,hand:0,clutch:false}; else u=read(dt);
   let off=false; if(track){ near=nearest(TR,c.x,c.z); near.used=true; off=Math.abs(near.off)>HALF+1.1; }
   acc+=dt; while(acc>=DT){ stepCar(c,u,DT,off?.62:1,off?1.1:0); acc-=DT; }
   if(track){ const n=nearest(TR,c.x,c.z), lim=WALL-1.3; if(Math.abs(n.off)>lim){ const s=Math.sign(n.off), nx=-Math.cos(n.p.h)*s, nz=Math.sin(n.p.h)*s, d=Math.abs(n.off)-lim; c.x+=nx*d; c.z+=nz*d; bounce(nx,nz); }
     if(!demo){ const di=n.i-prevI; if(prevI<60&&n.i>=60&&di<40){ if(lapOn&&lapT>25){ if(!bestLap||lapT<bestLap){ bestLap=lapT; save(); } } lapOn=true; lapT=0; } prevI=n.i; if(lapOn) lapT+=dt; } }
+  else if(city){ hitCity(); if(!demo) moveTraffic(dt); }
   else{ const l=PAD-1.6; if(c.x>l){c.x=l;bounce(-1,0);} if(c.x<-l){c.x=-l;bounce(1,0);} if(c.z>l){c.z=l;bounce(0,-1);} if(c.z<-l){c.z=-l;bounce(0,1);}
     const S=Math.sin(c.yaw),C=Math.cos(c.yaw); let mv=false; for(const k of cones){ const dx=k.x-c.x,dz=k.z-c.z, lx=dx*C-dz*S, lz=dx*S+dz*C;
       if(k.y<.6&&Math.abs(lx)<1.15&&Math.abs(lz)<2.5&&c.speed>.5){ const wx=S*c.vx+C*c.vy, wz=C*c.vx-S*c.vy; k.vx=wx*1.15+C*lx*2; k.vz=wz*1.15-S*lx*2; k.vy=1+c.speed*.12; k.q=Math.random()*6; }
@@ -745,19 +856,19 @@ function update(dt){
   smoke(dt); sound(slip+c.slipF*.4,off); if(c.cut>.03&&Math.random()<.25) flameT=.06; flameT-=dt; }
 const v3=new T3.Vector3();
 function draw(dt){
-  car.position.set(c.x,0,c.z); car.rotation.y=c.yaw; const hz=O.feel==='sim';
+  const up=O.map==='city'&&CITY.walk(c.x,c.z)?.15:0; carY+=(up-carY)*Math.min(1,dt*16); car.position.set(c.x,carY,c.z); car.rotation.y=c.yaw; const hz=O.feel==='sim';
   if(hz){ for(let t=dt;t>0;t-=1/120){ const h=Math.min(t,1/120); sus.rv+=((clamp(c.ay*.0028,-.032,.032)-sus.r)*320-sus.rv*36)*h; sus.r+=sus.rv*h; sus.pv+=((clamp(-c.ax*.0028,-.02,.026)-sus.p)*320-sus.pv*36)*h; sus.p+=sus.pv*h; }
     body.rotation.z=sus.r; body.rotation.x=sus.p; body.position.y=Math.abs(sus.r)*.25+Math.abs(sus.p)*.4; }
   else { body.rotation.z=clamp(c.ay*.003,-.032,.032); body.rotation.x=clamp(-c.ax*.0025,-.02,.02); body.position.y=Math.abs(c.ay)*.001; }
   wheels.forEach((w,i)=>{ if(i<2) w.p.rotation.y=c.steer; w.w.rotation.x=(w.w.rotation.x+(i<2?c.vx/CAR.R:c.w)*dt)%6.2832; }); flames.forEach(f=>{ f.visible=flameT>0; f.scale.setScalar(.7+Math.random()*.6); }); brakeL.color.set((c.gear===0?false:U.brake>.05||U.hand>0)?'#ff2a1a':'#8a1512');
-  sun.target.position.set(c.x,0,c.z); sun.position.copy(sun.target.position).addScaledVector(SUN,90); sky.position.set(cam.position.x,0,cam.position.z);
+  sun.target.position.set(c.x,0,c.z); sun.position.copy(sun.target.position).addScaledVector(SUN,O.map==='city'?170:90); sky.position.set(cam.position.x,0,cam.position.z);
   const want=c.yaw+(c.gear===0?0:hz?(c.speed>3&&c.vx>0?Math.atan2(c.vy+.9*c.r,c.vx)*.8:0):c.beta*.62), dy=Math.atan2(Math.sin(want-camYaw),Math.cos(want-camYaw)); camYaw+=camSnap?dy:dy*(1-Math.exp(-dt*(hz?3.8:4.5))); let y=camYaw, tall=cam.aspect<.8;
   if(demo&&!calm) y+=.75+Math.sin(last/7000)*.5; else if(demo) y+=.75;
   const D=demo?8.4:tall?8.6:6.6, S=Math.sin(y),C=Math.cos(y);
   if(view===1&&!demo){ const s=Math.sin(c.yaw),k=Math.cos(c.yaw); cam.position.set(c.x+s*.35,1.42,c.z+k*.35); cam.lookAt(c.x+s*20+Math.sin(c.yaw+c.beta)*8,1.0,c.z+k*20+Math.cos(c.yaw+c.beta)*8); body.visible=true; cam.fov=72; }
-  else if(view===2&&!demo){ cam.position.set(c.x,46,c.z-22); cam.lookAt(c.x,0,c.z+2); cam.fov=50; }
+  else if(view===2&&!demo){ if(O.map==='city') cam.position.set(c.x,72,c.z-9); else cam.position.set(c.x,46,c.z-22); cam.lookAt(c.x,0,c.z+2); cam.fov=50; }
   else{ camAx+=(c.ax-camAx)*(1-Math.exp(-dt*4)); const n=hz&&!demo?.9:0, ax=c.x+Math.sin(c.yaw)*n, az=c.z+Math.cos(c.yaw)*n, B=D+n+(n?clamp(camAx*.045,-.25,.35):0);      // 차 앞쪽을 따라가며 진행 방향을 본다. 뒤가 옆으로 흘러나가는 것이 보인다
-    camP.set(ax-S*B,demo?1.9:n?2.25:2.5,az-C*B); v3.set(ax+S*2.2,demo?(tall?.1:-.2):1.05,az+C*2.2); if(camSnap) camL.copy(v3); camL.lerp(v3,1-Math.exp(-dt*18)); cam.position.copy(camP); cam.lookAt(v3); cam.fov=(tall?70:58)+clamp(c.speed*.35,0,hz?16:14); }
+    camP.set(ax-S*B,demo?1.9:n?2.25:2.5,az-C*B); if(O.map==='city'){ const f=camClear(ax,az,camP.x,camP.z,2.4); camF=f<camF?f:Math.min(1,camF+dt*1.2); camP.x=ax-S*B*camF; camP.z=az-C*B*camF; camP.y+=(1-camF)*1.2; } v3.set(ax+S*2.2,demo?(tall?.1:-.2):1.05,az+C*2.2); if(camSnap) camL.copy(v3); camL.lerp(v3,1-Math.exp(-dt*18)); cam.position.copy(camP); cam.lookAt(v3); cam.fov=(tall?70:58)+clamp(c.speed*.35,0,hz?16:14); }
   if(shake>.01&&!calm){ cam.position.x+=(Math.random()-.5)*shake*.35; cam.position.y+=(Math.random()-.5)*shake*.35; } camSnap=false; cam.updateProjectionMatrix();
   R.render(scene,cam); if(!demo&&(hudT-=dt)<0){ hudT=.04; hud(); } }
 function size(){ const w=innerWidth,h=innerHeight, pr=Math.min(devicePixelRatio||1,coarse?1.5:2); R.setPixelRatio(pr); R.setSize(w,h,false); cam.aspect=w/h; smM.uniforms.h.value=h*pr*.9; } addEventListener('resize',size); size();
@@ -777,7 +888,7 @@ const go=$('go'); go.disabled=false; go.textContent='시동 걸고 출발'; if(c
 go.onclick=async()=>{ go.disabled=true; demo=false; $('start').hidden=true; $('hud').hidden=false; $('menu').style.display=''; $('menu').hidden=false; if(coarse) showTouch(); restart(); go.blur(); try{ await buildAudio(); await A.ctx.resume(); vol(); }catch(e){ A=null; } };
 show(); restart(); requestAnimationFrame(t=>{ last=t; frame(t); });
 /* 점검용 */
-window.__drift={get c(){return c},get demo(){return demo},TR,U,get score(){return score},get combo(){return combo},K,A:()=>A,update,draw,pilot,setView:v=>view=v};
+window.__drift={O,gl:R,get city(){return CITY},get c(){return c},get demo(){return demo},TR,U,get score(){return score},get combo(){return combo},K,A:()=>A,update,draw,pilot,setView:v=>view=v};
 }
 boot();
 </script>
