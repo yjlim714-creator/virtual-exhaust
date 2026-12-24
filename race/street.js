@@ -11,6 +11,16 @@ const rng = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>> 1
 export const N = 2048, box = (x, y, w, h) => [[x/N, 1-(y+h)/N], [(x+w)/N, 1-(y+h)/N], [(x+w)/N, 1-y/N], [x/N, 1-y/N]];
 export const uvBanner = k => box(k * 680, 1779, 676, 76);
 export const uvSign = k => box((k & 3) * 512 + 2, (k >> 2) * 128 + 2, 508, 124), uvText = k => box((k & 3) * 512, 1024 + (k >> 2) * 96, 512, 96), uvPost = k => box(k * 170 + 1, 1536, 168, 240), uvWall = k => box(k * 512, 1880, 512, 150), uvRoad = k => box(k * 1024, 1216, 1024, 320), uvPlate = k => box(1376 + (k & 1) * 336, 1536 + (k >> 1) * 80, 330, 74), uvLed = k => box(1376, 1700 + k * 72, 660, 68);
+export function markTexture() { // 노면 표시 네 칸: 천천히, 직진, 직진·우회전, 제한 속도. R이 페인트
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 512); x.fillStyle = x.strokeStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const word = (s, k, w, h, y) => { x.save(); x.translate(k * 256 + 128, y); x.font = `800 100px ${FS}`; const m = x.measureText(s).width; x.scale(w / m, h / 100); x.fillText(s, 0, 0); x.restore(); };
+  word('천천히', 0, 226, 470, 262);
+  const head = (X, y, w, h) => { x.beginPath(); x.moveTo(X, y); x.lineTo(X + w, y + h); x.lineTo(X - w, y + h); x.fill(); };
+  for (const k of [1, 2]) { const X = k * 256 + (k === 2 ? 96 : 128); x.fillRect(X - 13, 170, 26, 326); head(X, 20, 52, 175); }
+  x.fillRect(2 * 256 + 96, 318, 84, 60); x.beginPath(); x.moveTo(2 * 256 + 238, 348); x.lineTo(2 * 256 + 172, 240); x.lineTo(2 * 256 + 172, 456); x.fill();
+  x.lineWidth = 17; x.beginPath(); x.ellipse(3 * 256 + 128, 256, 100, 232, 0, 0, 7); x.stroke(); word('50', 3, 122, 330, 270);
+  const t = new T.CanvasTexture(c); t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; return t;
+}
 export function decalTexture() {
   const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), r = rng(9); x.textBaseline = 'middle';
   const dark = h => { const v = parseInt(h.slice(1), 16); return (v >> 16) * .3 + (v >> 8 & 255) * .59 + (v & 255) * .11 < 140; };

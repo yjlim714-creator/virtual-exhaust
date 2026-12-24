@@ -130,7 +130,7 @@ in vec3 vW,vN,vC; in vec2 vUv; in float vD; flat in vec4 vM;
 layout(location=0) out vec4 oC; layout(location=1) out vec4 oN;
 uniform vec4 uCars[9]; // x, z, 반길이, 방향(1 앞 / -1 마주 옴)
 uniform float uBrake,uShadowOn,uReflOn,uSpeed;
-uniform vec2 uRes; uniform sampler2D tShadow,tRefl,tSign; uniform mat4 uShadowM; uniform samplerCube tEnv; uniform float uEnvOn,uShadowS,uUp; uniform vec2 uShR; uniform sampler2D tLeaf,tDecal;
+uniform vec2 uRes; uniform sampler2D tShadow,tRefl,tSign; uniform mat4 uShadowM; uniform samplerCube tEnv; uniform float uEnvOn,uShadowS,uUp; uniform vec2 uShR; uniform sampler2D tLeaf,tDecal,tMark;
 ${GEO}
 
 float shadow(vec3 p,vec3 n,float S){
@@ -215,6 +215,9 @@ void main(){
     float wl=band(abs(x)-3.5,.085)*dash; if(s>.5) wl=max(wl,band(abs(x)-7.1,.08));
     float cw=mod(a+60.,256.); if(s>.5&&cw<4.5) wl=max(wl,step(.5,fract(x*.8+.25))*step(abs(x),6.8));
     if(s>.5&&cw>-1.&&cw>250.4&&cw<250.9) wl=max(wl,step(0.,x)*step(x,6.9));
+    if(s>.5&&abs(x)<7.){ // 노면 글씨와 화살표: 64m마다 차로별로
+      float ln=floor(x/3.5), cel=floor(a/64.), h=h21(vec2(cel*3.1+7.,ln*5.3+2.)); vec2 mk=vec2((x-(ln+.5)*3.5)/2.3,(mod(a,64.)-23.-9.*step(0.,ln)*mod(ln,2.))/6.4)*(x<0.?-1.:1.); mk.x+=.5; mk.y+=x<0.?1.:0.;
+      if(h<.72&&min(mk.x,mk.y)>.005&&max(mk.x,mk.y)<.995){ float ty=h<.2?0.:h<.42?1.:h<.56?(ln==1.||ln==-2.?2.:1.):3.; wl=max(wl,smoothstep(.35,.65,textureGrad(tMark,vec2((ty+mk.x)*.25,mk.y),dFdx(vec2(x/9.2,a/6.4)),dFdy(vec2(x/9.2,a/6.4))).r)); } }
     alb=vec3(.36,.37,.4); if(s==3.) alb=vec3(.34,.36,.46);
     if(s>=4.){
       float fa=exp(-vD*.018); float g=(h21(floor(vec2(x,a)*42.))-.5)*fa;
