@@ -58,7 +58,7 @@ export class Renderer {
   render() {
     const want = [8, 11].some(n => this.u.uS0.value === n || this.u.uS1.value === n); if (want !== this.ultra) { this.ultra = want; this.resize(); }
     const { u, gl } = this, real = [u.uS0.value, u.uS1.value].some(n => n > 5 && n < 9 || n === 11), has = n => u.uS0.value === n || u.uS1.value === n;
-    const detail = d => { const on = has(7) || has(8) || has(11); for (const m of this.extra) m.visible = on && m.parent.position.z > -d; };
+    const detail = d => { const on = has(7) || has(8) || has(11); for (const m of this.extra) m.visible = on && m.parent.position.z > -d; if (this.warm) this.warm.visible = true; };
     this.cam.updateMatrixWorld(); this.cam.getWorldDirection(u.uFwd.value); if (has(11)) this.bakeSky(this.skyN); detail(this.far);
     const sh = [u.uS1.value, u.uS0.value].find(n => n === 6 || n === 7 || n === 10 || n === 11); u.uShadowOn.value = sh ? 1 : 0;
     const sp = this.sun.clone().multiplyScalar(500).add(this.cam.position).project(this.cam); this.fu.uSunS.value.set(sp.x * .5 + .5, sp.y * .5 + .5, 1);

@@ -368,7 +368,7 @@ void main(){
     vec3 R=reflect(-V,n); vec3 Fe=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-NV,5.);
     if(!gd&&m!=10.) col+=envR(R,rough*7.)*Fe*ao*cav*(m==6.&&refl<.5?.5:1.);
     if(refl>1.5&&m==6.) col+=(refl-1.5)*2.*envR(R,.7)*(.30+.70*pow(1.-NV,5.))*vec3(.86,.95,1.); else if(refl>.5&&m==6.) col+=envR(R,.8)*(.10+.9*pow(1.-NV,5.))*.85;
-    if(cc>0.){ vec3 nc=n; float nv=max(dot(nc,V),.02), fc=.045+.955*pow(1.-nv,5.); vec3 rc2=reflect(-V,nc); vec3 er=envR(rc2,.4); if(pl) er=mix(er,vec3(dot(er,vec3(.3,.59,.11))),.45); col=col*(1.-fc)*spk+er*(fc*(pl?.62:1.15)+.012)*ao+(m==1.?envR(reflect(-V,n),4.)*A*.25:vec3(0.)); col+=LS*min(ggx(max(dot(nc,H),0.),.055),260.)*.25*fc*sh*step(0.,dl2)*1.2; }
+    if(cc>0.){ vec3 nc=n; float nv=max(dot(nc,V),.02), fc=.045+.955*pow(1.-nv,5.); vec3 rc2=reflect(-V,nc); vec3 er=envR(rc2,.4); if(pl) er=mix(er,vec3(dot(er,vec3(.3,.59,.11))),.45); col=col*(1.-fc)*spk+er*(fc*(pl?.62:m==2.?2.2:1.15)+(m==2.&&!pl?.05:.012))*ao+(m==1.?envR(reflect(-V,n),4.)*A*.25:vec3(0.)); col+=LS*min(ggx(max(dot(nc,H),0.),.055),260.)*.25*fc*sh*step(0.,dl2)*1.2; }
     if(gd){ float fr=.02+.98*pow(1.-max(V.y,0.),5.); float nz=(vn(vec2(vW.x*7.,a*2.2)+uTime*.6)-.5);
       vec3 rf; if(uReflOn>.5){ vec2 q=gl_FragCoord.xy/uRes+vec2(nz*mix(.018,.0035,pd),nz*mix(.03,.004,pd)); rf=vec3(0.); float sp=mix(.05,.0,pd); for(int i=0;i<6;i++) rf+=min(textureLod(tRefl,q+vec2(0.,(float(i)-2.+h21(gl_FragCoord.xy)-.5)*sp*.3),mix(3.2,.3,pd)).rgb,vec3(7.))/6.; } else rf=envR(R,mix(4.,1.,pd));
       col=col*mix(1.,.55,pd)+rf*mix(1.,ao,.6)*(pd*(fr*1.15+.035)+(1.-pd)*wet*fr*.55); }

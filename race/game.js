@@ -163,6 +163,7 @@ function step(dt) {
   if (live && G.wave > 760) { const s = G.stage; if (s < LAST && G.v >= STAGES[s + 1].at) { if (STAGES[s + 1].id !== 11 || R.skyReady) setStage(s + 1); } else if (s > 0 && G.v < STAGES[s].at - DROP) setStage(s - 1); }
   if (crashing && G.crashT > .75 && G.stage > 0 && G.wave > 760) setStage(0); if (crashing && G.crashT > 1.7) over();
   if (G.stage >= 5 && !R.skyReady && live) R.wantSky = true;
+  { const k = G.warm = G.stage >= 1 ? (G.warm ?? -1) + 1 : G.warm ?? -1; R.warm = k >= 0 && k % 24 === 0 ? R.extra[k / 24] : null; } // 실사 단계의 거리 소품을 미리 하나씩 올려 두어 단계가 바뀔 때 끊기지 않게 한다
   G.boost = lerp(G.boost || 0, G.on && live ? 1 : 0, 1 - Math.exp(-dt * 4)); G.ring = (G.ring ?? 9) + dt * 1.5; R.fu.uBoost.value = G.boost; R.fu.uRing.value = G.ring;
   { const w = clamp((ms - 12) / 50, 0, 1), ps = u.uPlume.value, uv = u.uCars.value, bb = u.uBend.value; for (let k = 0; k < 9; k++) { const c = uv[k]; if (!c.z) { ps[k].set(0, 0, 0, 0); continue; } const v = k ? .8 : 1, z = c.y + (k ? c.w : 1) * (c.z + 1.9), d = Math.max(0, -z); ps[k].set(c.x + bb.x * d * d, .42 + bb.y * d * d, z, (k ? .42 : .17) * w * v * (z > 7 ? 0 : 1)); } }
   stepSparks(dt); G.glitch = (G.glitch || 0) * Math.exp(-dt * 4.5); R.fu.uGlitch.value = G.glitch; G.hit *= Math.exp(-dt * 4); R.fu.uHit.value = G.hit; u.uTime.value = G.t % 1000; u.uDist.value = odo % 16384; u.uSpeed.value = G.mode === 'title' || G.mode === 'over' ? 0 : clamp((G.v - 60) / 300, 0, 1);
@@ -175,7 +176,7 @@ function step(dt) {
 }
 
 /* ---------- 버튼과 반복 ---------- */
-$('go').onclick = begin; $('again').onclick = begin; $('pause').onclick = pause; $('resume').onclick = resume;
+$('go').disabled = false; $('go').textContent = '출발'; $('go').onclick = begin; $('again').onclick = begin; $('pause').onclick = pause; $('resume').onclick = resume;
 $('mute').onclick = () => { snd.mute(snd.on); ui(); }; inp.tiltOn = store.get('sketchrun.tilt') !== '0'; $('tiltb').onclick = () => { inp.tiltOn = !inp.tiltOn; store.set('sketchrun.tilt', inp.tiltOn ? '1' : '0'); ui(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => R.resize(), 80); });
 if (G.best) $('tbest').textContent = `최고 기록 ${fmt(G.best)}`;

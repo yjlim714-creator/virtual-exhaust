@@ -46,7 +46,9 @@ export class Geo {
     for (const [r, s] of [[R[0], -1], [R.at(-1), 1]]) { const y = r.reduce((a, v) => a + v[1], 0) / ring, o = this.v([0, y, r[0][2]], [0,0,s], c, m), e = r.map(v => this.v(v, [0,0,s], c, m)); for (let j = 0; j < ring; j++) this.i.push(o, e[j], e[(j+1) % ring]); }
   }
   cap(h) { for (let k = 0; k < this.a.length; k += 4) { if (this.a[k+1] > h) this.a[k+1] = 99; else this.a[k+2] = Math.min(this.a[k+2], h); } return this; } // h단계까지만 보이게 한다
-  build() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3)); g.setAttribute('aC', new T.Float32BufferAttribute(this.c, 3)); g.setAttribute('aM', new T.Uint8BufferAttribute(this.a, 4)); g.setAttribute('uv', new T.Float32BufferAttribute(this.u, 2)); g.setIndex(this.i); return g; }
+  build() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); const V = this.p.length / 3, N = new Int16Array(V * 4), C = new Uint8Array(V * 4); // 방향과 색은 작은 정수로 줄여 메모리와 올리는 시간을 아낀다
+    for (let k = 0; k < V; k++) { const x = this.n[k*3], y = this.n[k*3+1], z = this.n[k*3+2], l = 32767 / (Math.hypot(x, y, z) || 1); N[k*4] = x * l; N[k*4+1] = y * l; N[k*4+2] = z * l; for (let j = 0; j < 3; j++) { const c = this.c[k*3+j]; if (c > 1.001) Geo.over = Math.max(Geo.over || 0, c); C[k*4+j] = Math.max(0, Math.min(255, Math.round(c * 255))); } }
+    g.setAttribute('normal', new T.BufferAttribute(N, 4, true)); g.setAttribute('aC', new T.BufferAttribute(C, 4, true)); g.setAttribute('aM', new T.Uint8BufferAttribute(this.a, 4)); g.setAttribute('uv', new T.Float32BufferAttribute(this.u, 2)); g.setIndex(this.i); return g; }
 }
 
 /* ---------- 자동차 ---------- */
@@ -226,14 +228,14 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
       }
       if (h > 18) { const ww = w * .62, y = h - 5.2, t = uvWall(gl ? 1 : sd & 3), zf = zc + D/2 + (gl ? .03 : .33); if (!gl) { X.box(x, y+ww*.142, zc+D/2+.16, ww+.7, ww*.293+.5, .30, 0xe9e8e2, M.matte); X.box(x, y+ww*.293+.33, zc+D/2+.19, ww+.8, .10, .38, 0x5a5d62, M.matte); } X.quad([x-ww/2,y,zf],[x+ww/2,y,zf],[x+ww/2,y+ww*.293,zf],[x-ww/2,y+ww*.293,zf],[0,0,1],[1,1,1],M.decal,t); }
       // 간판: 가로와 세로
-      const n = d > 15 ? 2 : 1; for (let k=0;k<n;k++) { const zz=zc+(n>1?(k-.5)*D*.5:0), L=Math.min(6.2,D/n-.8), kx=R()*16|0, col=pick(SC), X=f-s*.36;
+      const n = d > 15 ? 2 : 1; for (let k=0;k<n;k++) { const zz=zc+(n>1?(k-.5)*D*.5:0), L=Math.min(6.2,D/n-.8), kx=R()*15|0, col=pick(SC), X=f-s*.36;
         { XX.box(f-s*.2,3.75,zz,.32,1.30,L+.1,0x2b2d31,M.metal); const e=f-s*.37, uv=uvSign(kx); XX.quad([e,3.12,zz-s*L/2],[e,3.12,zz+s*L/2],[e,4.38,zz+s*L/2],[e,4.38,zz-s*L/2],[-s,0,0],[1,1,1],M.decal,uv); for (const y of [3.09,4.41]) XX.box(e,y,zz,.05,.05,L+.08,0x9aa0a6,M.metal); for (let j=0;j<3;j++) { const lz2=zz+(j-1)*L*.36; XX.beam([f-s*.3,4.45,lz2],[f-s*.85,4.62,lz2],.03,0x22242a,M.metal); XX.box(f-s*.88,4.60,lz2,.14,.07,.34,0x22242a,M.metal); }
           if (h > 9.5 && Y() < .8) { const t=uvText(Y()*8|0), ww=Math.min(3.6,D-1.6); XX.quad([f-s*.035,5.25,zz-s*ww/2],[f-s*.035,5.25,zz+s*ww/2],[f-s*.035,5.25+ww*.19,zz+s*ww/2],[f-s*.035,5.25+ww*.19,zz-s*ww/2],[-s,0,0],[1,1,1],M.decal,t); }
           for (let j=0;j<3;j++) if (Y()<.6) { const q=zz-s*(L/2-.5)+s*(Y()*1.6), y=1.1+Y()*.7; XX.quad([f-s*.03,y,q-s*.24],[f-s*.03,y,q+s*.24],[f-s*.03,y+.68,q+s*.24],[f-s*.03,y+.68,q-s*.24],[-s,0,0],[1,1,1],M.decal,uvPost(Y()*8|0)); }
           if (Y()<.45) { const bz=zz+(Y()-.5)*L; XX.box(f-s*1.0,.72,bz,.05,1.0,.62,0x2b2d31,M.metal); for (const q of [1,-1]) XX.quad([f-s*1.0-.03*q,.26,bz-.28*-q],[f-s*1.0-.03*q,.26,bz+.28*-q],[f-s*1.0-.03*q,1.18,bz+.28*-q],[f-s*1.0-.03*q,1.18,bz-.28*-q],[-q,0,0],[1,1,1],M.decal,uvPost(Y()*8|0)); } }
         g.at(1,10).box(f-s*.2,3.75,zz,.3,1.35,L+.1,0x3a3d44); const p0=[X,3.15,zz-s*L/2], p1=[X,3.15,zz+s*L/2]; g.quad(p0,p1,[p1[0],4.35,p1[2]],[p0[0],4.35,p0[2]],[-s,0,0],hex(col),M.sign,hUV(kx));
         g.lv(3); const ac=pick([0xd94b3c,0x2f8f6a,0x3a6fc4]); g.quad([f,3.05,zz-L/2],[f,3.05,zz+L/2],[f-s*1.3,2.55,zz+L/2],[f-s*1.3,2.55,zz-L/2],[-s*.36,.93,0],hex(ac),0); }
-      if (h > 13 && R() < .85) { const kx=R()*16|0, col=pick(SC), zz=zc+(R()-.5)*D*.7, H=5.2, y=6.2, w2=1.35, X=f-s*1.05; g.lv(1).box(X,y+H/2,zz,w2+.12,H+.12,.3,0x2c2e34);
+      if (h > 13 && R() < .85) { const kx=R()*15|0, col=pick(SC), zz=zc+(R()-.5)*D*.7, H=5.2, y=6.2, w2=1.35, X=f-s*1.05; g.lv(1).box(X,y+H/2,zz,w2+.12,H+.12,.3,0x2c2e34);
         for (const q of [1,-1]) g.quad([X-q*w2/2,y,zz+q*.17],[X+q*w2/2,y,zz+q*.17],[X+q*w2/2,y+H,zz+q*.17],[X-q*w2/2,y+H,zz+q*.17],[0,0,q],hex(col),M.sign,vUV(kx)); g.lv(3).box(f-s*.2,y+.5,zz,.5,.1,.1,0x55585e); g.box(f-s*.2,y+H-.5,zz,.5,.1,.1,0x55585e); }
       if (R() < .6) { const nc=pick([0x18d8ff,0xff2a90,0x9a4bff,0xffb020,0x30ffa0]); g.lv(5); g.box(f-s*.12,h-.2,zc,.1,.12,D,nc,M.neon); if (R()<.6) for (const q of [-1,1]) g.box(f-s*.16,h/2+2,zc+q*(D/2-.05),.1,h-4.4,.1,nc,M.neon); }
       z -= d;
