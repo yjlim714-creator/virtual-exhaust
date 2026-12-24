@@ -334,7 +334,7 @@ void main(){
   if(m>=3.&&m<=5.){
     for(int i=0;i<9;i++){ vec4 c=uCars[i]; if(c.z<.1) continue;
       vec2 q=vW.xz-c.xy; vec2 b=abs(q)-vec2(.82,c.z-.12); float d=length(max(b,0.));
-      ao*=1.-.82*exp(-d*d*9.);
+      ao*=1.-(ul?.93*exp(-d*d*6.):.82*exp(-d*d*9.));
       if(s>=5.){ float bk=q.y*c.w-c.z; // 차 뒤쪽이 양수
         cl+=vec3(1.,.05,.03)*exp(-q.x*q.x*.5)*step(0.,bk)*exp(-max(bk,0.)*.55)*(i==0?.35+uBrake*1.6:.6);
         float fr=-q.y*c.w-c.z; if(i>0&&fr>0.) cl+=vec3(.9,.95,1.1)*exp(-q.x*q.x/((1.+fr*.18)*(1.+fr*.18)))*1.3/(1.+fr*.18); }
@@ -370,7 +370,7 @@ void main(){
     if(refl>1.5&&m==6.) col+=(refl-1.5)*2.*envR(R,.7)*(.30+.70*pow(1.-NV,5.))*vec3(.86,.95,1.); else if(refl>.5&&m==6.) col+=envR(R,.8)*(.10+.9*pow(1.-NV,5.))*.85;
     if(cc>0.){ vec3 nc=n; float nv=max(dot(nc,V),.02), fc=.045+.955*pow(1.-nv,5.); vec3 rc2=reflect(-V,nc); vec3 er=envR(rc2,.4); if(pl) er=mix(er,vec3(dot(er,vec3(.3,.59,.11))),.45); col=col*(1.-fc)*spk+er*(fc*(pl?.48:m==2.?2.2:1.15)+(m==2.&&!pl?.05:.012))*ao+(m==1.?envR(reflect(-V,n),4.)*A*.25:vec3(0.)); col+=LS*min(ggx(max(dot(nc,H),0.),.055),260.)*.25*fc*sh*step(0.,dl2)*1.2; }
     if(gd){ float fr=.02+.98*pow(1.-max(V.y,0.),5.); float nz=(vn(vec2(vW.x*7.,a*2.2)+uTime*.6)-.5);
-      vec3 rf; if(uReflOn>.5){ vec2 q=gl_FragCoord.xy/uRes+vec2(nz*mix(.018,.0035,pd),nz*mix(.03,.004,pd)); rf=vec3(0.); float sp=mix(.05,.0,pd); for(int i=0;i<6;i++) rf+=min(textureLod(tRefl,q+vec2(0.,(float(i)-2.+h21(gl_FragCoord.xy)-.5)*sp*.3),mix(3.2,.3,pd)).rgb,vec3(7.))/6.; } else rf=envR(R,mix(4.,1.,pd));
+      vec3 rf; if(uReflOn>.5){ vec2 q=gl_FragCoord.xy/uRes+vec2(nz*mix(.018,.0035,pd),nz*mix(.03,.004,pd)); rf=vec3(0.); float sp=mix(.05,.0,pd); for(int i=0;i<6;i++) rf+=min(textureLod(tRefl,q+vec2((fract(float(i)*.618+h21(gl_FragCoord.yx+3.))-.5)*sp*1.3,(float(i)-2.+h21(gl_FragCoord.xy)-.5)*sp*.3),mix(3.2,.3,pd)).rgb,vec3(7.))/6.; } else rf=envR(R,mix(4.,1.,pd));
       col=col*mix(1.,.55,pd)+rf*mix(1.,ao,.6)*(pd*(fr*1.15+.035)+(1.-pd)*wet*fr*.55); }
     if(ug){ vec3 ng=normalize(vec3(clamp((vW.x-uCars[0].x)*.35,-.3,.3),.93,.33)); float fr=.05+.95*pow(1.-max(dot(ng,V),0.),5.); col=col*.62+envR(reflect(-V,ng),.6)*fr*1.5; }
     if(m==15.) { col=(vec3(.75)+.25*lin(vC))*(amb*.8+LS*nd*sh*.25); em=vec3(0.); if(sd>.5&&!pl) col=vec3(.34,.34,.33)*(amb+LS*nd*sh); else if(vC.g>.98&&vC.r<.2) em=vec3(.25,4.5,1.7); else if(vC.r>.9&&vC.b<.2||vC.b>.98&&vC.r<.6) em=vC.b>.98?vec3(.5,1.4,4.):vec3(3.,.75,.10); } if(m==7.||m==14.) { em*=mix(.10,.8,uBrake*float(m==14.)); } col+=em; 

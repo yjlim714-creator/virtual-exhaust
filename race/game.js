@@ -180,12 +180,13 @@ $('go').disabled = false; $('go').textContent = '출발'; $('go').onclick = begi
 $('mute').onclick = () => { snd.mute(snd.on); ui(); }; inp.tiltOn = store.get('sketchrun.tilt') !== '0'; $('tiltb').onclick = () => { inp.tiltOn = !inp.tiltOn; store.set('sketchrun.tilt', inp.tiltOn ? '1' : '0'); ui(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => R.resize(), 80); });
 if (G.best) $('tbest').textContent = `최고 기록 ${fmt(G.best)}`;
-let last = 0, slow = 0, cnt = 0;
+let last = 0, slow = 0, cnt = 0, worst = 0;
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (G.manual) return;
   if (G.mode !== 'pause') { let dt = Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); if (R.wantSky && !R.skyReady) R.bakeSky(1); R.render(); }
   // 느린 기기에서는 해상도를 낮춘다
-  if (raw < .2 && G.mode === 'play') { slow += raw; if (++cnt === (R.ultra ? 30 : 60)) { const avg = slow / cnt; if (avg > .0235 && R.ultra && (R.qU > .3 || !R.noEnv)) { if (R.qU <= .55) { R.noEnv = true; R.far = 230; } R.qU *= .8; R.resize(); } else if (avg > .0235 && R.q > .5) { R.q *= .85; if (R.q < .65) { R.noRefl = true; R.far = 230; } R.resize(); } slow = cnt = 0; } }
+  if (raw < 1 && G.mode === 'play') { slow += raw; worst = Math.max(worst, raw); if (++cnt === (R.ultra ? 20 : 45)) { const avg = (slow - worst) / (cnt - 1), cut = clamp(Math.sqrt(.0175 / avg), .62, .9); // 한 번 튄 프레임은 빼고, 느린 만큼 한 번에 줄인다
+      if (avg > .0235 && R.ultra && (R.qU > .3 || !R.noEnv)) { if (R.qU <= .55) { R.noEnv = true; R.far = 230; } R.qU = Math.max(.28, R.qU * cut); R.resize(); } else if (avg > .0235 && R.q > .5) { R.q = Math.max(.45, R.q * cut); R.qU = Math.min(R.qU, R.q); if (R.q < .65) { R.noRefl = true; R.far = 230; } R.resize(); } slow = cnt = worst = 0; } }
 }
 document.body.dataset.stage = 0; ui(); requestAnimationFrame(t => { last = t; frame(t); });
 window.game = { STAGES, obst, G, R, step, begin, setStage, pool };
