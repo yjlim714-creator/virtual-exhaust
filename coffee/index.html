@@ -71,7 +71,8 @@ input::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;backgr
    모든 입자의 위치를 일정 간격으로 기록해 두므로, 시간을 되감으면 각 입자가 지나온 길을 그대로 되짚는다. */
 const $=i=>document.getElementById(i),clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),mix=(a,b,f)=>a+(b-a)*f;
 const scene=$('scene'),cv=$('gl'),tl=$('tl'),ct=tl.getContext('2d');
-const HZ=60,DT=1/HZ,CAP=100,MAXT=120,FALL=.36;
+const SLOW=.52; // 물의 시간 배율: 작을수록 천천히 퍼진다
+const HZ=60,DT=1/HZ,CAP=100,MAXT=180,FALL=.36;
 let lite=null;try{lite=localStorage.getItem('coffee-lite')}catch{}
 const small=Math.min(screen.width,screen.height)<700||lite==='1';
 const PW=512,PH=small?256:512,COUNT=PW*PH,KEYS=small?150:170,ML=CAP/COUNT,JAC=small?12:20;
@@ -140,7 +141,7 @@ void main(){ivec2 i=ivec2(gl_VertexID%PW,gl_VertexID/PW);vec4 a=uintBitsToFloat(
  ivec3 g=clamp(ivec3((a.xyz+1.)*.5*GF),0,G-1);gl_Position=vec4((vec2(g.x+G*(g.z%COL),g.y+G*(g.z/COL))+.5)*2./ATL-1.,0,1);
  float w=ML*GF*GF*GF/8.;
  if(mode>.5){vec4 b=uintBitsToFloat(texelFetch(q,i,0));vec3 v=b.w<0.?vec3(0,-.6,0):clamp((a.xyz-b.xyz)/gap,-2.,2.);c=vec4(v,1.);}
- else c=vec4(w*(1.-1.55*exp(-a.w*.9)),0,0,w);}`);
+ else c=vec4(w*(1.-1.55*exp(-a.w*.55)),0,0,w);}`);
 // 입자 무게를 이웃 칸에 고르게 나눠, 입자 수의 들쭉날쭉함이 가짜 난류를 만들지 않게 한다
 P.soft=prog(GRID+`uniform sampler2D s;out vec4 o;void main(){ivec3 c=cell();vec4 v=vec4(0);float w=0.;for(int k=-1;k<=1;k++)for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ivec3 e=c+ivec3(i,j,k);if(!open(e))continue;float g=exp2(-float(abs(i)+abs(j)+abs(k)));v+=g*at(s,e);w+=g;}o=v/max(w,1.);}`);
 P.settle=prog(GRID+`uniform sampler2D s;out vec4 o;void main(){ivec3 c=cell();vec4 v=vec4(0);
@@ -155,12 +156,15 @@ void main(){ivec3 c=cell();if(!open(c)){o=vec4(0);return;}vec3 p=pos(c);
  vec3 u0=at(v,c).xyz,u=smp(v,p-dt*.5*u0).xyz,b=p-dt*u;vec3 q=at(a,c).xyz+.5*(u0-smp(a,p+dt*u).xyz);
  ivec3 e=ivec3(floor((b+1.)*.5*GF-.5));vec3 lo=vec3(1e3),hi=vec3(-1e3);for(int i=0;i<8;i++){vec3 s=at(v,e+ivec3(i&1,(i>>1)&1,i>>2)).xyz;lo=min(lo,s);hi=max(hi,s);}q=clamp(q,lo,hi);
  vec3 g=vec3(at(w,c+X).w-at(w,c-X).w,at(w,c+Y).w-at(w,c-Y).w,at(w,c+Z).w-at(w,c-Z).w);
- q+=dt*(3.7/GF)*cross(g/(length(g)+.05),at(w,c).xyz); // 격자보다 작은 소용돌이가 잃는 에너지 보충
- q+=.026*(at(v,c+X).xyz+at(v,c-X).xyz+at(v,c+Y).xyz+at(v,c-Y).xyz+at(v,c+Z).xyz+at(v,c-Z).xyz-6.*u0); // 점성
+ q+=dt*(5.5/GF)*cross(g/(length(g)+.05),at(w,c).xyz); // 격자보다 작은 소용돌이가 잃는 에너지 보충
+ q+=.014*(at(v,c+X).xyz+at(v,c-X).xyz+at(v,c+Y).xyz+at(v,c-Y).xyz+at(v,c+Z).xyz+at(v,c-Z).xyz-6.*u0); // 점성
  float s=(2.*at(d,c).r+at(d,c+X).r+at(d,c-X).r+at(d,c+Y).r+at(d,c-Y).r+at(d,c+Z).r+at(d,c-Z).r)/8.;
- q.y-=dt*.0048*clamp(s*(1.+.55*sin(p.x*17.+ph.x*3.+2.*sin(p.y*9.+ph.y))*sin(p.z*17.+ph.z*3.+2.*sin(p.y*11.+ph.w))),-150.,150.); // 부시네스크 부력: 원액 농도(150)에서 최대
- q+=dt*.050*abc(p*2.3+ph.xyz+vec3(.21,-.17,.13)*t)+dt*.030*abc(p.yzx*4.9-ph.yzw+vec3(-.31,.23,.27)*t); // 컵 속의 잔잔한 열대류
- vec2 r=p.xz-jet.xy;float gs=exp(-dot(r,r)/.0024)*smoothstep(WY-.16,WY-.02,p.y)*jet.w;
+ q.y-=dt*.0032*clamp(s*(1.+.55*sin(p.x*17.+ph.x*3.+2.*sin(p.y*9.+ph.y))*sin(p.z*17.+ph.z*3.+2.*sin(p.y*11.+ph.w))),-150.,150.); // 부시네스크 부력: 원액 농도(150)에서 최대
+ q+=dt*.10*vec3(1.25,.7,1.25)*abc(p*2.3+ph.xyz+vec3(.21,-.17,.13)*t)+dt*.12*abc(p.yzx*4.9-ph.yzw+vec3(-.31,.23,.27)*t); // 컵 속의 잔잔한 열대류
+ {float k=smoothstep(0.,4.,s);vec3 h=vec3(1.3,.8,1.3); // 커피 구름과 비슷한 크기의 소용돌이가 구름을 찢어 벌린다
+ q+=dt*k*h*(.40*abc(p.zxy*9.+ph.zwx*2.+vec3(.4,-.3,.35)*t)+.26*abc(p.yzx*17.-ph.wxy*3.+vec3(-.5,.6,.45)*t));
+ q.y-=dt*k*.46*(p.y-.05);} // 온도층: 위는 따뜻하고 아래는 차가워, 커피가 중간 깊이에서 옆으로 번진다
+ vec2 r=p.xz-jet.xy;float gs=exp(-dot(r,r)/.0048)*smoothstep(WY-.16,WY-.02,p.y)*jet.w;
  q=mix(q,vec3(.20*sin(t*5.3+ph.x)+.06*sin(t*13.+ph.y),-jet.z,.20*cos(t*4.7+ph.z)+.06*cos(t*11.+ph.w)),gs*.8);
  q*=exp(-dt*.10);float l=length(q);o=vec4(l>3.?q*3./l:q,0);}`);
 P.div=prog(GRID+`uniform sampler2D v;out vec4 o;vec3 V(ivec3 c){return open(c)?at(v,c).xyz:vec3(0);}
@@ -174,7 +178,7 @@ P.grad=prog(GRID+NB+`uniform sampler2D v;out vec4 o;void main(){ivec3 c=cell();i
 /* ---------- 입자 ---------- */
 // 입자의 출생 기록: x, z, 캡슐을 떠난 시각, 난수
 const BORN=`uniform sampler2D born;uniform float t;
-vec3 entry(vec4 b){float a=b.w*float(ST)*2.399963,r=sqrt(b.w)*.030;return vec3(b.x+cos(a)*r,WY-.004,b.y+sin(a)*r);}
+vec3 entry(vec4 b){float a=b.w*float(ST)*2.399963,r=sqrt(b.w)*.044;return vec3(b.x+cos(a)*r,WY-.004,b.y+sin(a)*r);}
 vec3 fall(vec4 b){float u=clamp((t-b.z)/FALL,0.,1.);vec3 e=entry(b);e.xz=mix(e.xz,b.xy,.5*(1.-u));e.y=SPOUT-(SPOUT-WY)*(.35*u+.65*u*u);return e;}
 vec3 hold(vec3 p){float r=length(p.xz);if(r>WR-.012)p.xz*=(WR-.012)/r;p.y=clamp(p.y,-.992,WY-.003);return p;}
 `;
@@ -386,7 +390,7 @@ function resume(){ // 되감은 순간부터 다시 새로운 우연으로 흘�
  if(log.length&&t<head()-1e-6){const n=Math.floor(t*HZ);if(n<1){const p={...pos};reset();pos=p;return}
   t=n/HZ;const c=at(t);
   recall(Math.max(t-.05,0),par.w);par.swap();recall(t,par.w);par.swap();
-  clear(den);draw(P.splat,den,{p:par.r.t,q:par.w.t,mode:1,gap:.05},num(c.used)||-1);draw(P.settle,vel.w,{s:den.t});vel.swap();clear(pre.r);project();
+  clear(den);draw(P.splat,den,{p:par.r.t,q:par.w.t,mode:1,gap:.05*SLOW},num(c.used)||-1);draw(P.settle,vel.w,{s:den.t});vel.swap();clear(pre.r);project();
   log.length=n;keys=keys.filter(k=>k.t<t||(free.push(k.l),false));save();pos={x:c.x,z:c.z};tilt=c.tilt;rate=0;ph=ph.map(()=>Math.random()*6.283)}
  mode='live'}
 function reset(){mode='live';log=[];t=0;keys=[];free=Array.from({length:KEYS},(_,i)=>i);minGap=.125;rate=phase=sv=0;stale=true;ph=ph.map(()=>Math.random()*6.283);
@@ -405,12 +409,12 @@ function step(){const want=held||space;follow();if(!log.length&&!want)return;
  const n=u+e*DT;log.push({x:pos.x,z:pos.z,e,used:n>CAP-1e-4?CAP:n,tilt});t=log.length/HZ;
  const a=num(u),b=num(log.at(-1).used);if(b>a)birth(a,b,pos);
  const l=at(t-FALL);
- if(log.length%2){splat(b);const dt=DT*2;draw(P.curl,curl,{v:vel.r.t});draw(P.adv,tmp,{v:vel.r.t,dt});
-  draw(P.move,vel.w,{v:vel.r.t,a:tmp.t,w:curl.t,d:dens.t,dt,t,ph,jet:[l.x,l.z,.70+l.e*.05,clamp(l.e/3,0,1)]});vel.swap();project()}
- draw(P.live,par.w,{born,t,p:par.r.t,v:vel.r.t,dt:DT,ph});par.swap();
+ if(log.length%2){splat(b);const dt=DT*2*SLOW;draw(P.curl,curl,{v:vel.r.t});draw(P.adv,tmp,{v:vel.r.t,dt});
+  draw(P.move,vel.w,{v:vel.r.t,a:tmp.t,w:curl.t,d:dens.t,dt,t,ph,jet:[l.x,l.z,.62+l.e*.035,clamp(l.e/3,0,1)]});vel.swap();project()}
+ draw(P.live,par.w,{born,t,p:par.r.t,v:vel.r.t,dt:DT*SLOW,ph});par.swap();
  let last=log.length-1;const quiet=(()=>{for(let i=last;i>=0&&last-i<240;i-=12)if(log[i].e>0)return 0;return 1})();
  if(t-keys.at(-1).t>=Math.max(minGap,quiet?.28:0)-1e-6)save();
- if(t>=MAXT){leave();mode='pause';say('2분이 지나 시간이 멈췄어요. 이제 되감아 보세요.')}}
+ if(t>=MAXT){leave();mode='pause';say('3분이 지나 시간이 멈췄어요. 이제 되감아 보세요.')}}
 
 /* ---------- 시점 ---------- */
 const HOME={yaw:.22,pitch:.20,dist:1},cam={...HOME},want={...HOME};let W=1,H=1,V=null,res=1,q=1;
