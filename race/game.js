@@ -25,7 +25,9 @@ const G = { mode: 'title', v: 60, dist: 0, x: 1.75, vx: 0, steer: 0, stage: 0, b
 
 /* ---------- 장면 ---------- */
 const player = R.player = R.mesh(playerCar()); R.scene.add(player); R.scene.add(R.mesh(ground()));
-const chunks = Array.from({ length: 8 }, (_, k) => { const [a, b] = chunk(k), m = R.mesh(a), x = R.mesh(b); m.add(x); R.extra.push(x); m.userData.at = k * CHUNK; R.scene.add(m); return m; });
+const warmQ = [], makeChunk = k => { const [a, b] = chunk(k), m = R.mesh(a), x = R.mesh(b); m.add(x); R.extra.push(x); m.userData = { at: k * CHUNK, kind: k % 4 }; R.scene.add(m); warmQ.push(m); return m; };
+const chunks = Array.from({ length: 8 }, (_, k) => makeChunk(k)), spare = []; // 화면에 까는 여덟 토막과, 돌려 가며 바꿔 끼울 예비 동네
+{ let k = 8; const more = () => { if (k > 15) return; if (G.mode !== 'play' && G.mode !== 'crash') { const m = makeChunk(k++); m.visible = false; m.position.z = -4000; spare.push(m); } setTimeout(more, 90); }; setTimeout(more, 500); } // 달리는 중에는 만들지 않는다
 const pool = [];
 for (const [t, cs] of [['sedan', [0xf2f2f0, 0x2f6fd0, 0x23262c, 0xf08a1c, 0xb8bec6]], ['suv', [0x2c7a5a, 0xf0c52e, 0x7a4fc0]], ['truck', [0x2a6fc9, 0x3f9a58]], ['bus', [0x2f7fd8, 0x35a853]], ['porter', [0x2c5fae, 0xe9e8e4]]])
   for (const c of cs) { const g = trafficCar(t, c, c === 0x2c5fae); for (let k = 0; k < (t === 'sedan' || t === 'porter' ? 2 : 1); k++) { const m = R.mesh(g); m.visible = false; R.scene.add(m); pool.push({ m, hl: TYPES[t][0], hw: TYPES[t][1], on: false }); } }
@@ -144,7 +146,8 @@ function step(dt) {
   if (crashing || G.mode === 'over') { if (crashing) { player.rotation.y += G.spin * dt * Math.exp(-G.crashT * 1.6) * 2.2; player.position.y = Math.max(0, Math.sin(Math.min(1, G.crashT * 2.2) * Math.PI) * .55); player.rotation.z = Math.sin(Math.min(1, G.crashT * 2.2) * Math.PI) * .22 * Math.sign(G.spin); } }
   else { G.wob = (G.wob || 0) * Math.exp(-dt * 3.2); player.rotation.y = -G.steer * .13 + Math.sin(G.t * 13) * G.wob; player.rotation.z = G.steer * .035; player.rotation.x = G.br * .012; player.position.y = Math.abs(G.wob) * .12 * Math.abs(Math.sin(G.t * 9)) + Math.sin(G.t * 31) * .004 * Math.min(1, G.v / 150); }
   // 배경 토막
-  for (const m of chunks) { let z = odo - m.userData.at; if (z > CHUNK + 24) { m.userData.at += chunks.length * CHUNK; z = odo - m.userData.at; } m.position.z = z; }
+  for (let k = 0; k < chunks.length; k++) { let m = chunks[k]; if (odo - m.userData.at > CHUNK + 24) { const at = m.userData.at + chunks.length * CHUNK, j = spare.findIndex(c => c.userData.ready && c.userData.kind === m.userData.kind); // 건널목 자리는 같은 종류끼리만 바꾼다
+      if (j >= 0) { m.visible = false; m.position.z = -4000; m.userData.ready = true; spare.push(m); m = chunks[k] = spare.splice(j, 1)[0]; m.visible = true; } m.userData.at = at; } m.position.z = odo - m.userData.at; }
   // 다른 차
   if (G.mode !== 'over' && !crashing) { G.next -= adv; if (G.next <= 0) G.next = spawn() ? lerp(.75, 1.35, Math.random()) * (42 + ms * .75) * lerp(1, .62, clamp(G.dist / 15000, 0, 1)) : 12; }
   if (G.mode === 'play' && G.dist > 350) { G.nextOb -= adv; if (G.nextOb <= 0) G.nextOb = spawnWork() ? 450 + Math.random() * 600 + ms * 4 : 25; }
@@ -163,7 +166,6 @@ function step(dt) {
   if (live && G.wave > 760) { const s = G.stage; if (s < LAST && G.v >= STAGES[s + 1].at) { if (STAGES[s + 1].id !== 11 || R.skyReady) setStage(s + 1); } else if (s > 0 && G.v < STAGES[s].at - DROP) setStage(s - 1); }
   if (crashing && G.crashT > .75 && G.stage > 0 && G.wave > 760) setStage(0); if (crashing && G.crashT > 1.7) over();
   if (G.stage >= 5 && !R.skyReady && live) R.wantSky = true;
-  { const k = G.warm = G.stage >= 1 ? (G.warm ?? -1) + 1 : G.warm ?? -1; R.warm = k >= 0 && k % 24 === 0 ? R.extra[k / 24] : null; } // 실사 단계의 거리 소품을 미리 하나씩 올려 두어 단계가 바뀔 때 끊기지 않게 한다
   G.boost = lerp(G.boost || 0, G.on && live ? 1 : 0, 1 - Math.exp(-dt * 4)); G.ring = (G.ring ?? 9) + dt * 1.5; R.fu.uBoost.value = G.boost; R.fu.uRing.value = G.ring;
   { const w = clamp((ms - 12) / 50, 0, 1), ps = u.uPlume.value, uv = u.uCars.value, bb = u.uBend.value; for (let k = 0; k < 9; k++) { const c = uv[k]; if (!c.z) { ps[k].set(0, 0, 0, 0); continue; } const v = k ? .8 : 1, z = c.y + (k ? c.w : 1) * (c.z + 1.9), d = Math.max(0, -z); ps[k].set(c.x + bb.x * d * d, .42 + bb.y * d * d, z, (k ? .42 : .17) * w * v * (z > 7 ? 0 : 1)); } }
   stepSparks(dt); G.glitch = (G.glitch || 0) * Math.exp(-dt * 4.5); R.fu.uGlitch.value = G.glitch; G.hit *= Math.exp(-dt * 4); R.fu.uHit.value = G.hit; u.uTime.value = G.t % 1000; u.uDist.value = odo % 16384; u.uSpeed.value = G.mode === 'title' || G.mode === 'over' ? 0 : clamp((G.v - 60) / 300, 0, 1);
@@ -180,13 +182,17 @@ $('go').disabled = false; $('go').textContent = '출발'; $('go').onclick = begi
 $('mute').onclick = () => { snd.mute(snd.on); ui(); }; inp.tiltOn = store.get('sketchrun.tilt') !== '0'; $('tiltb').onclick = () => { inp.tiltOn = !inp.tiltOn; store.set('sketchrun.tilt', inp.tiltOn ? '1' : '0'); ui(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => R.resize(), 80); });
 if (G.best) $('tbest').textContent = `최고 기록 ${fmt(G.best)}`;
+// 거리 소품을 미리 하나씩 그래픽 메모리에 올려 두어, 단계나 동네가 바뀔 때 끊기지 않게 한다
+let tick = 0; function draw() {
+  const m = warmQ.length && G.stage >= 1 && ++tick % 20 === 0 ? warmQ.shift() : null; if (m) { m.visible = true; R.warm = m.children[0]; } R.render(); if (m) { R.warm = null; m.userData.ready = true; if (spare.includes(m)) m.visible = false; }
+}
 let last = 0, slow = 0, cnt = 0, worst = 0;
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (G.manual) return;
-  if (G.mode !== 'pause') { let dt = Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); if (R.wantSky && !R.skyReady) R.bakeSky(1); R.render(); }
+  if (G.mode !== 'pause') { let dt = Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); if (R.wantSky && !R.skyReady) R.bakeSky(1); draw(); }
   // 느린 기기에서는 해상도를 낮춘다
   if (raw < 1 && G.mode === 'play') { slow += raw; worst = Math.max(worst, raw); if (++cnt === (R.ultra ? 20 : 45)) { const avg = (slow - worst) / (cnt - 1), cut = clamp(Math.sqrt(.0175 / avg), .62, .9); // 한 번 튄 프레임은 빼고, 느린 만큼 한 번에 줄인다
       if (avg > .0235 && R.ultra && (R.qU > .3 || !R.noEnv)) { if (R.qU <= .55) { R.noEnv = true; R.far = 230; } R.qU = Math.max(.28, R.qU * cut); R.resize(); } else if (avg > .0235 && R.q > .5) { R.q = Math.max(.45, R.q * cut); R.qU = Math.min(R.qU, R.q); if (R.q < .65) { R.noRefl = true; R.far = 230; } R.resize(); } slow = cnt = worst = 0; } }
 }
 document.body.dataset.stage = 0; ui(); requestAnimationFrame(t => { last = t; frame(t); });
-window.game = { STAGES, obst, G, R, step, begin, setStage, pool };
+window.game = { STAGES, obst, G, R, step, begin, setStage, pool, chunks, spare, warmQ, draw };

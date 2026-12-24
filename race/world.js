@@ -246,7 +246,7 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
       if (R() < .6) { const nc=pick([0x18d8ff,0xff2a90,0x9a4bff,0xffb020,0x30ffa0]); g.lv(5); g.box(f-s*.12,h-.2,zc,.1,.12,D,nc,M.neon); if (R()<.6) for (const q of [-1,1]) g.box(f-s*.16,h/2+2,zc+q*(D/2-.05),.1,h-4.4,.1,nc,M.neon); }
       z -= d;
     }
-    for (let k=0;k<3;k++) { const zz=-8-k*21-R()*4; g.seed=0; const th=4.2+R()*1.4; if (k === 2 && (seed === 2 || seed === 5)) continue; tree(s*9.7,zz,th); g.lv(4).box(s*9.7,.19,zz,1.3,.04,1.3,0x3a3026); }
+    for (let k=0;k<3;k++) { const zz=-8-k*21-R()*4; g.seed=0; const th=4.2+R()*1.4; if (k === 2 && [2, 5, 12].includes(seed)) continue; tree(s*9.7,zz,th); g.lv(4).box(s*9.7,.19,zz,1.3,.04,1.3,0x3a3026); }
     if (!park) for (let k=0;k<2;k++) { const zz=-16-k*21-Y()*5; X.box(s*9.0,.36,zz,.8,.42,3.2,0x8a8378); for (let j=0;j<6;j++) bush(X, Y, s*9.0, zz-1.35+j*.54, .72); }
     g.lv(3); if (R()<.6) { const zz=-10-R()*40; g.box(s*9.3,.62,zz,.5,.8,.5,0x2f7d4f); g.lv(4).cyl(s*9.0,.5,zz+4,.16,.7,1,0xd8372c,0,12); }
   }
@@ -263,7 +263,7 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
     g.seed = 0; g.lv(0); g.beam([8.4,0,-58],[8.4,7.6,-58],.24,0x8b9097); g.beam([8.4,7.4,-58],[.4,7.4,-58],.2,0x8b9097); g.box(3.6,6.9,-57.8,5.4,2.0,.12,0x12804a); X.quad([.7,5.98,-57.73],[6.5,5.98,-57.73],[6.5,7.82,-57.73],[.7,7.82,-57.73],[0,0,1],[1,1,1],M.decal,uvRoad(seed>>1&1)); for (const y of [6.3,7.5]) X.box(3.6,y,-57.9,5.7,.09,.09,0x8b9097,M.metal); g.at(1,10); g.box(2.4,7.15,-57.72,2.0,.32,.03,0xffffff); g.box(2.4,6.6,-57.72,1.4,.22,.03,0xffffff); g.beam([5.0,6.3,-57.72],[5.0,7.4,-57.72],.13,0xffffff); g.beam([5.0,7.45,-57.72],[4.6,7.05,-57.72],.13,0xffffff); g.beam([5.0,7.45,-57.72],[5.4,7.05,-57.72],.13,0xffffff);
   }
   if (park) signal(X, -9.8);
-  const bridge = seed === 2 || seed === 5; if (bridge) footbridge(g, X, -60, seed === 5 ? 1 : 0);
+  if ([2, 5, 12].includes(seed)) footbridge(g, X, -60, seed & 1);
   else for (const s of [-1, 1]) for (let k = 0; k < 3; k++) if (Y() < .55) { const zz = -9 - k * 20 - Y() * 6; for (let j = 0; j < 1 + Y() * 3; j++) scooter(X, Y, s * 11.7, zz - j * .95, s * (1.35 + Y() * .3)); }
   return [g.build(), X.build()];
 }
