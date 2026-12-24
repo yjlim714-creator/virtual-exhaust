@@ -100,7 +100,7 @@ export function playerCar() { // 레퍼런스: 페라리 F40 (쐐기형 차체, 
 export function flame() { // 변속할 때 배기구에서 나오는 불꽃
   const g = new Geo(); g.at(3); for (const x of [-.17, 0, .17]) { g.cyl(x,0,.28,.055,.56,2,0xff7a18,M.neon,10,.004); g.cyl(x,0,.13,.035,.26,2,0x7fc0ff,M.neon,10,.004); } return g.build();
 }
-export function cone() { const g = new Geo(); g.at(0).box(0,.03,0,.42,.06,.42,0xe85a18); g.cyl(0,.38,0,.16,.66,1,0xf0621c,M.matte,14,.035); g.at(2).cyl(0,.42,0,.115,.16,1,0xf6f6f2,M.matte,14,.085); return g.build(); }
+export function cone() { const g = new Geo(); g.seed = 1; g.at(0).box(0,.03,0,.42,.06,.42,0xe85a18); g.cyl(0,.38,0,.16,.66,1,0xf0621c,M.matte,14,.035); g.at(2).cyl(0,.42,0,.115,.16,1,0xf6f6f2,M.matte,14,.085); return g.build(); }
 export function barrier() { // 공사 구간 막이
   const g = new Geo(); g.at(0); for (const s of [-1, 1]) { g.box(s*.95,.55,0,.09,1.1,.09,0xd8dade); g.box(s*.95,.05,0,.12,.1,.8,0x55585e); } g.box(0,.95,0,2.3,.32,.07,0xf2f2ee); g.box(0,.5,0,2.3,.28,.07,0xf2f2ee);
   g.at(1); for (let k = 0; k < 5; k++) { g.box(-.92+k*.46,.95,.04,.23,.32,.03,0xe8401c); g.box(-.69+k*.46,.5,.04,.23,.28,.03,k<4?0xe8401c:0xf2f2ee); }
@@ -209,7 +209,7 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
       continue;
     }
     let z = 0; while (z > -58) {
-      const d = Math.min(64 + z, 12 + R() * 10), h = 9 + R() ** 2 * 40, w = 13 + R() * 8, c = pick(W), x0 = 12.6 + R() * 1.6, x = s * (x0 + w/2), zc = z - d/2, sd = R() * 250 | 0, f = s * x0; g.seed = sd; const D = d - .6;
+      const d = Math.min(64 + z, 12 + R() * 10), h = 9 + R() ** 2 * 40, w = 13 + R() * 8, c = pick(W), x0 = 12.6 + R() * 1.6, x = s * (x0 + w/2), zc = z - d/2, sd = Math.max(2, R() * 250 | 0), f = s * x0; g.seed = sd; const D = d - .6;
       g.lv(0).box(x,h/2,zc,w,h,D,c,M.wall);
       g.lv(1).box(x,h+.25,zc,w+.5,.5,D+.3,0x9b968e); 
       g.lv(3); g.box(f - s*.05,4.3,zc,.5,.35,D,0x6b665f); for (let y=7.4;y<h-2;y+=sd%2?3.2:6.4) g.box(f-s*.04,y,zc,.22,.14,D+.1,0xd9d4ca);

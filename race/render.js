@@ -77,7 +77,7 @@ export class Renderer {
     }
     this.look(this.cam);
     const rf = (has(8) || has(11)) && !this.noRefl; u.uReflOn.value = rf ? 1 : 0;
-    if (rf) { u.uMirror.value = 1; u.tRefl.value = this.black; gl.setRenderTarget(this.refl); gl.clear(); gl.render(this.scene, this.cam); u.uMirror.value = 0; u.tRefl.value = this.refl.texture; }
+    if (rf) { u.uMirror.value = 1; u.tRefl.value = this.black; gl.setRenderTarget(this.refl); gl.clear(); for (const m of this.extra) m.visible = has(11) && m.parent.position.z > -150; gl.render(this.scene, this.cam); u.uMirror.value = 0; u.tRefl.value = this.refl.texture; for (const m of this.extra) m.visible = has(11); }
     gl.setRenderTarget(this.main); gl.clear(); gl.render(this.scene, this.cam);
     if (real) {
       const b = (src, dst, tmp) => { this.bright.uniforms.t.value = src; const x = 1 / dst.width, y = 1 / dst.height; for (let k = 0; k < 2; k++) { this.blur.uniforms.t.value = dst.texture; this.blur.uniforms.d.value.set(x * (1 + k), 0); this.pass(this.blur, tmp); this.blur.uniforms.t.value = tmp.texture; this.blur.uniforms.d.value.set(0, y * (1 + k)); this.pass(this.blur, dst); } };
