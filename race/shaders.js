@@ -357,12 +357,12 @@ void main(){
         n=normalize(vec3((vn(ap*58.+vec2(.4,0.))-st),1.,(vn(ap*58.+vec2(0.,.4))-st))*vec3(.9*fa*(1.-pd),1.,.9*fa*(1.-pd))); }
       A*=mix(1.,.50,max(wet,pd)); rough=mix(rough,mix(.42,.05,pd),wet); }
     if(m==4.&&vW.y<.3){ vec2 g=vec2(vW.x*5.,a*2.5); g.x+=.0; g.y+=.5*mod(floor(g.x),2.); vec2 f=fract(g); float e=min(min(f.x,1.-f.x)/5.,min(f.y,1.-f.y)/2.5); float k=exp(-vD*.045); A*=1.-.55*smoothstep(.010,.002,e)*k; A*=mix(vec3(1.),mix(vec3(.82,.70,.62),vec3(.96,.95,.93),h21(floor(g))),k); A*=.62; }
-    float NV=max(dot(n,V),.02); float dl2=dot(n,SD); vec3 LS=vec3(8.7,7.35,5.6); vec3 amb=max(envR(n,6.4),vec3(.12,.14,.17))*1.45; float sh=0.; float nd=max(dl2,0.);
-    if(dl2>0.||m==16.||m==10.) sh=shadow11(vW,Nn*sign(dot(Nn,SD)+1e-4),pl?28:12)*sunK;
-    if(m==10.||m==16.){ float w=.35; nd=clamp((dl2+w)/(1.+w),0.,1.); float tr=pow(max(dot(-V,SD),0.),3.)*.6+max(-dl2,0.)*.38; col=A*(LS*(nd*vec3(1.)+tr*vec3(1.0,1.05,.35))*sh+amb*1.15); F0=vec3(.03); cav=.7; }
+    float NV=max(dot(n,V),.02); float dl2=dot(n,SD); vec3 LS=vec3(8.7,7.35,5.6); vec3 amb=max(envR(n,6.4),vec3(.12,.14,.17))*1.80; float sh=0.; float nd=max(dl2,0.);
+    if(dl2>0.||m==16.||m==10.) sh=shadow11(vW,Nn*sign(dot(Nn,SD)+1e-4),pl?28:16)*sunK;
+    if(m==10.||m==16.){ A=mix(vec3(dot(A,vec3(.3,.6,.1))),A,.74)*vec3(.90,.80,.86); float w=.35; nd=clamp((dl2+w)/(1.+w),0.,1.); float tr=pow(max(dot(-V,SD),0.),3.)*.6+max(-dl2,0.)*.38; col=A*(LS*(nd*vec3(1.)+tr*vec3(1.0,.98,.40))*sh+amb*1.15); F0=vec3(.03); cav=.7; }
     else if(gd) { amb=mix(amb,vec3(dot(amb,vec3(.33)))*vec3(1.02,1.,.98),.62); col=A*(LS*nd*sh*mix(1.,.55,1.-ao)+amb*ao*cav); }
     else if(m==22.){ vec3 w=vec3(.42,.20,.14); vec3 nw=clamp((vec3(dl2)+w)/(1.+w),0.,1.); col=A*(LS*nw*nw*max(sh,step(dl2,0.)*.3)+amb*ao); }
-    else if(cc>0.) amb=pl?mix(amb,vec3(dot(amb,vec3(.33))),.7)*vec3(1.12,1.,.94):amb*.62; col=A*(1.-metal)*(LS*nd*sh*mix(1.,.55,1.-ao)+amb*ao*cav);
+    else if(cc>0.) amb=pl?mix(amb,vec3(dot(amb,vec3(.33))),.7)*vec3(1.45,1.25,1.15):amb*.62; col=A*(1.-metal)*(LS*nd*sh*mix(1.,.55,1.-ao)+amb*ao*cav);
     vec3 H=normalize(V+SD); float NH=max(dot(n,H),0.),VH=max(dot(V,H),0.); vec3 F=F0+(1.-F0)*pow(1.-VH,5.); 
     col+=LS*min(ggx(NH,max(rough,.09)),40.)*F*.25*nd*sh/max(NV,.25)*(gd?.5:1.);
     vec3 R=reflect(-V,n); vec3 Fe=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-NV,5.);
@@ -567,7 +567,7 @@ void main(){
       vec4 w=uIPV*vec4(uv*2.-1.,1.,1.); vec3 d=normalize(w.xyz/w.w-uCam); float T=min(N.w/max(dot(d,uFwd),.1),400.);
       if(uShadowOn>.5&&uShadowS>10.5){ float TM=min(T,70.), g=0., j=fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); for(int i=0;i<8;i++){ float t=TM*(float(i)+j)/8.; vec3 x=uCam+d*t; vec3 c=(uShadowM*vec4(x,1.)).xyz*.5+.5; vec2 e=abs(c.xy-.5); float v=max(e.x,e.y)>.495?.7:step(c.z-.0008,texture(tShadow,c.xy).r); g+=v*exp(-max(x.y,0.)*.10); } 
         float sc=.35+.65*pow(max(dot(d,vec3(-.359,.499,.789))*.5+.5,0.),2.); col=col*exp(-TM*.0012)+vec3(1.5,1.22,.86)*g/8.*TM*.0007*sc; }
-      for(int i=0;i<9;i++){ if(uPlume[i].w<.01) continue; vec3 at; float k=plume(uCam,d,pl&&i==0?min(T,N.w):T,uPlume[i],at); if(k<.004) continue; vec2 q3=vec2(at.x*1.9+at.y*1.3,at.z*.9-uTime*13.); float nz=vn(q3)*.6+vn(q3*2.7+vec2(uTime*5.,at.y*4.))*.4; float dr=smoothstep(.80,.92,vn(vec2(at.x*70.+at.y*52.,at.z*6.-uTime*70.)))*.09; k*=.06+1.15*smoothstep(.35,.85,nz)+dr*.8; float op=1.-exp(-k); col=mix(col,vec3(1.15,1.16,1.18),min(op,.62)); }
+      for(int i=0;i<9;i++){ if(uPlume[i].w<.01) continue; vec3 at; float k=plume(uCam,d,pl&&i==0?min(T,N.w):T,uPlume[i],at); if(k<.004) continue; vec2 q3=vec2(at.x*1.9+at.y*1.3,at.z*.9-uTime*13.); float nz=vn(q3)*.6+vn(q3*2.7+vec2(uTime*5.,at.y*4.))*.4; float dr=smoothstep(.80,.92,vn(vec2(at.x*70.+at.y*52.,at.z*6.-uTime*70.)))*.09; k*=.20+.80*smoothstep(.22,.92,nz)+dr*.8; float op=1.-exp(-k); col=mix(col,vec3(1.15,1.16,1.18),min(op,.62)); }
     }
     if(uFire.w>.01){ vec4 w=uIPV*vec4(uv*2.-1.,1.,1.); vec3 d=normalize(w.xyz/w.w-uCam); col+=flameAt(uCam,d,N.w/max(dot(d,uFwd),.1))*(s>10.5?2.4:s==8.?1.4:2.); }
     if(s==8.||s==11.){ vec3 nb=(texture(tC,uv+vec2(1.2,0.)/uRes).rgb+texture(tC,uv-vec2(1.2,0.)/uRes).rgb+texture(tC,uv+vec2(0.,1.2)/uRes).rgb+texture(tC,uv-vec2(0.,1.2)/uRes).rgb)*.25; if(rad<.35||pl) col=max(col+clamp(C.rgb-nb,-1.,1.)*(s>10.5?.30:.35),0.); }
