@@ -78,7 +78,7 @@ body.touch #combo{top:24%}
   <label for="oMap">장소<select id="oMap"><option value="track">산속 서킷</option><option value="pad">연습장 (원돌이·슬라럼)</option></select></label>
   <label for="oEng">V8 소리<select id="oEng"><option value="A">A 수식 합성</option><option value="B">B 관 울림 계산</option><option value="C">C 엔진 물리 계산</option></select></label>
   <label for="oGear">변속<select id="oGear"><option value="auto">자동</option><option value="manual">수동 (Q 내림 · E 올림)</option></select></label>
-  <label for="oAssist">카운터스티어 보조<output></output><input type="range" id="oAssist" min="0" max="100"><small>낮출수록 핸들을 직접 반대로 돌려야 합니다</small></label>
+  <label for="oAssist">조작 보조<output></output><input type="range" id="oAssist" min="0" max="100"><small>낮출수록 카운터스티어와 가속을 직접 조절해야 합니다</small></label>
   <label for="oPower">엔진 출력<output></output><input type="range" id="oPower" min="60" max="180" step="5"></label>
   <label for="oRear">뒷바퀴 접지력<output></output><input type="range" id="oRear" min="60" max="130" step="5"><small>낮을수록 쉽게 미끄러집니다</small></label>
   <label for="oVol">음량<output></output><input type="range" id="oVol" min="0" max="100"></label>
@@ -86,7 +86,7 @@ body.touch #combo{top:24%}
 </section>
 <section id="start">
   <h1 class="big">V8 드리프트</h1>
-  <p id="intro">코너 앞에서 핸들을 꺾고 핸드브레이크를 톡 친 뒤, 가속으로 미끄러짐을 이어 가세요. 각도가 크고 빠를수록 점수가 커집니다.</p>
+  <p id="intro">가속하며 핸들을 꺾으면 뒷바퀴가 밀려 나갑니다. 핸들을 누르고 있으면 각이 유지되고, 놓으면 차가 스르르 펴집니다. 더 빨리 미끄러뜨리려면 핸드브레이크를 톡 치세요.</p>
   <div class="keys" id="keys"><span><kbd>← →</kbd>핸들</span><span><kbd>↑</kbd>가속</span><span><kbd>↓</kbd>브레이크·후진</span><span><kbd>스페이스</kbd>핸드브레이크</span><span><kbd>Shift</kbd>클러치 킥</span><span><kbd>C</kbd>시점</span><span><kbd>R</kbd>복귀</span></div>
   <button id="go" type="button" disabled>3D 불러오는 중</button>
 </section>
@@ -388,13 +388,16 @@ class Engines{                 // 세 합성기를 모두 들고 있다가 고�
   process(L,R,n){ this.cur.rpmT=this.rpmT; this.cur.thrT=this.thrT; this.cur.process(L,R,n); }
 }
 /* ---------- 차량 물리: 뒷바퀴 굴림, 복합 슬립 타이어, 클러치로 이어진 엔진과 바퀴 ---------- */
-const CAR={m:1720, Iz:2700, a:1.36, b:1.36, h:.5, R:.34, Ie:.22, Iw:3.2, idle:750, limit:7200,
+const CAR={m:1720, Iz:3150, a:1.30, b:1.42, h:.52, R:.34, Ie:.22, Iw:3.2, idle:750, limit:7200,
   gears:[-11.5,0,12.6,8.4,6.0,4.6,3.6], lock:.92};           // gears[0]=후진, [1]=중립, [2]=1단 …
-const TUNE={power:1, rear:1, front:1, assist:.85, auto:true};
+const ASSIST={k:.8,d:.5,max:.88,g:.25,al:2.4,av:.32};                          // 목표 각을 따라가는 세기, 회전 억제, 목표 각(rad), 직진 안정, 허용 헛바퀴(기본·속도 비례)
+const TUNE={power:1, rear:1, front:1, assist:1, auto:true};
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-const tire=s=>Math.sin(1.35*Math.atan(9*s));                 // 미끄러질수록 정점 뒤에서 접지력이 서서히 준다
+const tire=s=>Math.sin(1.35*Math.atan(9*s));                 // 뒤: 정점을 지나면 접지력이 서서히 준다
+const tireF=s=>Math.sin(1.25*Math.atan(12*s));               // 앞: 더 빨리 물고 끝까지 버틴다
+const BITE=.17;                                              // 앞바퀴가 가장 세게 무는 옆미끄럼 각(rad)
 const torque=rpm=>{ const x=rpm/1000; return clamp(330+75*x-7.4*x*x-(x>6?(x-6)*55:0),120,560); };
-function newCar(x=0,z=0,yaw=0){ return {x,z,yaw,vx:0,vy:0,r:0,w:0,we:80,steer:0,gear:2,shift:0,cut:0,ax:0,ay:0,beta:0,slipR:0,slipF:0,speed:0,thr:0,lock:false}; }
+function newCar(x=0,z=0,yaw=0){ return {x,z,yaw,vx:0,vy:0,r:0,w:0,we:80,steer:0,gear:2,shift:0,cut:0,ax:0,ay:0,beta:0,slipR:0,slipF:0,fF:0,fR:0,tc:1,push:0,ayq:0,speed:0,thr:0,lock:false}; }
 /* u: {steer -1..1(왼쪽 +), gas, brake, hand, clutch}, grip: 노면 접지력, drag: 풀밭 저항 */
 function stepCar(c,u,dt,grip=1,drag=0){
   const P=CAR, L=P.a+P.b, g=9.81; let gas=u.gas, brake=u.brake;
@@ -411,24 +414,32 @@ function stepCar(c,u,dt,grip=1,drag=0){
     if(c.gear<6&&rpm>6700&&road(c.gear)>5300){ c.gear++; c.shift=.18; }
     else if(c.gear>2&&road(c.gear-1)<4300&&(c.gear>3||(v<5&&Math.abs(c.beta)<.25))){ c.gear--; c.shift=.14; }
   }
-  // 조향: 캐스터 때문에 앞바퀴는 진행 방향으로 저절로 돌아가려 한다(카운터스티어). 입력은 그 위에 더한다
-  const vyf=c.vy+P.a*c.r, free=v>2&&c.vx>.5?Math.atan2(vyf,c.vx):0;
-  const range=.62/(1+v/26), want=clamp(TUNE.assist*free*clamp((v-2)/5,0,1)+u.steer*range,-P.lock,P.lock);
-  c.steer+=clamp(want-c.steer,-5.5*dt,5.5*dt);
+  // 조향: 캐스터 때문에 앞바퀴는 진행 방향으로 저절로 돌아가려 한다(카운터스티어). 거기서 앞타이어가 잘 무는 각까지만 더 꺾는다.
+  // 미끄러지는 동안 핸들 입력은 '원하는 드리프트 각'이 되고, 보조가 앞바퀴를 써서 그 각으로 천천히 데려간다
+  const vyf=c.vy+P.a*c.r, run=clamp((v-2)/5,0,1), fwd=c.vx>.5&&v>2, free=fwd?Math.atan2(vyf,c.vx)*run:0, A=TUNE.assist;
+  const db=fwd?c.ayq/Math.max(v,5)-c.r:0, dr=fwd?clamp((Math.abs(c.beta)-.1)/.25,0,1)*A*run:0;   // db: 각이 변하는 빠르기
+  const hold=ASSIST.k*(c.beta+u.steer*ASSIST.max)+ASSIST.d*db;
+  const bite=clamp(u.steer*BITE*(1-dr)+hold*dr+(fwd?A*run*(1-dr)*ASSIST.g*db:0),-BITE*1.15,BITE*1.15);
+  const want=clamp(A*free+(fwd?bite:u.steer*BITE)+u.steer*(.42/(1+(v/7)**2)*(1-dr)+(1-A)*.3),-P.lock,P.lock);
+  c.steer+=clamp((want-c.steer)*16,-5,5)*dt;
   // 하중 이동
   const Fzf=clamp(P.m*(g*P.b-c.ax*P.h)/L,2000,15000), Fzr=P.m*g-Fzf;
   // 앞바퀴
   const cs=Math.cos(c.steer), sn=Math.sin(c.steer), ux=c.vx*cs+vyf*sn, uy=-c.vx*sn+vyf*cs;
-  const sf=uy/Math.max(Math.abs(ux),3), muF=1.08*TUNE.front*grip, capF=muF*Fzf;
+  const sf=uy/Math.max(Math.abs(ux),3), muF=1.12*TUNE.front*grip, capF=muF*Fzf;
   let fbx=-Math.sign(ux)*Math.min(brake*9500,capF*.9)*clamp(Math.abs(ux)/.5,0,1);
-  const lat=Math.sqrt(Math.max(.05,1-(fbx/capF)**2)), ffy=-Math.sign(sf)*tire(Math.abs(sf))*capF*lat;
+  const lat=Math.sqrt(Math.max(.05,1-(fbx/capF)**2)), ffT=-Math.sign(sf)*tireF(Math.abs(sf))*capF*lat;
+  c.fF+=(ffT-c.fF)*Math.min(1,Math.max(v,4)*dt/.3); const ffy=c.fF;                   // 타이어가 비틀리며 힘이 차오르는 데 걸리는 거리
   const Fxf=fbx*cs-ffy*sn, Fyf=fbx*sn+ffy*cs;
   // 뒷바퀴: 구동 슬립과 옆 슬립이 하나의 접지력을 나눠 쓴다
   const ws=c.w*P.R, vyr=c.vy-P.b*c.r, ref=Math.max(Math.abs(c.vx),Math.abs(ws)*.8,3);
   const sx=(ws-c.vx)/ref, sy=vyr/ref, s=Math.hypot(sx,sy)+1e-6, FR=1.0*TUNE.rear*grip*Fzr*tire(s);
-  const Fxr=FR*sx/s, Fyr=-FR*sy/s;
+  const Fxr=FR*sx/s; c.fR+=(-FR*sy/s-c.fR)*Math.min(1,Math.max(v,4)*dt/.45); const Fyr=c.fR; c.push=Fxr;
   // 엔진 ↔ 클러치 ↔ 바퀴
   if(rpm>P.limit) c.cut=.045;
+  // 발끝 조절 보조: 뒷바퀴가 노면을 밀어내는 만큼만 돌게 토크를 다듬는다. 각이 커지면 더 조인다
+  const spin=Math.abs(ws)-Math.abs(c.vx), allow=ASSIST.al+v*ASSIST.av-Math.max(0,Math.abs(c.beta)-.7)*8;
+  c.tc+=(clamp(1-(spin-allow)/4,.12,1)-c.tc)*Math.min(1,dt*30); if(!u.clutch) gas*=1-A*(1-c.tc);
   let Te=c.cut>0||c.shift>0?-25:gas*torque(rpm)*TUNE.power-(1-gas)*(18+rpm*.008);
   if(rpm<P.idle) Te+=(P.idle-rpm)*1.2;
   let Tc=0;
@@ -440,9 +451,8 @@ function stepCar(c,u,dt,grip=1,drag=0){
   // 차체
   const roll=(120+drag*P.m)*clamp(v,0,1), air=.62*v, dx=v>.01?c.vx/v:0, dy=v>.01?c.vy/v:0;
   const Fx=Fxf+Fxr-(roll+air*v)*dx, Fy=Fyf+Fyr-(roll+air*v)*dy;
-  const over=Math.max(0,Math.abs(c.beta)-.62);
-  let Mz=P.a*Fyf-P.b*Fyr; if(v>4&&c.vx>0&&c.r*c.beta<0) Mz-=TUNE.assist*over*c.r*P.Iz*11;   // 보조: 각이 너무 커지면 회전을 늦춘다
-  const ax=Fx/P.m, ay=Fy/P.m; c.ax+=(ax-c.ax)*Math.min(1,dt*9); c.ay+=(ay-c.ay)*Math.min(1,dt*9);
+  const Mz=P.a*Fyf-P.b*Fyr;                                  // 회전은 오직 앞뒤 타이어 힘의 차이로만 생긴다
+  const ax=Fx/P.m, ay=Fy/P.m; c.ax+=(ax-c.ax)*Math.min(1,dt*9); c.ay+=(ay-c.ay)*Math.min(1,dt*9); c.ayq+=(ay-c.ayq)*Math.min(1,dt*45);
   c.vx+=(ax+c.r*c.vy)*dt; c.vy+=(ay-c.r*c.vx)*dt; c.r+=Mz/P.Iz*dt;
   c.yaw+=c.r*dt; const S=Math.sin(c.yaw), C=Math.cos(c.yaw);
   c.x+=(S*c.vx+C*c.vy)*dt; c.z+=(C*c.vx-S*c.vy)*dt;
@@ -477,7 +487,7 @@ function pilot(T,c){
 
 /* ---------- 설정과 상태 ---------- */
 const $=id=>document.getElementById(id);
-const DEF={map:'track',eng:'A',gear:'auto',assist:85,power:100,rear:100,vol:70};
+const DEF={map:'track',eng:'A',gear:'auto',help:100,power:100,rear:100,vol:70};
 let O={...DEF}, BEST={track:0,pad:0}, bestLap=0;
 try{ const s=JSON.parse(localStorage.getItem('v8drift')||'{}'); O={...DEF,...s.o}; BEST={...BEST,...s.best}; bestLap=s.lap||0; }catch(e){}
 const save=()=>{ try{ localStorage.setItem('v8drift',JSON.stringify({o:O,best:BEST,lap:bestLap})); }catch(e){} };
@@ -613,7 +623,7 @@ function smoke(dt){ for(let i=0;i<SM;i++){ const p=puffs[i]; if(p.l<=0){ smS[i*2
 
 /* ---------- 놀이 상태 ---------- */
 let c=newCar(), demo=true, view=0, near=nearest(TR,0,0), score=0, combo=0, mult=1, hold=0, driftT=0, lostT=0, lapT=0, lapOn=false, prevI=0, hitT=0, shake=0;
-const camP=new T3.Vector3(), camL=new T3.Vector3(); let camYaw=0, camSnap=true;
+const camP=new T3.Vector3(), camL=new T3.Vector3(); const sus={r:0,rv:0,p:0,pv:0,y:0}; let camYaw=0, camSnap=true;
 function place(){ if(O.map==='track'){ const n=demo?{i:20}:near.used?near:{i:20}, p=TR[n.i]; c=newCar(p.x,p.z,p.h); } else c=newCar(0,0,0); c.we=90; camSnap=true; skL.fill(null); combo=0; driftT=0; mult=1; }
 function restart(){ near={i:20}; score=0; lapOn=false; lapT=0; gTrack.visible=O.map==='track'; gPad.visible=!gTrack.visible; skC.fill(0); skG.attributes.color.needsUpdate=true; cones.forEach(k=>Object.assign(k,{x:k.x0,z:k.z0,y:0,vx:0,vy:0,vz:0,t:0})); drawCones(); place(); drawMap(); }
 const fmt=n=>Math.round(n).toLocaleString('ko-KR'), time=t=>`${Math.floor(t/60)}:${(t%60).toFixed(2).padStart(5,'0')}`;
@@ -641,7 +651,7 @@ addEventListener('pointerdown',e=>{ if(e.pointerType==='touch') showTouch(); });
 function read(dt){ let gp=null; try{ gp=[...(navigator.getGamepads?.()||[])].find(p=>p&&p.connected&&p.mapping==='standard'); }catch(e){}
   let s=(K.l?1:0)-(K.r?1:0)||touch.s, g=Math.max(K.u||0,touch.g), b=Math.max(K.d||0,touch.b), h=Math.max(K.h||0,touch.h), k=K.k||touch.k;
   if(gp){ const a=gp.axes[0], v=i=>gp.buttons[i]?.value||0; if(Math.abs(a)>.1) s=-Math.sign(a)*(Math.abs(a)-.1)/.9; g=Math.max(g,v(7)); b=Math.max(b,v(6)); h=Math.max(h,v(0)); k=k||v(2)>.5; const m=(v(1)>.5?1:0)|(v(3)>.5?2:0)|(v(4)>.5?4:0)|(v(5)>.5?8:0), n=m&~padBtn; padBtn=m; if(n&1) reset(); if(n&2) nextView(); if(n&4) shiftBy(-1); if(n&8) shiftBy(1); }
-  const go=(o,t,up,dn)=>o+clamp(t-o,-dn*dt,up*dt); U.steer=go(U.steer,s,4.2,4.2); U.gas=go(U.gas,g,5,8); U.brake=go(U.brake,b,5,10); U.hand=h; U.clutch=!!k; return U; }
+  const go=(o,t,up,dn)=>o+clamp(t-o,-dn*dt,up*dt); U.steer=go(U.steer,s,3.2,3.2); U.gas=go(U.gas,g,4,6); U.brake=go(U.brake,b,5,10); U.hand=h; U.clutch=!!k; return U; }
 const reset=()=>{ if(demo) return; bank(); place(); }, nextView=()=>{ view=(view+1)%3; camSnap=true; };
 
 /* ---------- 화면 표시 ---------- */
@@ -676,7 +686,7 @@ function sound(slip,off){ if(!A) return; const rpm=c.we*9.549, thr=c.cut>0?0:c.t
 let last=0, acc=0, flameT=0, hudT=0; const DT=1/600;
 function frame(now){ requestAnimationFrame(frame); const dt=Math.min(.05,(now-last)/1000||0); last=now; update(dt); draw(dt); }
 function update(dt){
-  TUNE.assist=demo?.85:O.assist/100; TUNE.power=demo?1:O.power/100; TUNE.rear=demo?1:O.rear/100; TUNE.auto=demo||O.gear==='auto';
+  TUNE.assist=demo?1:O.help/100; TUNE.power=demo?1:O.power/100; TUNE.rear=demo?1:O.rear/100; TUNE.auto=demo||O.gear==='auto';
   const track=O.map==='track'; let u; if(demo) u=track?pilot(TR,c):{steer:.42,gas:1,brake:0,hand:0,clutch:false}; else u=read(dt);
   let off=false; if(track){ near=nearest(TR,c.x,c.z); near.used=true; off=Math.abs(near.off)>HALF+1.1; }
   acc+=dt; while(acc>=DT){ stepCar(c,u,DT,off?.62:1,off?1.1:0); acc-=DT; }
@@ -695,21 +705,24 @@ function update(dt){
   smoke(dt); sound(slip+c.slipF*.4,off); if(c.cut>.03&&Math.random()<.25) flameT=.06; flameT-=dt; }
 const v3=new T3.Vector3();
 function draw(dt){
-  car.position.set(c.x,0,c.z); car.rotation.y=c.yaw; body.rotation.z=clamp(c.ay*.0075,-.08,.08); body.rotation.x=clamp(-c.ax*.006,-.05,.05); body.position.y=Math.abs(c.ay)*.001;
+  car.position.set(c.x,0,c.z); car.rotation.y=c.yaw; // 서스펜션: 가속하면 뒤가 주저앉고, 코너에서는 바깥으로 기운다
+  for(let t=Math.min(dt,.05);t>0;t-=1/120){ const h=Math.min(t,1/120); sus.rv+=((clamp(c.ay*.0105,-.11,.11)-sus.r)*110-sus.rv*12)*h; sus.r+=sus.rv*h; sus.pv+=((clamp(-c.ax*.0095,-.06,.075)-sus.p)*100-sus.pv*10)*h; sus.p+=sus.pv*h; }
+  body.rotation.z=sus.r; body.rotation.x=sus.p; body.position.y=Math.abs(sus.r)*.25+Math.abs(sus.p)*.5;
   wheels.forEach((w,i)=>{ if(i<2) w.p.rotation.y=c.steer; w.w.rotation.x=(w.w.rotation.x+(i<2?c.vx/CAR.R:c.w)*dt)%6.2832; }); flames.forEach(f=>{ f.visible=flameT>0; f.scale.setScalar(.7+Math.random()*.6); }); brakeL.color.set((c.gear===0?false:U.brake>.05||U.hand>0)?'#ff2a1a':'#8a1512');
   sun.target.position.set(c.x,0,c.z); sun.position.copy(sun.target.position).addScaledVector(SUN,90); sky.position.set(cam.position.x,0,cam.position.z);
-  const want=c.yaw+(c.gear===0?0:c.beta*.62), dy=Math.atan2(Math.sin(want-camYaw),Math.cos(want-camYaw)); camYaw+=camSnap?dy:dy*(1-Math.exp(-dt*4.5)); let y=camYaw, tall=cam.aspect<.8;
+  const vf=c.speed>3&&c.vx>0?Math.atan2(c.vy+CAR.a*c.r,c.vx):0, want=c.yaw+vf*.72, dy=Math.atan2(Math.sin(want-camYaw),Math.cos(want-camYaw)); camYaw+=camSnap?dy:dy*(1-Math.exp(-dt*3.6)); let y=camYaw, tall=cam.aspect<.8;
   if(demo&&!calm) y+=.75+Math.sin(last/7000)*.5; else if(demo) y+=.75;
   const D=demo?8.4:tall?8.6:6.6, S=Math.sin(y),C=Math.cos(y);
   if(view===1&&!demo){ const s=Math.sin(c.yaw),k=Math.cos(c.yaw); cam.position.set(c.x+s*.35,1.42,c.z+k*.35); cam.lookAt(c.x+s*20+Math.sin(c.yaw+c.beta)*8,1.0,c.z+k*20+Math.cos(c.yaw+c.beta)*8); body.visible=true; cam.fov=72; }
   else if(view===2&&!demo){ cam.position.set(c.x,46,c.z-22); cam.lookAt(c.x,0,c.z+2); cam.fov=50; }
-  else{ camP.set(c.x-S*D,demo?1.9:2.5,c.z-C*D); v3.set(c.x+S*2.2,demo?(tall?.1:-.2):1.05,c.z+C*2.2); if(camSnap) camL.copy(v3); camL.lerp(v3,1-Math.exp(-dt*18)); cam.position.copy(camP); cam.lookAt(v3); cam.fov=(tall?70:58)+clamp(c.speed*.35,0,14); }
+  else{ const fx=c.x+(demo?0:Math.sin(c.yaw)*CAR.a), fz=c.z+(demo?0:Math.cos(c.yaw)*CAR.a), B=demo?D:D+CAR.a+clamp(c.ax*.07,-.35,.5);      // 앞바퀴 축을 따라간다: 뒤가 앞바퀴를 중심으로 흘러나가 보인다
+    camP.set(fx-S*B,demo?1.9:2.5,fz-C*B); v3.set(fx+S*1.6,demo?(tall?.1:-.2):1.05,fz+C*1.6); if(camSnap) camL.copy(v3); camL.lerp(v3,1-Math.exp(-dt*18)); cam.position.copy(camP); cam.lookAt(v3); cam.fov=(tall?70:58)+clamp(c.speed*.35,0,14); }
   if(shake>.01&&!calm){ cam.position.x+=(Math.random()-.5)*shake*.35; cam.position.y+=(Math.random()-.5)*shake*.35; } camSnap=false; cam.updateProjectionMatrix();
   R.render(scene,cam); if(!demo&&(hudT-=dt)<0){ hudT=.04; hud(); } }
 function size(){ const w=innerWidth,h=innerHeight, pr=Math.min(devicePixelRatio||1,coarse?1.5:2); R.setPixelRatio(pr); R.setSize(w,h,false); cam.aspect=w/h; smM.uniforms.h.value=h*pr*.9; } addEventListener('resize',size); size();
 
 /* ---------- 설정판 ---------- */
-const RNG={oAssist:'assist',oPower:'power',oRear:'rear',oVol:'vol'}, SEL={oMap:'map',oEng:'eng',oGear:'gear'};
+const RNG={oAssist:'help',oPower:'power',oRear:'rear',oVol:'vol'}, SEL={oMap:'map',oEng:'eng',oGear:'gear'};
 function show(){ for(const i in RNG){ $(i).value=O[RNG[i]]; $(i).parentNode.querySelector('output').textContent=O[RNG[i]]+'%'; } for(const i in SEL) $(i).value=O[SEL[i]]; }
 const vol=()=>{ if(A) A.master.gain.setTargetAtTime(document.hidden?0:O.vol/100,A.ctx.currentTime,.05); };
 for(const i in RNG){ $(i).addEventListener('input',e=>{ O[RNG[i]]=+e.target.value; show(); vol(); save(); }); $(i).addEventListener('pointerup',e=>e.target.blur()); }
