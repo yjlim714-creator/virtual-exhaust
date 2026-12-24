@@ -9,7 +9,7 @@ const PAL = ['#a8261c','#3a2a78','#f2efe6','#16202e','#f7f7f4','#2c2621','#e8b32
 const F = '"Black Han Sans","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif', FS = '"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif';
 const rng = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 export const N = 2048, box = (x, y, w, h) => [[x/N, 1-(y+h)/N], [(x+w)/N, 1-(y+h)/N], [(x+w)/N, 1-y/N], [x/N, 1-y/N]];
-export const uvSign = k => box((k & 3) * 512 + 2, (k >> 2) * 128 + 2, 508, 124), uvText = k => box((k & 3) * 512, 1024 + (k >> 2) * 96, 512, 96), uvPost = k => box(k * 170 + 1, 1536, 168, 240), uvRoad = k => box(k * 1024, 1216, 1024, 320), uvPlate = k => box(1376 + (k & 1) * 336, 1536 + (k >> 1) * 80, 330, 74), uvLed = k => box(1376, 1700 + k * 72, 660, 68);
+export const uvSign = k => box((k & 3) * 512 + 2, (k >> 2) * 128 + 2, 508, 124), uvText = k => box((k & 3) * 512, 1024 + (k >> 2) * 96, 512, 96), uvPost = k => box(k * 170 + 1, 1536, 168, 240), uvWall = k => box(k * 512, 1880, 512, 150), uvRoad = k => box(k * 1024, 1216, 1024, 320), uvPlate = k => box(1376 + (k & 1) * 336, 1536 + (k >> 1) * 80, 330, 74), uvLed = k => box(1376, 1700 + k * 72, 660, 68);
 export function decalTexture() {
   const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), r = rng(9); x.textBaseline = 'middle';
   const dark = h => { const v = parseInt(h.slice(1), 16); return (v >> 16) * .3 + (v >> 8 & 255) * .59 + (v & 255) * .11 < 140; };
@@ -30,6 +30,7 @@ export function decalTexture() {
   for (let k = 0; k < 8; k++) { const X = k * 170; x.fillStyle = `hsl(${k * 47} 55% ${30 + k % 3 * 18}%)`; x.fillRect(X, 1536, 170, 240); x.fillStyle = `hsl(${k * 47 + 40} 70% 62%)`; x.beginPath(); x.arc(X + 85 + (k % 3 - 1) * 20, 1630, 52, 0, 7); x.fill(); x.fillStyle = `hsl(${k * 47 + 190} 40% 25%)`; x.beginPath(); x.ellipse(X + 85, 1700, 40, 56, 0, 0, 7); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `800 30px ${F}`; x.fillText(['세일','개업','콘서트','신메뉴','전시','축제','모집','할인'][k], X + 85, 1562); x.fillRect(X + 20, 1752, 130, 5); x.fillRect(X + 35, 1762, 100, 4); }
   ['12가 3456','340나 7721','58머 1204','117루 9035'].forEach((s, k) => { const X = 1376 + (k & 1) * 336, Y = 1536 + (k >> 1) * 80; x.fillStyle = '#f4f4f0'; x.fillRect(X, Y, 330, 74); x.strokeStyle = '#222'; x.lineWidth = 3; x.strokeRect(X + 3, Y + 3, 324, 68); x.fillStyle = '#17181c'; x.font = `700 52px ${FS}`; x.fillText(s, X + 165, Y + 40, 300); });
   ['143  강남역','472  시청'].forEach((s, k) => { x.fillStyle = '#0a0a0a'; x.fillRect(1376, 1700 + k * 72, 660, 68); x.fillStyle = '#ffa526'; x.font = `800 50px ${FS}`; x.fillText(s, 1706, 1736 + k * 72); });
+  ['명문아파트 105','대성빌딩','한빛메디컬','서울타워 2차'].forEach((s, k) => { x.textAlign = 'center'; x.fillStyle = ['#2b3d57','#7a2420','#1e5a46','#33363c'][k]; x.font = `800 84px ${F}`; x.fillText(s, 256 + k * 512, 1950, 490); x.fillRect(16 + k * 512, 2010, 480, 9); });
   const t = new T.CanvasTexture(c); t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; return t;
 }
 const V = (...a) => new T.Vector3(...a);

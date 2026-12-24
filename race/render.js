@@ -10,7 +10,7 @@ export class Renderer {
     this.gl.autoClear = false; this.extra = []; this.gl.toneMapping = T.NoToneMapping;
     if (!this.gl.extensions.has('EXT_color_buffer_float') && !this.gl.extensions.has('EXT_color_buffer_half_float')) throw new Error('no float target');
     this.scene = new T.Scene(); this.scene.matrixWorldAutoUpdate = true; this.cam = new T.PerspectiveCamera(65, 1, .3, 700);
-    this.sun = new T.Vector3(-.10, .30, -.95).normalize(); this.noon = new T.Vector3(-.45,.72,.38).normalize(); this.q = 1; this.qU = 1; this.ultra = false; this.px = 0;
+    this.sun = new T.Vector3(-.10, .30, -.95).normalize(); this.noon = new T.Vector3(-.45,.72,.38).normalize(); this.q = 1; this.qU = 1; this.far = 999; this.ultra = false; this.px = 0;
     this.black = new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
     const coarse = matchMedia('(pointer:coarse)').matches, depth = n => { const t = new T.WebGLRenderTarget(n, n); t.depthTexture = new T.DepthTexture(n, n, T.UnsignedIntType); return t; };
     this.shadowA = depth(1536); this.shadowB = null; this.shadowN = coarse ? 2048 : 3072; this.sun11 = new T.Vector3(-.359, .499, .789).normalize();
@@ -58,7 +58,8 @@ export class Renderer {
   render() {
     const want = [8, 11].some(n => this.u.uS0.value === n || this.u.uS1.value === n); if (want !== this.ultra) { this.ultra = want; this.resize(); }
     const { u, gl } = this, real = [u.uS0.value, u.uS1.value].some(n => n > 5 && n < 9 || n === 11), has = n => u.uS0.value === n || u.uS1.value === n;
-    this.cam.updateMatrixWorld(); this.cam.getWorldDirection(u.uFwd.value); if (has(11)) this.bakeSky(this.skyN); for (const m of this.extra) m.visible = has(11);
+    const detail = d => { const on = has(7) || has(8) || has(11); for (const m of this.extra) m.visible = on && m.parent.position.z > -d; };
+    this.cam.updateMatrixWorld(); this.cam.getWorldDirection(u.uFwd.value); if (has(11)) this.bakeSky(this.skyN); detail(this.far);
     const sh = [u.uS1.value, u.uS0.value].find(n => n === 6 || n === 7 || n === 10 || n === 11); u.uShadowOn.value = sh ? 1 : 0;
     const sp = this.sun.clone().multiplyScalar(500).add(this.cam.position).project(this.cam); this.fu.uSunS.value.set(sp.x * .5 + .5, sp.y * .5 + .5, 1);
     if (sh) {
@@ -73,11 +74,11 @@ export class Renderer {
       this.cc.position.set(this.px, 1, 0); this.cc.updateMatrixWorld(true); this.player.visible = false; for (const m of this.extra) m.visible = false; u.tEnv.value = this.cube0.texture; u.tRefl.value = this.black;
       const n = this.face < 0 ? 6 : 2; if (this.face < 0) this.face = 0;
       for (let k = 0; k < n; k++) { const f = this.face; this.face = (f + 1) % 6; const c = this.cc.children[f]; this.look(c); gl.setRenderTarget(this.cube, f); gl.clear(); gl.render(this.scene, c); }
-      this.player.visible = true; for (const m of this.extra) m.visible = has(11); u.tEnv.value = this.cube.texture; u.uEnvOn.value = 1;
+      this.player.visible = true; detail(this.far); u.tEnv.value = this.cube.texture; u.uEnvOn.value = 1;
     }
     this.look(this.cam);
     const rf = (has(8) || has(11)) && !this.noRefl; u.uReflOn.value = rf ? 1 : 0;
-    if (rf) { u.uMirror.value = 1; u.tRefl.value = this.black; gl.setRenderTarget(this.refl); gl.clear(); for (const m of this.extra) m.visible = has(11) && m.parent.position.z > -150; gl.render(this.scene, this.cam); u.uMirror.value = 0; u.tRefl.value = this.refl.texture; for (const m of this.extra) m.visible = has(11); }
+    if (rf) { u.uMirror.value = 1; u.tRefl.value = this.black; gl.setRenderTarget(this.refl); gl.clear(); detail(150); gl.render(this.scene, this.cam); u.uMirror.value = 0; u.tRefl.value = this.refl.texture; detail(this.far); }
     gl.setRenderTarget(this.main); gl.clear(); gl.render(this.scene, this.cam);
     if (real) {
       const b = (src, dst, tmp) => { this.bright.uniforms.t.value = src; const x = 1 / dst.width, y = 1 / dst.height; for (let k = 0; k < 2; k++) { this.blur.uniforms.t.value = dst.texture; this.blur.uniforms.d.value.set(x * (1 + k), 0); this.pass(this.blur, tmp); this.blur.uniforms.t.value = tmp.texture; this.blur.uniforms.d.value.set(0, y * (1 + k)); this.pass(this.blur, dst); } };

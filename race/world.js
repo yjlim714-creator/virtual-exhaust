@@ -1,7 +1,7 @@
 // 도형 만들기: 모든 정점에 "어느 그래픽 단계부터 어느 단계까지 보이는가"(lo, hi)를 심어 둔다.
 import * as T from './three.module.min.js';
 import { realF40, realCar, realBig, lathe } from './cars.js';
-import { walker, signal, scooter, uvSign, uvText, uvPost, uvRoad, limb } from './street.js';
+import { walker, signal, scooter, uvSign, uvText, uvPost, uvRoad, uvWall, limb } from './street.js';
 
 export const M = { matte:0, paint:1, glass:2, road:3, walk:4, ground:5, wall:6, tail:7, head:8, rubber:9, leaf:10, sign:11, chrome:12, lamp:13, brake:14, neon:15, leafcard:16, mesh:17, carbon:18, bark:19, decal:20, cloth:21, skin:22, metal:23 };
 const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -102,7 +102,7 @@ export function flame() { // 변속할 때 배기구에서 나오는 불꽃
 }
 export function cone() { const g = new Geo(); g.seed = 1; g.at(0).box(0,.03,0,.42,.06,.42,0xe85a18); g.cyl(0,.38,0,.16,.66,1,0xf0621c,M.matte,14,.035); g.at(2).cyl(0,.42,0,.115,.16,1,0xf6f6f2,M.matte,14,.085); return g.build(); }
 export function barrier() { // 공사 구간 막이
-  const g = new Geo(); g.at(0); for (const s of [-1, 1]) { g.box(s*.95,.55,0,.09,1.1,.09,0xd8dade); g.box(s*.95,.05,0,.12,.1,.8,0x55585e); } g.box(0,.95,0,2.3,.32,.07,0xf2f2ee); g.box(0,.5,0,2.3,.28,.07,0xf2f2ee);
+  const g = new Geo(); g.seed = 1; g.at(0); for (const s of [-1, 1]) { g.box(s*.95,.55,0,.09,1.1,.09,0xd8dade); g.box(s*.95,.05,0,.12,.1,.8,0x55585e); } g.box(0,.95,0,2.3,.32,.07,0xf2f2ee); g.box(0,.5,0,2.3,.28,.07,0xf2f2ee);
   g.at(1); for (let k = 0; k < 5; k++) { g.box(-.92+k*.46,.95,.04,.23,.32,.03,0xe8401c); g.box(-.69+k*.46,.5,.04,.23,.28,.03,k<4?0xe8401c:0xf2f2ee); }
   for (const s of [-1, 1]) g.box(s*.95,1.2,0,.17,.2,.14,0xffb020,M.neon); return g.build();
 }
@@ -177,7 +177,7 @@ function bush(g, r, x, z, s) { cards(g, r, x, s * .5, z, s * .8, s * .55, 16, s 
 export const CHUNK = 64;
 export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
   const X = new Geo(), Y = rng(seed * 331 + 7), g = new Geo(), R = rng(seed * 977 + 13), pick = a => a[R() * a.length | 0], W = [0xf0c9a4,0xe58f73,0xd9d3c4,0x9fc4d8,0xf3e2b3,0xb9a4cf,0x8fbf9f,0xc7625a,0xe8e6e0,0x7f94b5], SC = [0xe02848,0x0b8fe0,0xf08a00,0x12a566,0x8a3ff0,0xe0208f,0x00a8b8];
-  const pick2 = a => a[Y() * a.length | 0]; const park = seed % 4 === 3; X.at(9); X.rnd = Y; const XX = X; // X: 최고 단계에서만 쓰는 모델
+  const pick2 = a => a[Y() * a.length | 0]; const park = seed % 4 === 3; X.at(7); X.rnd = Y; const XX = X; // X: 실사 단계부터 쓰는 모델
   const tree = (x, z, h) => {
     g.lv(0,1).box(x,h*.22,z,.28,h*.45,.28,0x7a5a3c); g.ball(x,h*.68,z,h*.3,0x4f9a4a,M.leaf,1);
     g.lv(2,3).cyl(x,h*.22,z,.2,h*.46,1,0x7d5a3a,0,8,.13); for (const [a,b,c,r] of [[0,.7,0,.27],[.16,.56,.1,.2],[-.16,.58,-.08,.21]]) g.ball(x+a*h,b*h,z+c*h,r*h,b>.6?0x58b04e:0x469a48,M.leaf,2);
@@ -224,6 +224,7 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
         X.cyl(f-s*.12,h/2,zc+D/2-.7,.07,h,1,0x8f959b,0,10); for (let y = 2; y < h; y += 3) X.box(f-s*.09,y,zc+D/2-.7,.2,.05,.2,0x6b7076);
         if (Y() < .7) { const dz=zc+(Y()-.5)*D*.6, dy=h+1.55, dx=f+s*.3; lathe(X, dx, dy, dz, 2, [[.02,-.10,0xd9dbdd,M.metal],[.22,-.07,0xd9dbdd,M.metal],[.40,.03,0xd9dbdd,M.metal],[.41,.04,0xd9dbdd,M.metal],[.38,.03,0xc9ccd0,M.metal],[.2,-.05,0xc9ccd0,M.metal],[.01,-.08,0xc9ccd0,M.metal]], 28); X.beam([dx,dy-.05,dz-.08],[dx,h+.4,dz-.12],.05,0x8f959b,M.metal); X.beam([dx,dy-.36,dz],[dx,dy,dz+.38],.02,0x8f959b,M.metal); X.box(dx,dy,dz+.40,.07,.07,.10,0x2b2d31,M.metal); } X.box(f-s*.5,3.32,zc,1.0,.10,D,0x4a4d52); for (let j=0;j<D/2.2;j++) X.box(f-s*.5,3.26,zc-D/2+1.1+j*2.2,.5,.03,.18,0xfff2d8,M.lamp);
       }
+      if (h > 18) { const ww = w * .62, y = h - 5.2, t = uvWall(sd & 3); X.quad([x-ww/2,y,zc+D/2+.03],[x+ww/2,y,zc+D/2+.03],[x+ww/2,y+ww*.293,zc+D/2+.03],[x-ww/2,y+ww*.293,zc+D/2+.03],[0,0,1],[1,1,1],M.decal,t); }
       // 간판: 가로와 세로
       const n = d > 15 ? 2 : 1; for (let k=0;k<n;k++) { const zz=zc+(n>1?(k-.5)*D*.5:0), L=Math.min(6.2,D/n-.8), kx=R()*16|0, col=pick(SC), X=f-s*.36;
         { XX.box(f-s*.2,3.75,zz,.32,1.30,L+.1,0x2b2d31,M.metal); const e=f-s*.37, uv=uvSign(kx); XX.quad([e,3.12,zz-s*L/2],[e,3.12,zz+s*L/2],[e,4.38,zz+s*L/2],[e,4.38,zz-s*L/2],[-s,0,0],[1,1,1],M.decal,uv); for (const y of [3.09,4.41]) XX.box(e,y,zz,.05,.05,L+.08,0x9aa0a6,M.metal); for (let j=0;j<3;j++) { const lz2=zz+(j-1)*L*.36; XX.beam([f-s*.3,4.45,lz2],[f-s*.85,4.62,lz2],.03,0x22242a,M.metal); XX.box(f-s*.88,4.60,lz2,.14,.07,.34,0x22242a,M.metal); }
