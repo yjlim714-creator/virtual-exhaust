@@ -451,8 +451,8 @@ function stepClassic(c,u,dt,grip=1,drag=0){
   c.slipR=Math.hypot(ws-c.vx,vyr); c.slipF=Math.abs(uy);
 }
 /* ---------- 호라이즌풍 조작: 빠르고 묵직하게 길게 흘린다. 회전은 오직 네 바퀴의 힘에서만 생긴다 ---------- */
-const HZ={m:1620,Iz:2900,a:1.27,b:1.45,h:.48,R:.34,Ie:.2,Iw:3.6,idle:750,limit:7300,gears:[-11.5,0,12.6,8.4,6.1,4.7,3.7],lock:.95,
-  muF:1.58,muR:1.45,latR:.8,slide:.2,power:1.75, bite:.19, rate:1.7, max:.9, k:.7, d:.75, still:.35, keep:2.2, drop:.45, spin0:4, spinV:.55};
+const HZ={m:1620,Iz:2900,a:1.27,b:1.45,h:.3,R:.34,Ie:.2,Iw:3.6,idle:750,limit:7300,gears:[-11.5,0,12.6,8.4,6.1,4.7,3.7],lock:.95,
+  muF:1.58,muR:1.45,latR:.8,slide:.2,power:1.75, bite:.19, rate:1.7, max:.9, k:.7, d:.65, still:.06, keep:2.2, q:45, drop:.45, spin0:4, spinV:.55};
 const tireF=s=>Math.sin(1.25*Math.atan(12*s)), tireR=s=>Math.sin(1.3*Math.atan(9*s));
 function stepHorizon(c,u,dt,grip=1,drag=0){
   const P=HZ, L=P.a+P.b, g=9.81, v=Math.hypot(c.vx,c.vy); let gas=u.gas, brake=u.brake;
@@ -492,7 +492,7 @@ function stepHorizon(c,u,dt,grip=1,drag=0){
   const In=P.Iw+dt*FR/s/ref*P.R*P.R; let w=c.w+dt*(Tc*G-Fxr*P.R)/In; const Tb=(brake*700+u.hand*5200)*dt/In; c.w=Math.abs(w)<=Tb?0:w-Math.sign(w)*Tb; c.lock=u.hand>.3&&Math.abs(c.w)<2;
   // 차체
   const res=v>.01?((120+drag*P.m)*clamp(v,0,1)+.55*v*v)/v:0, ax=(Fxf+Fxr-res*c.vx)/P.m, ay=(Fyf+Fyr-res*c.vy)/P.m;
-  c.ax+=(ax-c.ax)*Math.min(1,dt*9); c.ay+=(ay-c.ay)*Math.min(1,dt*9); c.ayq+=(ay-c.ayq)*Math.min(1,dt*45);
+  c.ax+=(ax-c.ax)*Math.min(1,dt*9); c.ay+=(ay-c.ay)*Math.min(1,dt*9); c.ayq+=(ay-c.ayq)*Math.min(1,dt*P.q);
   c.vx+=(ax+c.r*c.vy)*dt; c.vy+=(ay-c.r*c.vx)*dt; c.r+=(P.a*Fyf-P.b*Fyr)/P.Iz*dt; c.yaw+=c.r*dt;
   const S=Math.sin(c.yaw), C=Math.cos(c.yaw); c.x+=(S*c.vx+C*c.vy)*dt; c.z+=(C*c.vx-S*c.vy)*dt;
   c.speed=Math.hypot(c.vx,c.vy); c.beta=c.speed>2?Math.atan2(c.vy,c.vx):0; c.thr=gas; c.slipR=Math.hypot(ws-c.vx,vyr); c.slipF=Math.abs(uy);
@@ -745,9 +745,9 @@ function update(dt){
 const v3=new T3.Vector3();
 function draw(dt){
   car.position.set(c.x,0,c.z); car.rotation.y=c.yaw; const hz=O.feel==='horizon';
-  if(hz){ for(let t=dt;t>0;t-=1/120){ const h=Math.min(t,1/120); sus.rv+=((clamp(c.ay*.0085,-.1,.1)-sus.r)*110-sus.rv*12)*h; sus.r+=sus.rv*h; sus.pv+=((clamp(-c.ax*.008,-.06,.07)-sus.p)*100-sus.pv*11)*h; sus.p+=sus.pv*h; }
+  if(hz){ for(let t=dt;t>0;t-=1/120){ const h=Math.min(t,1/120); sus.rv+=((clamp(c.ay*.0028,-.032,.032)-sus.r)*320-sus.rv*36)*h; sus.r+=sus.rv*h; sus.pv+=((clamp(-c.ax*.0028,-.02,.026)-sus.p)*320-sus.pv*36)*h; sus.p+=sus.pv*h; }
     body.rotation.z=sus.r; body.rotation.x=sus.p; body.position.y=Math.abs(sus.r)*.25+Math.abs(sus.p)*.4; }
-  else { body.rotation.z=clamp(c.ay*.0075,-.08,.08); body.rotation.x=clamp(-c.ax*.006,-.05,.05); body.position.y=Math.abs(c.ay)*.001; }
+  else { body.rotation.z=clamp(c.ay*.003,-.032,.032); body.rotation.x=clamp(-c.ax*.0025,-.02,.02); body.position.y=Math.abs(c.ay)*.001; }
   wheels.forEach((w,i)=>{ if(i<2) w.p.rotation.y=c.steer; w.w.rotation.x=(w.w.rotation.x+(i<2?c.vx/CAR.R:c.w)*dt)%6.2832; }); flames.forEach(f=>{ f.visible=flameT>0; f.scale.setScalar(.7+Math.random()*.6); }); brakeL.color.set((c.gear===0?false:U.brake>.05||U.hand>0)?'#ff2a1a':'#8a1512');
   sun.target.position.set(c.x,0,c.z); sun.position.copy(sun.target.position).addScaledVector(SUN,90); sky.position.set(cam.position.x,0,cam.position.z);
   const want=c.yaw+(c.gear===0?0:hz?(c.speed>3&&c.vx>0?Math.atan2(c.vy+.9*c.r,c.vx)*.8:0):c.beta*.62), dy=Math.atan2(Math.sin(want-camYaw),Math.cos(want-camYaw)); camYaw+=camSnap?dy:dy*(1-Math.exp(-dt*(hz?3.8:4.5))); let y=camYaw, tall=cam.aspect<.8;
@@ -755,7 +755,7 @@ function draw(dt){
   const D=demo?8.4:tall?8.6:6.6, S=Math.sin(y),C=Math.cos(y);
   if(view===1&&!demo){ const s=Math.sin(c.yaw),k=Math.cos(c.yaw); cam.position.set(c.x+s*.35,1.42,c.z+k*.35); cam.lookAt(c.x+s*20+Math.sin(c.yaw+c.beta)*8,1.0,c.z+k*20+Math.cos(c.yaw+c.beta)*8); body.visible=true; cam.fov=72; }
   else if(view===2&&!demo){ cam.position.set(c.x,46,c.z-22); cam.lookAt(c.x,0,c.z+2); cam.fov=50; }
-  else{ camAx+=(c.ax-camAx)*(1-Math.exp(-dt*4)); const n=hz&&!demo?.9:0, ax=c.x+Math.sin(c.yaw)*n, az=c.z+Math.cos(c.yaw)*n, B=D+n+(n?clamp(camAx*.07,-.4,.5):0);      // 호라이즌풍: 차 앞쪽을 따라가며 진행 방향을 본다. 뒤가 옆으로 흘러나가는 것이 보인다
+  else{ camAx+=(c.ax-camAx)*(1-Math.exp(-dt*4)); const n=hz&&!demo?.9:0, ax=c.x+Math.sin(c.yaw)*n, az=c.z+Math.cos(c.yaw)*n, B=D+n+(n?clamp(camAx*.045,-.25,.35):0);      // 호라이즌풍: 차 앞쪽을 따라가며 진행 방향을 본다. 뒤가 옆으로 흘러나가는 것이 보인다
     camP.set(ax-S*B,demo?1.9:n?2.25:2.5,az-C*B); v3.set(ax+S*2.2,demo?(tall?.1:-.2):1.05,az+C*2.2); if(camSnap) camL.copy(v3); camL.lerp(v3,1-Math.exp(-dt*18)); cam.position.copy(camP); cam.lookAt(v3); cam.fov=(tall?70:58)+clamp(c.speed*.35,0,hz?16:14); }
   if(shake>.01&&!calm){ cam.position.x+=(Math.random()-.5)*shake*.35; cam.position.y+=(Math.random()-.5)*shake*.35; } camSnap=false; cam.updateProjectionMatrix();
   R.render(scene,cam); if(!demo&&(hudT-=dt)<0){ hudT=.04; hud(); } }
