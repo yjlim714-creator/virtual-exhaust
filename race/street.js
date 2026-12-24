@@ -9,6 +9,7 @@ const PAL = ['#a8261c','#3a2a78','#f2efe6','#16202e','#f7f7f4','#2c2621','#e8b32
 const F = '"Black Han Sans","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif', FS = '"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif';
 const rng = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 export const N = 2048, box = (x, y, w, h) => [[x/N, 1-(y+h)/N], [(x+w)/N, 1-(y+h)/N], [(x+w)/N, 1-y/N], [x/N, 1-y/N]];
+export const uvBanner = k => box(k * 680, 1779, 676, 76);
 export const uvSign = k => box((k & 3) * 512 + 2, (k >> 2) * 128 + 2, 508, 124), uvText = k => box((k & 3) * 512, 1024 + (k >> 2) * 96, 512, 96), uvPost = k => box(k * 170 + 1, 1536, 168, 240), uvWall = k => box(k * 512, 1880, 512, 150), uvRoad = k => box(k * 1024, 1216, 1024, 320), uvPlate = k => box(1376 + (k & 1) * 336, 1536 + (k >> 1) * 80, 330, 74), uvLed = k => box(1376, 1700 + k * 72, 660, 68);
 export function decalTexture() {
   const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), r = rng(9); x.textBaseline = 'middle';
@@ -37,6 +38,7 @@ export function decalTexture() {
     x.fillStyle = q % 3 ? '#fff' : '#2a1d16'; x.textAlign = 'center'; x.font = `800 30px ${F}`; x.fillText(['오늘의 커피','가을 여행','새로 나온 폰','신상 입고','원두 할인','산으로 가자','사전 예약','겨울 세일'][k], X + 85, 1566, 150); x.fillRect(X + 35, 1756, 100, 4); x.restore(); }
   ['12가 3456','340나 7721','58머 1204','117루 9035'].forEach((s, k) => { const X = 1376 + (k & 1) * 336, Y = 1536 + (k >> 1) * 80; x.fillStyle = '#f4f4f0'; x.fillRect(X, Y, 330, 74); x.strokeStyle = '#222'; x.lineWidth = 3; x.strokeRect(X + 3, Y + 3, 324, 68); x.fillStyle = '#17181c'; x.font = `700 52px ${FS}`; x.fillText(s, X + 165, Y + 40, 300); });
   ['143  강남역','472  시청'].forEach((s, k) => { x.fillStyle = '#0a0a0a'; x.fillRect(1376, 1700 + k * 72, 660, 68); x.fillStyle = '#ffa526'; x.font = `800 50px ${FS}`; x.fillText(s, 1706, 1736 + k * 72); });
+  [['#1d5fa8','안전 운전  사람이 먼저입니다'],['#f4f2ea','제12회 한강 봄꽃 축제  4.5 – 4.14']].forEach(([b, s], k) => { const X = k * 680; x.fillStyle = b; x.fillRect(X, 1779, 676, 76); x.fillStyle = k ? '#d8437a' : '#ffd23c'; x.fillRect(X, 1779, 14, 76); x.fillRect(X + 662, 1779, 14, 76); x.textAlign = 'center'; x.fillStyle = k ? '#2c3a34' : '#fff'; x.font = `800 44px ${F}`; x.fillText(s, X + 338, 1819, 620); });
   ['명문아파트 105','대성빌딩','한빛메디컬','서울타워 2차'].forEach((s, k) => { x.textAlign = 'center'; x.fillStyle = ['#2b3d57','#7a2420','#1e5a46','#33363c'][k]; x.font = `800 84px ${F}`; x.fillText(s, 256 + k * 512, 1950, 490); x.fillRect(16 + k * 512, 2010, 480, 9); });
   const t = new T.CanvasTexture(c); t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; return t;
 }
@@ -79,3 +81,22 @@ export function scooter(g, r, x, z, a = 0) { // 배달 스쿠터
   for (let k = k0; k < g.p.length; k += 3) { const X = g.p[k], Z = g.p[k+2], nx = g.n[k], nz = g.n[k+2]; g.p[k] = x + X*C + Z*S; g.p[k+1] += .17; g.p[k+2] = z - X*S + Z*C; g.n[k] = nx*C + nz*S; g.n[k+2] = -nx*S + nz*C; }
 }
 export { limb };
+
+// 육교: 도로를 가로지르는 상판, 양쪽 계단, 난간, 현수막. g는 모든 단계, X는 실사 단계부터
+export function footbridge(g, X, z, k) {
+  const C = 0xb9c0c4, D = 0x7d868c, G = k ? 0x4f8f7a : 0x5b7fa6, y = 5.55, W = 2.4; g.seed = 0;
+  g.at(0); g.box(0, y, z, 21.8, .34, W, C); for (const s of [-1, 1]) { g.box(0, y + .98, z + s * (W/2 - .05), 21.8, .1, .1, G); g.box(0, y + .3, z + s * (W/2 - .05), 21.8, .3, .08, G);
+    g.box(s * 8.3, y / 2, z, .42, y, .42, D); g.box(s * 8.3, y - .32, z, .6, .34, W, D); }
+  g.at(1); for (let x = -10.4; x < 10.5; x += 1.3) for (const s of [-1, 1]) g.box(x, y + .6, z + s * (W/2 - .05), .07, .75, .07, G);
+  g.at(0); for (const s of [-1, 1]) { const x = s * 10, z0 = z + W/2, n = 26, L = 9.4; // 계단은 달려오는 쪽으로 내려온다
+    for (const q of [-.78, .78]) { g.beam([x + q, y - .1, z0], [x + q, .25, z0 + L], .2, C); g.beam([x + q, y + .98, z0], [x + q, 1.2, z0 + L], .09, G); }
+    g.at(1); for (let j = 0; j < n; j++) g.box(x, y - .05 - (j + .5) / n * (y - .15), z0 + (j + .5) / n * L, 1.5, .07, .37, 0xa7aaa8);
+    for (let j = 0; j <= 8; j++) for (const q of [-.78, .78]) g.box(x + q, y + .45 - j / 8 * (y - .3), z0 + j / 8 * L, .06, 1.0, .06, G); g.at(0); }
+  g.at(1, 10); g.box(0, y + .42, z + W/2 + .06, 9.4, 1.05, .05, k ? 0xf4f2ea : 0x1d5fa8); g.box(0, y + .42, z + W/2 + .10, 6.4, .3, .03, k ? 0x2c3a34 : 0xffffff);
+  X.quad([-4.7, y - .11, z + W/2 + .10], [4.7, y - .11, z + W/2 + .10], [4.7, y + .95, z + W/2 + .10], [-4.7, y + .95, z + W/2 + .10], [0,0,1], [1,1,1], 20, uvBanner(k));
+  for (let x = -10.2; x < 10.5; x += .26) for (const s of [-1, 1]) X.box(x, y + .62, z + s * (W/2 - .05), .025, .68, .025, G, 23); // 촘촘한 난간살
+  for (const s of [-1, 1]) { X.box(0, y - .02, z + s * (W/2 + .02), 21.8, .42, .05, D, 23); X.box(0, y - .24, z + s * .55, 21.8, .18, .16, D, 23); }
+  for (let x = -9.6; x < 10; x += 2.4) { X.box(x, y - .24, z, .14, .16, W, D, 23); }
+  for (const s of [-1, 1]) { X.box(s * 8.3, .5, z, .62, 1, .62, 0x9a9a94); for (let j = 0; j < 3; j++) X.box(s * 8.3, .2 + j * .28, z, .64, .1, .64, j % 2 ? 0x1c1d20 : 0xe8c43a); X.cyl(s * 10.7, 2.7, z - .9, .05, 5.2, 1, 0x8b9097, 23, 10); }
+  X.cyl(-2.2, y + .5, z, .14, .75, 1, 0x2f4668, 21, 12); X.ball(-2.2, y + 1.02, z, .12, 0xc79a80, 22, 2); X.ball(-2.2, y + 1.06, z + .02, .125, 0x1c1614, 21, 2);
+}

@@ -1,7 +1,7 @@
 // 도형 만들기: 모든 정점에 "어느 그래픽 단계부터 어느 단계까지 보이는가"(lo, hi)를 심어 둔다.
 import * as T from './three.module.min.js';
 import { realF40, realCar, realBig, lathe } from './cars.js';
-import { walker, signal, scooter, uvSign, uvText, uvPost, uvRoad, uvWall, limb } from './street.js';
+import { walker, signal, scooter, uvSign, uvText, uvPost, uvRoad, uvWall, footbridge, limb } from './street.js';
 
 export const M = { matte:0, paint:1, glass:2, road:3, walk:4, ground:5, wall:6, tail:7, head:8, rubber:9, leaf:10, sign:11, chrome:12, lamp:13, brake:14, neon:15, leafcard:16, mesh:17, carbon:18, bark:19, decal:20, cloth:21, skin:22, metal:23 };
 const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -240,7 +240,7 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
       if (R() < .6) { const nc=pick([0x18d8ff,0xff2a90,0x9a4bff,0xffb020,0x30ffa0]); g.lv(5); g.box(f-s*.12,h-.2,zc,.1,.12,D,nc,M.neon); if (R()<.6) for (const q of [-1,1]) g.box(f-s*.16,h/2+2,zc+q*(D/2-.05),.1,h-4.4,.1,nc,M.neon); }
       z -= d;
     }
-    for (let k=0;k<3;k++) { const zz=-8-k*21-R()*4; g.seed=0; tree(s*9.7,zz,4.2+R()*1.4); g.lv(4).box(s*9.7,.19,zz,1.3,.04,1.3,0x3a3026); }
+    for (let k=0;k<3;k++) { const zz=-8-k*21-R()*4; g.seed=0; const th=4.2+R()*1.4; if (k === 2 && (seed === 2 || seed === 5)) continue; tree(s*9.7,zz,th); g.lv(4).box(s*9.7,.19,zz,1.3,.04,1.3,0x3a3026); }
     if (!park) for (let k=0;k<2;k++) { const zz=-16-k*21-Y()*5; X.box(s*9.0,.36,zz,.8,.42,3.2,0x8a8378); for (let j=0;j<6;j++) bush(X, Y, s*9.0, zz-1.35+j*.54, .72); }
     g.lv(3); if (R()<.6) { const zz=-10-R()*40; g.box(s*9.3,.62,zz,.5,.8,.5,0x2f7d4f); g.lv(4).cyl(s*9.0,.5,zz+4,.16,.7,1,0xd8372c,0,12); }
   }
@@ -257,6 +257,7 @@ export function chunk(seed) { // 64m 길이의 거리 한 토막 (z: 0 ~ -64)
     g.seed = 0; g.lv(0); g.beam([8.4,0,-58],[8.4,7.6,-58],.24,0x8b9097); g.beam([8.4,7.4,-58],[.4,7.4,-58],.2,0x8b9097); g.box(3.6,6.9,-57.8,5.4,2.0,.12,0x12804a); X.quad([.7,5.98,-57.73],[6.5,5.98,-57.73],[6.5,7.82,-57.73],[.7,7.82,-57.73],[0,0,1],[1,1,1],M.decal,uvRoad(seed>>1&1)); for (const y of [6.3,7.5]) X.box(3.6,y,-57.9,5.7,.09,.09,0x8b9097,M.metal); g.at(1,10); g.box(2.4,7.15,-57.72,2.0,.32,.03,0xffffff); g.box(2.4,6.6,-57.72,1.4,.22,.03,0xffffff); g.beam([5.0,6.3,-57.72],[5.0,7.4,-57.72],.13,0xffffff); g.beam([5.0,7.45,-57.72],[4.6,7.05,-57.72],.13,0xffffff); g.beam([5.0,7.45,-57.72],[5.4,7.05,-57.72],.13,0xffffff);
   }
   if (park) signal(X, -9.8);
+  const bridge = seed === 2 || seed === 5; if (bridge) footbridge(g, X, -60, seed === 5 ? 1 : 0);
   else for (const s of [-1, 1]) for (let k = 0; k < 3; k++) if (Y() < .55) { const zz = -9 - k * 20 - Y() * 6; for (let j = 0; j < 1 + Y() * 3; j++) scooter(X, Y, s * 11.7, zz - j * .95, s * (1.35 + Y() * .3)); }
   return [g.build(), X.build()];
 }
