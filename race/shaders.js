@@ -457,7 +457,7 @@ void main(){ vec3 c=texture(t,q).rgb*.227; c+=(texture(t,q+d*1.385).rgb+texture(
 
 export const FINAL = /* glsl */`
 precision highp float; in vec2 q; out vec4 o;
-uniform sampler2D tC,tN,tB1,tB2; uniform vec2 uRes,uVP; uniform float uTime,uK,uSpeed,uHit,uGlitch,uBoost,uRing,uShadowOn,uShadowS; uniform vec3 uSunS,uCam,uFwd; uniform mat4 uIPV,uShadowM; uniform sampler2D tShadow; uniform vec4 uPlume[9];
+uniform sampler2D tC,tN,tB1,tB2; uniform vec2 uRes,uVP; uniform float uTime,uK,uSpeed,uHit,uGlitch,uBoost,uRing,uShadowOn,uShadowS; uniform vec3 uSunS,uCam,uFwd; uniform mat4 uIPV,uShadowM; uniform sampler2D tShadow; uniform vec4 uPlume[9],uFire;
 ${NOISE}
 vec3 un(vec2 e){ vec3 n=vec3(e,1.-abs(e.x)-abs(e.y)); if(n.z<0.) n.xy=(1.-abs(n.yx))*vec2(n.x<0.?-1.:1.,n.y<0.?-1.:1.); return normalize(n); }
 // 깊이·법선·재질 번호 차이로 외곽선을 찾는다
@@ -481,6 +481,10 @@ vec3 agx(vec3 v){ v=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0
   float l=dot(v,vec3(.2126,.7152,.0722)); v=pow(max(v,0.),vec3(1.62)); l=pow(max(l,0.),1.62); v=l+1.30*(v-l);
   return clamp(mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116)*v,0.,1.); }
 float erfa(float x){ x=clamp(1.2025*x,-5.,5.); float a=exp(x),b=exp(-x); return (a-b)/(a+b); }
+// 배기 불꽃: 관 세 개에서 뒤로 뻗는 축과 시선 사이의 거리로 밝기를 정한다
+vec3 flameAt(vec3 o,vec3 d,float T){ vec3 sum=vec3(0.); float L=.16+.62*uFire.w; for(int i=0;i<3;i++){ vec3 A=uFire.xyz+vec3((float(i)-1.)*.17,0.,0.); float fl=.8+.4*vn(vec2(uTime*31.,float(i)*7.)); float l=L*fl; vec3 q=o-A; float b=d.z,d0=dot(d,q),den=max(1.-b*b,1e-3); float z=clamp((q.z-b*d0)/den,0.,l); vec3 P=A+vec3(0.,0.,z); float t=dot(P-o,d); if(t>T+.05) continue;
+    float r=length(o+d*t-P), k=z/l, n=vn(vec2(z*16.-uTime*46.,float(i)*5.+r*18.)); float w=.040*(1.+k*.5)*(.65+.7*n); float f=exp(-r*r/(w*w))*(1.-k)*(.6+.8*n); float c=exp(-r*r/(w*w*.22))*pow(1.-k,2.2)*(.7+.5*sin(z*62.));
+    sum+=vec3(2.6,.72,.13)*f+vec3(.55,1.1,3.2)*c*1.3+vec3(1.,.36,.10)*exp(-r*7.)*.10; } return sum*min(uFire.w*3.,1.); }
 // 물보라: 타원체 안개를 시선이 지나는 길이만큼 적분한다
 float plume(vec3 o,vec3 d,float T,vec4 c,out vec3 at){ vec3 k=vec3(.95,1.7,.36); vec3 q=(o-c.xyz)*k,e=d*k; float a=length(e); e/=a; float tm=-dot(q,e); vec3 n=q+e*tm; at=o+d*(tm/a); float I=erfa(T*a-tm)-erfa(-tm); return exp(-dot(n,n))*I*.886/a*c.w; }
 const vec3 POP[12]=vec3[12](vec3(1.,.99,.95),vec3(.06,.05,.09),vec3(1.,.87,.05),vec3(.93,.08,.14),vec3(.05,.62,.95),vec3(.45,.86,1.),vec3(1.,.45,.62),vec3(.45,.32,.85),vec3(.12,.72,.35),vec3(1.,.52,.10),vec3(1.,.84,.66),vec3(.74,.70,.93));
@@ -563,8 +567,9 @@ void main(){
       vec4 w=uIPV*vec4(uv*2.-1.,1.,1.); vec3 d=normalize(w.xyz/w.w-uCam); float T=min(N.w/max(dot(d,uFwd),.1),400.);
       if(uShadowOn>.5&&uShadowS>10.5){ float TM=min(T,70.), g=0., j=fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); for(int i=0;i<8;i++){ float t=TM*(float(i)+j)/8.; vec3 x=uCam+d*t; vec3 c=(uShadowM*vec4(x,1.)).xyz*.5+.5; vec2 e=abs(c.xy-.5); float v=max(e.x,e.y)>.495?.7:step(c.z-.0008,texture(tShadow,c.xy).r); g+=v*exp(-max(x.y,0.)*.10); } 
         float sc=.35+.65*pow(max(dot(d,vec3(-.359,.499,.789))*.5+.5,0.),2.); col=col*exp(-TM*.0012)+vec3(1.5,1.22,.86)*g/8.*TM*.0007*sc; }
-      for(int i=0;i<9;i++){ if(uPlume[i].w<.01) continue; vec3 at; float k=plume(uCam,d,pl&&i==0?min(T,N.w):T,uPlume[i],at); if(k<.004) continue; vec2 q3=vec2(at.x*1.9+at.y*1.3,at.z*.9-uTime*13.); float nz=vn(q3)*.6+vn(q3*2.7+vec2(uTime*5.,at.y*4.))*.4; float dr=smoothstep(.80,.92,vn(vec2(at.x*70.+at.y*52.,at.z*6.-uTime*70.)))*.28; k*=.06+1.15*smoothstep(.35,.85,nz)+dr*.8; float op=1.-exp(-k); col=mix(col,vec3(1.15,1.16,1.18),min(op,.62)); }
+      for(int i=0;i<9;i++){ if(uPlume[i].w<.01) continue; vec3 at; float k=plume(uCam,d,pl&&i==0?min(T,N.w):T,uPlume[i],at); if(k<.004) continue; vec2 q3=vec2(at.x*1.9+at.y*1.3,at.z*.9-uTime*13.); float nz=vn(q3)*.6+vn(q3*2.7+vec2(uTime*5.,at.y*4.))*.4; float dr=smoothstep(.80,.92,vn(vec2(at.x*70.+at.y*52.,at.z*6.-uTime*70.)))*.09; k*=.06+1.15*smoothstep(.35,.85,nz)+dr*.8; float op=1.-exp(-k); col=mix(col,vec3(1.15,1.16,1.18),min(op,.62)); }
     }
+    if(uFire.w>.01){ vec4 w=uIPV*vec4(uv*2.-1.,1.,1.); vec3 d=normalize(w.xyz/w.w-uCam); col+=flameAt(uCam,d,N.w/max(dot(d,uFwd),.1))*(s>10.5?2.4:s==8.?1.4:2.); }
     if(s==8.||s==11.){ vec3 nb=(texture(tC,uv+vec2(1.2,0.)/uRes).rgb+texture(tC,uv-vec2(1.2,0.)/uRes).rgb+texture(tC,uv+vec2(0.,1.2)/uRes).rgb+texture(tC,uv-vec2(0.,1.2)/uRes).rgb)*.25; if(rad<.35||pl) col=max(col+clamp(C.rgb-nb,-1.,1.)*(s>10.5?.30:.35),0.); }
     vec3 bm=texture(tB1,uv).rgb*.55+texture(tB2,uv).rgb*.75; col+=bm*(s>10.5?.07:s>7.5?.42:s>6.5?.2:.12);
     if(s>10.5) col=agx(col*1.42); else { col=aces(col*(s>7.5?1.35:s>6.5?.68:.80)); col=pow(col,vec3(1./2.2)); }
