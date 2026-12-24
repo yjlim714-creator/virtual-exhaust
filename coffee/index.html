@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>커피, 물, 그리고 거꾸로</title>
-<meta name="claude:search" content="물컵에 캡슐 커피를 부으면 커피가 3차원으로 무작위하게 흩어지며 섞이고, 시간을 되감으면 퍼진 커피가 지나온 길을 되짚어 캡슐로 돌아가는 유체 시뮬레이션. 시점을 자유롭게 돌리고 되감는 속도를 조절한다. 창가 석재 테이블에 놓인 유리컵을 실사처럼 그린 화면. 3D ink in water particle fluid simulation with time reversal.">
+<meta name="claude:search" content="물컵에 캡슐 커피를 부으면 커피가 3차원으로 무작위하게 흩어지며 섞이고, 시간을 되감으면 퍼진 커피가 지나온 길을 되짚어 캡슐로 돌아가는 유체 시뮬레이션. 시점을 자유롭게 돌리고 되감는 속도를 조절한다. 모던 카페 분위기의 집 주방, 석재 아일랜드 위에 놓인 유리컵을 실사처럼 그린 화면. 3D ink in water particle fluid simulation with time reversal.">
 <link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--ink:#2a140b;--soft:#7c6253;--line:#e3d9d0;--amber:#c4661a}
@@ -14,7 +14,7 @@ body{margin:0;background:#efeae5;color:var(--ink);font:600 15px/1.35 "Gothic A1"
 #scene{position:relative;flex:1;min-height:0;touch-action:none;cursor:grab;overflow:hidden}
 #scene:focus-visible{outline:3px solid var(--amber);outline-offset:-3px}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
-#top{position:absolute;left:20px;top:16px;pointer-events:none}
+#top{position:absolute;left:16px;top:16px;pointer-events:none;background:#efe6de;border-radius:12px;padding:9px 16px 8px}
 #top h1{font-size:15px;margin:0;color:var(--soft);font-weight:600}
 #left{font-size:34px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
 #home{position:absolute;right:16px;top:16px}
@@ -44,6 +44,7 @@ input::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;backgr
  #row label{grid-column:span 3;padding:0 4px}
  #fresh{position:absolute;right:16px;top:72px;padding:0 18px!important;z-index:2}
 }
+@media(max-width:600px){#top{left:12px;padding:8px 12px}#top h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#left{font-size:26px}}
 </style>
 </head>
 <body>
@@ -71,12 +72,15 @@ input::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;backgr
    모든 입자의 위치를 일정 간격으로 기록해 두므로, 시간을 되감으면 각 입자가 지나온 길을 그대로 되짚는다. */
 const $=i=>document.getElementById(i),clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),mix=(a,b,f)=>a+(b-a)*f;
 const scene=$('scene'),cv=$('gl'),tl=$('tl'),ct=tl.getContext('2d');
-const SLOW=.52; // 물의 시간 배율: 작을수록 천천히 퍼진다
+/* 물리는 실제 단위로 계산한다. 길이 1 = 4cm, 시간 = 실제 초. 화면은 SLOW배 느린 고속 촬영 화면이다.
+   중력 9.81m/s² = 245, 물의 점성 1.0e-6m²/s = 6.25e-4, 열확산 1.43e-7m²/s = 8.9e-5 */
+const SLOW=.15; // 화면 1초 동안 물속에서 흐르는 실제 시간(초). 작을수록 천천히 퍼진다
 const HZ=60,DT=1/HZ,CAP=100,MAXT=180,FALL=.36;
 let lite=null;try{lite=localStorage.getItem('coffee-lite')}catch{}
 const small=Math.min(screen.width,screen.height)<700||lite==='1';
 const PW=512,PH=small?256:512,COUNT=PW*PH,KEYS=small?150:170,ML=CAP/COUNT,JAC=small?12:20;
 const ST=128; // 노즐에서 나오는 실타래의 수. i번 입자와 i+ST번 입자를 이어 커피의 가는 결을 그린다
+const EW=small?1024:2048; // 배경 파노라마의 너비
 const G=small?72:112,COL=Math.ceil(Math.sqrt(G)),AT=G*COL;
 
 const gl=cv.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
@@ -95,6 +99,14 @@ precision highp float;precision highp int;precision highp sampler2D;precision hi
 #define ATL ${AT}.
 #define ML ${ML.toExponential(8)}
 #define FALL ${FALL}
+#define TDS .0235
+#define CONF 6.
+// 3mm 굵기의 커피 줄기가 열을 잃는 시간 = 굵기²/(π²·열확산) = 6.4초
+#define COOL ${(SLOW/6.4).toFixed(5)}
+#define CD 4.5
+#define ENC 9.4938
+#define BOKEH .0024
+#define EW ${EW}.
 const float WR=.9,WY=.72,SPOUT=1.38,FLOOR=-1.,TABLE=-1.17,RIM=1.06,OR=.985;
 float hs(float n){return fract(sin(n*12.9898)*43758.5453);}
 `;
@@ -134,51 +146,56 @@ function draw(p,out,set,points=0,quads=0){gl.useProgram(p.p);gl.bindFramebuffer(
 const clear=(...a)=>{for(const q of a){gl.bindFramebuffer(gl.FRAMEBUFFER,q.f);gl.clearBufferfv(gl.COLOR,0,[0,0,0,0])}};
 
 const P={};
-/* ---------- 흐름: 64x64x64 유체 격자 ---------- */
+/* ---------- 흐름: 3차원 유체 격자 ---------- */
 P.splat=prog(`flat in vec4 c;out vec4 o;void main(){o=c;}`,`uniform usampler2D p,q;uniform float mode,gap;flat out vec4 c;
 void main(){ivec2 i=ivec2(gl_VertexID%PW,gl_VertexID/PW);vec4 a=uintBitsToFloat(texelFetch(p,i,0));gl_PointSize=1.;
  if(a.w<0.){gl_Position=vec4(9);c=vec4(0);return;}
  ivec3 g=clamp(ivec3((a.xyz+1.)*.5*GF),0,G-1);gl_Position=vec4((vec2(g.x+G*(g.z%COL),g.y+G*(g.z/COL))+.5)*2./ATL-1.,0,1);
  float w=ML*GF*GF*GF/8.;
- if(mode>.5){vec4 b=uintBitsToFloat(texelFetch(q,i,0));vec3 v=b.w<0.?vec3(0,-.6,0):clamp((a.xyz-b.xyz)/gap,-2.,2.);c=vec4(v,1.);}
- else c=vec4(w*(1.-1.55*exp(-a.w*.55)),0,0,w);}`);
+ if(mode>.5){vec4 b=uintBitsToFloat(texelFetch(q,i,0));vec3 v=b.w<0.?vec3(0,-3.,0):clamp((a.xyz-b.xyz)/gap,-9.,9.);c=vec4(v,1.);}
+ else c=vec4(w*exp(-a.w*COOL),0,0,w);}`); // r: 아직 식지 않은 커피, a: 커피 전체
 // 입자 무게를 이웃 칸에 고르게 나눠, 입자 수의 들쭉날쭉함이 가짜 난류를 만들지 않게 한다
-P.soft=prog(GRID+`uniform sampler2D s;out vec4 o;void main(){ivec3 c=cell();vec4 v=vec4(0);float w=0.;for(int k=-1;k<=1;k++)for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ivec3 e=c+ivec3(i,j,k);if(!open(e))continue;float g=exp2(-float(abs(i)+abs(j)+abs(k)));v+=g*at(s,e);w+=g;}o=v/max(w,1.);}`);
-P.settle=prog(GRID+`uniform sampler2D s;out vec4 o;void main(){ivec3 c=cell();vec4 v=vec4(0);
- for(int k=-1;k<=1;k++)for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)v+=at(s,c+ivec3(i,j,k));o=vec4(v.xyz/max(v.w,3.),0);}`);
+P.soft=prog(GRID+`uniform sampler2D s;uniform float gap;out vec4 o;void main(){ivec3 c=cell();vec4 v=vec4(0);float w=0.;for(int k=-1;k<=1;k++)for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ivec3 e=c+ivec3(i,j,k)*int(gap);if(!open(e))continue;float g=exp2(-float(abs(i)+abs(j)+abs(k)));v+=g*at(s,e);w+=g;}o=v/max(w,1.);}`);
+// 방금 따른 물에 남아 있는 잔잔한 소용돌이. 따로 밀어 주는 힘 없이 점성으로 서서히 잦아든다
+const REST=`uniform vec4 ph;uniform float amp;vec3 rest(vec3 p){return amp*(vec3(1.2,.8,1.2)*abc(p*2.6+ph.xyz)+.6*abc(p.yzx*5.3-ph.yzw)+.35*abc(p.zxy*10.+ph.zwx));}`;
+P.rest=prog(GRID+REST+`out vec4 o;void main(){ivec3 c=cell();o=open(c)?vec4(rest(pos(c)),0):vec4(0);}`);
+P.settle=prog(GRID+REST+`uniform sampler2D s,d;out vec4 o;void main(){ivec3 c=cell();if(!open(c)){o=vec4(0);return;}vec4 v=vec4(0);
+ for(int k=-1;k<=1;k++)for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)v+=at(s,c+ivec3(i,j,k));o=vec4(mix(rest(pos(c)),v.xyz/max(v.w,1.),min(v.w/3.,1.)),clamp(at(d,c).r/64.,0.,1.));}`);
 P.curl=prog(GRID+`uniform sampler2D v;out vec4 o;const ivec3 X=ivec3(1,0,0),Y=ivec3(0,1,0),Z=ivec3(0,0,1);
 void main(){ivec3 c=cell();vec3 dx=at(v,c+X).xyz-at(v,c-X).xyz,dy=at(v,c+Y).xyz-at(v,c-Y).xyz,dz=at(v,c+Z).xyz-at(v,c-Z).xyz;
  vec3 w=vec3(dy.z-dz.y,dz.x-dx.z,dx.y-dy.x)*GF*.25;o=vec4(w,length(w));}`);
 // 이류: MacCormack 방식. 한 번 갔다가 되돌아와 생긴 오차를 빼서 소용돌이가 뭉개지지 않게 한다
-P.adv=prog(GRID+`uniform sampler2D v;uniform float dt;out vec4 o;void main(){ivec3 c=cell();if(!open(c)){o=vec4(0);return;}vec3 p=pos(c),u=at(v,c).xyz;u=smp(v,p-dt*.5*u).xyz;o=smp(v,p-dt*u);}`);
+P.adv=prog(GRID+`uniform sampler2D v;uniform float dt;out vec4 o;void main(){ivec3 c=cell();if(!open(c)){o=vec4(0);return;}vec3 p=pos(c),u=at(v,c).xyz;u=smp(v,p-dt*.5*u).xyz;o=smp(v,p-dt*u);}`); // xyz 속도, w 온도(0 = 20°C 물, 1 = 85°C 커피)
 P.move=prog(GRID+`uniform sampler2D v,a,w,d;uniform float dt,t;uniform vec4 jet,ph;out vec4 o;const ivec3 X=ivec3(1,0,0),Y=ivec3(0,1,0),Z=ivec3(0,0,1);
+float C(ivec3 c){return clamp(at(d,c).a/64.,0.,1.);} // 커피 농도: 1 = 원액
+float rho(float T,float c){return -(.01365*T+.0156*T*T)+TDS*c;} // 20°C 물과의 밀도 차: 물의 실제 온도별 밀도 곡선 + 녹아 있는 커피 성분
 void main(){ivec3 c=cell();if(!open(c)){o=vec4(0);return;}vec3 p=pos(c);
- vec3 u0=at(v,c).xyz,u=smp(v,p-dt*.5*u0).xyz,b=p-dt*u;vec3 q=at(a,c).xyz+.5*(u0-smp(a,p+dt*u).xyz);
- ivec3 e=ivec3(floor((b+1.)*.5*GF-.5));vec3 lo=vec3(1e3),hi=vec3(-1e3);for(int i=0;i<8;i++){vec3 s=at(v,e+ivec3(i&1,(i>>1)&1,i>>2)).xyz;lo=min(lo,s);hi=max(hi,s);}q=clamp(q,lo,hi);
- vec3 g=vec3(at(w,c+X).w-at(w,c-X).w,at(w,c+Y).w-at(w,c-Y).w,at(w,c+Z).w-at(w,c-Z).w);
- q+=dt*(5.5/GF)*cross(g/(length(g)+.05),at(w,c).xyz); // 격자보다 작은 소용돌이가 잃는 에너지 보충
- q+=.014*(at(v,c+X).xyz+at(v,c-X).xyz+at(v,c+Y).xyz+at(v,c-Y).xyz+at(v,c+Z).xyz+at(v,c-Z).xyz-6.*u0); // 점성
- float s=(2.*at(d,c).r+at(d,c+X).r+at(d,c-X).r+at(d,c+Y).r+at(d,c-Y).r+at(d,c+Z).r+at(d,c-Z).r)/8.;
- q.y-=dt*.0032*clamp(s*(1.+.55*sin(p.x*17.+ph.x*3.+2.*sin(p.y*9.+ph.y))*sin(p.z*17.+ph.z*3.+2.*sin(p.y*11.+ph.w))),-150.,150.); // 부시네스크 부력: 원액 농도(150)에서 최대
- q+=dt*.10*vec3(1.25,.7,1.25)*abc(p*2.3+ph.xyz+vec3(.21,-.17,.13)*t)+dt*.12*abc(p.yzx*4.9-ph.yzw+vec3(-.31,.23,.27)*t); // 컵 속의 잔잔한 열대류
- {float k=smoothstep(0.,4.,s);vec3 h=vec3(1.3,.8,1.3); // 커피 구름과 비슷한 크기의 소용돌이가 구름을 찢어 벌린다
- q+=dt*k*h*(.40*abc(p.zxy*9.+ph.zwx*2.+vec3(.4,-.3,.35)*t)+.26*abc(p.yzx*17.-ph.wxy*3.+vec3(-.5,.6,.45)*t));
- q.y-=dt*k*.46*(p.y-.05);} // 온도층: 위는 따뜻하고 아래는 차가워, 커피가 중간 깊이에서 옆으로 번진다
- vec2 r=p.xz-jet.xy;float gs=exp(-dot(r,r)/.0048)*smoothstep(WY-.16,WY-.02,p.y)*jet.w;
- q=mix(q,vec3(.20*sin(t*5.3+ph.x)+.06*sin(t*13.+ph.y),-jet.z,.20*cos(t*4.7+ph.z)+.06*cos(t*11.+ph.w)),gs*.8);
- q*=exp(-dt*.10);float l=length(q);o=vec4(l>3.?q*3./l:q,0);}`);
-P.div=prog(GRID+`uniform sampler2D v;out vec4 o;vec3 V(ivec3 c){return open(c)?at(v,c).xyz:vec3(0);}
-void main(){ivec3 c=cell();o=vec4(open(c)?.5*(V(c+ivec3(1,0,0)).x-V(c-ivec3(1,0,0)).x+V(c+ivec3(0,1,0)).y-V(c-ivec3(0,1,0)).y+V(c+ivec3(0,0,1)).z-V(c-ivec3(0,0,1)).z):0.,0,0,1);}`);
-const NB=`uniform sampler2D p;float N(ivec3 c,float m){return open(c)?at(p,c).r:m;}`;
+ vec4 v0=at(v,c);vec3 u0=v0.xyz,u=smp(v,p-dt*.5*u0).xyz,b=p-dt*u;vec4 q=at(a,c)+.5*(v0-smp(a,p+dt*u));
+ ivec3 e=ivec3(floor((b+1.)*.5*GF-.5));vec4 lo=vec4(1e3),hi=vec4(-1e3);for(int i=0;i<8;i++){vec4 s=at(v,e+ivec3(i&1,(i>>1)&1,i>>2));lo=min(lo,s);hi=max(hi,s);}q=clamp(q,lo,hi);
+ vec4 om=at(w,c);vec3 g=vec3(at(w,c+X).w-at(w,c-X).w,at(w,c+Y).w-at(w,c-Y).w,at(w,c+Z).w-at(w,c-Z).w);
+ q.xyz+=dt*(CONF/GF)*cross(g/(length(g)+.05),om.xyz); // 격자 이류가 깎아 먹는 소용돌이만큼만 되돌려 준다
+ // 점성과 열전도: 실제 물의 값(뜨거울수록 묽다) + 격자보다 작은 난류(스마고린스키 모형)
+ float h=2./GF,nt=(.10*h)*(.10*h)*om.w,k=dt/(h*h);vec4 nu=vec4(vec3(6.25e-4*mix(1.,.34,clamp(q.w,0.,1.))+nt),8.9e-5+nt/.85);
+ vec4 L=vec4(0);for(int i=0;i<6;i++){ivec3 n=c+(i<2?X:i<4?Y:Z)*(1-2*(i&1));if(open(n))L+=at(v,n)-v0;}q+=min(nu*k,vec4(.16))*L;
+ // 부력: 무거우면 가라앉고 가벼우면 뜬다
+ float s=(2.*C(c)+C(c+X)+C(c-X)+C(c+Y)+C(c-Y)+C(c+Z)+C(c-Z))/8.;q.y-=dt*245.*rho(clamp(max(q.w,at(d,c).r/64.),0.,1.),s); // 온도는 커피가 품고 온 열과 물로 번진 열 중 큰 쪽
+ // 수면을 뚫고 들어오는 줄기의 운동량과 열
+ vec2 r=p.xz-jet.xy;float gs=exp(-dot(r,r)/.0062)*smoothstep(WY-.13,WY-.02,p.y)*jet.w;
+ q=mix(q,vec4(jet.z*(.16*sin(t*5.3+ph.x)+.07*sin(t*13.+ph.y)),-jet.z,jet.z*(.16*cos(t*4.7+ph.z)+.07*cos(t*11.+ph.w)),1.),gs*.8);
+ float l=length(q.xyz);o=vec4(l>14.?q.xyz*14./l:q.xyz,clamp(q.w,0.,1.));}`);
+// 부은 커피는 부피가 있다. 원액보다 더 빽빽하게 겹친 곳은 주변 물을 밀어내며 제 부피만큼 부풀고, 밀려난 물은 수면으로 빠진다
+P.div=prog(GRID+`uniform sampler2D v,d;uniform float swell;out vec4 o;vec3 V(ivec3 c){return open(c)?at(v,c).xyz:vec3(0);}
+void main(){ivec3 c=cell();o=vec4(open(c)?.5*(V(c+ivec3(1,0,0)).x-V(c-ivec3(1,0,0)).x+V(c+ivec3(0,1,0)).y-V(c-ivec3(0,1,0)).y+V(c+ivec3(0,0,1)).z-V(c-ivec3(0,0,1)).z)-swell*2./GF*min(max(at(d,c).a/64.-1.,0.),3.):0.,0,0,1);}`);
+const NB=`uniform sampler2D p;float N(ivec3 c,float m){return open(c)?at(p,c).r:pos(c).y>WY&&length(pos(c).xz)<WR?m*.92:m;}`;
 P.jac=prog(GRID+NB+`uniform sampler2D d;out vec4 o;void main(){ivec3 c=cell();if(!open(c)){o=vec4(0);return;}float m=at(p,c).r;
  o=vec4((N(c+ivec3(1,0,0),m)+N(c-ivec3(1,0,0),m)+N(c+ivec3(0,1,0),m)+N(c-ivec3(0,1,0),m)+N(c+ivec3(0,0,1),m)+N(c-ivec3(0,0,1),m)-at(d,c).r)/6.,0,0,1);}`);
 P.grad=prog(GRID+NB+`uniform sampler2D v;out vec4 o;void main(){ivec3 c=cell();if(!open(c)){o=vec4(0);return;}float m=at(p,c).r;
- o=vec4(at(v,c).xyz-.5*vec3(N(c+ivec3(1,0,0),m)-N(c-ivec3(1,0,0),m),N(c+ivec3(0,1,0),m)-N(c-ivec3(0,1,0),m),N(c+ivec3(0,0,1),m)-N(c-ivec3(0,0,1),m)),0);}`);
+ vec4 q=at(v,c);o=vec4(q.xyz-.5*vec3(N(c+ivec3(1,0,0),m)-N(c-ivec3(1,0,0),m),N(c+ivec3(0,1,0),m)-N(c-ivec3(0,1,0),m),N(c+ivec3(0,0,1),m)-N(c-ivec3(0,0,1),m)),q.w);}`);
 
 /* ---------- 입자 ---------- */
 // 입자의 출생 기록: x, z, 캡슐을 떠난 시각, 난수
 const BORN=`uniform sampler2D born;uniform float t;
-vec3 entry(vec4 b){float a=b.w*float(ST)*2.399963,r=sqrt(b.w)*.044;return vec3(b.x+cos(a)*r,WY-.004,b.y+sin(a)*r);}
+vec3 entry(vec4 b){float a=b.w*float(ST)*2.399963,r=sqrt(b.w)*.060;return vec3(b.x+cos(a)*r,WY-.004,b.y+sin(a)*r);}
 vec3 fall(vec4 b){float u=clamp((t-b.z)/FALL,0.,1.);vec3 e=entry(b);e.xz=mix(e.xz,b.xy,.5*(1.-u));e.y=SPOUT-(SPOUT-WY)*(.35*u+.65*u*u);return e;}
 vec3 hold(vec3 p){float r=length(p.xz);if(r>WR-.012)p.xz*=(WR-.012)/r;p.y=clamp(p.y,-.992,WY-.003);return p;}
 `;
@@ -189,9 +206,9 @@ void main(){ivec2 i=ivec2(gl_FragCoord.xy);vec4 b=texelFetch(born,i,0);
  if(t<b.z+FALL){o=floatBitsToUint(vec4(fall(b),-1.));return;}
  vec4 a=uintBitsToFloat(texelFetch(p,i,0));vec3 x=a.w<0.?entry(b):a.xyz;
  x+=dt*V(x+.5*dt*V(x));
- // 벽과 바닥에 달라붙지 않고 미끄러져 다시 물속으로 떠오른다
- float r=length(x.xz);x.xz-=x.xz/max(r,.01)*dt*.10*smoothstep(WR-.07,WR-.012,r)*(.4+hs(b.w*31.+floor(t*.5)));
- x.y+=dt*.12*smoothstep(FLOOR+.07,FLOOR+.01,x.y)*(.3+hs(b.w*57.+floor(t*.4)));x.y-=dt*.05*smoothstep(WY-.05,WY-.004,x.y);
+ // 벽과 바닥에 닿은 입자가 경계에 갇히지 않게 아주 조금 떼어 놓는다
+ float r=length(x.xz);x.xz-=x.xz/max(r,.01)*dt*.14*smoothstep(WR-.07,WR-.012,r)*(.4+hs(b.w*31.+floor(t*.5)));
+ x.y+=dt*.18*smoothstep(FLOOR+.07,FLOOR+.01,x.y)*(.3+hs(b.w*57.+floor(t*.4)));x.y-=dt*.12*smoothstep(WY-.05,WY-.004,x.y);
  o=floatBitsToUint(vec4(hold(x),t-b.z-FALL));}`);
 P.save=prog(`uniform usampler2D p;out vec4 o;void main(){o=vec4(clamp(uintBitsToFloat(texelFetch(p,ivec2(gl_FragCoord.xy),0)).xyz*.5+.5,0.,1.),1);}`);
 // 기록된 순간들 사이를 부드러운 곡선으로 이어 임의의 시각의 위치를 구한다
@@ -201,15 +218,18 @@ void main(){vec4 b=texelFetch(born,ivec2(gl_FragCoord.xy),0);float e=b.z+FALL;if
  vec3 x,p2=K(L.z),p3=K(L.w);float ta=T.y;vec3 p1,p0;bool young=T.y<e;
  if(young){p1=entry(b);ta=e;}else{p1=K(L.y);p0=T.x<e?p1:K(L.x);}
  float h=T.z-ta;if(h<1e-5)x=T.z<=ta?p1:p2;else{float f=clamp((t-ta)/h,0.,1.);
-  vec3 m1=young?vec3(0,-.5,0)*min(h,.2)+(p2-p1)*.5:T.x<e||T.x>=T.y?(p2-p1):(p2-p0)*h/(T.z-T.x),m2=T.w>T.z?(p3-p1)*h/(T.w-ta):(p2-p1);
+  vec3 m1=young?vec3(0,-.6,0)*min(h,.2)+(p2-p1)*.5:T.x<e||T.x>=T.y?(p2-p1):(p2-p0)*h/(T.z-T.x),m2=T.w>T.z?(p3-p1)*h/(T.w-ta):(p2-p1);
   float f2=f*f,f3=f2*f;x=(2.*f3-3.*f2+1.)*p1+(f3-2.*f2+f)*m1+(3.*f2-2.*f3)*p2+(f3-f2)*m2;}
  o=floatBitsToUint(vec4(hold(x),t-e));}`);
 
 /* ---------- 그리기 ---------- */
 const CAM=`uniform vec3 E,F,Rt,Up;uniform vec4 lens;`; // lens: 확대율 xy, 중심 zw
 // 창에서 들어오는 빛의 방향
-const SUN=`const vec3 SUN=normalize(vec3(-.95,.70,-1.));`;
-P.env=prog(`uniform sampler2D i;uniform vec2 res;out vec4 o;void main(){vec4 c=texelFetch(i,ivec2(gl_FragCoord.xy),0);vec3 v=c.rgb*c.a;o=vec4(v*v*24.*vec3(.90,1.,1.07),1);}`);
+const SUN=`const vec3 SUN=normalize(vec3(-1.,.47,-.60));`;
+P.env=prog(`uniform sampler2D i;uniform vec2 res;out vec4 o;void main(){vec3 v=texture(i,gl_FragCoord.xy/res).rgb;o=vec4((exp2(v*ENC)-1.)/30.,1);}`); // 로그로 눌러 담은 HDR을 편다
+// 사진의 아웃포커스: 멀리 있는 주방을 조리개 모양의 원으로 번지게 한다
+P.bokeh=prog(`uniform sampler2D env;uniform vec2 res;out vec4 o;void main(){vec2 u=gl_FragCoord.xy/res;float cy=max(cos((u.y-.5)*3.14159),.05);vec3 a=vec3(0);
+ for(int i=0;i<140;i++){float r=sqrt((float(i)+.5)/140.)*BOKEH,k=float(i)*2.399963;a+=min(textureLod(env,u+vec2(cos(k)/cy*.5,sin(k))*r,log2(EW/1024.)+.3).rgb,vec3(9));}o=vec4(a/140.,1);}`);
 /* 유리컵과 물을 지나는 빛의 경로. 면을 만날 때마다 스넬 굴절, 프레넬 반사, 전반사를 계산한다 */
 const OPT=`
 const float NG=1.5,NW=1.333;
@@ -233,32 +253,36 @@ vec3 cupN(int id,vec3 x){vec3 e=vec3(x.x,0,x.z)/max(length(x.xz),1e-4);float r=l
  g-=u/max(l,.01)*rip.z*(.20*cos(l*64.-t*21.)*exp(-l*4.2)+.05*cos(l*27.-t*9.)*exp(-l*1.6));
  return normalize(vec3(g.x,1,g.y));}
 `;
-const WORLD=SUN+`uniform sampler2D env,stone,cau,shd;
-vec2 eq(vec3 d){return vec2(fract(atan(d.z,d.x)*.159155+1.0170),.5+asin(clamp(d.y,-1.,1.))*.31831);}
-vec3 envL(vec3 d,float l){vec2 u=eq(d);u.x=clamp(u.x,.001,.999);
- if(l<1.)return textureLod(env,u,l).rgb;
- vec2 n=vec2(512,256)/exp2(l),q=u*n-.5,f=fract(q);q-=f;vec2 a=f*f,b=a*f,w0=(1.-3.*f+3.*a-b)/6.,w1=(4.-6.*a+3.*b)/6.,w3=b/6.,w2=1.-w0-w1-w3,g0=w0+w1,g1=w2+w3,h0=(q+w1/g0-.5)/n,h1=(q+w3/g1+1.5)/n;
+const WORLD=SUN+`uniform sampler2D env,far,stone,cau,shd;
+vec2 eq(vec3 d){return vec2(fract(atan(d.z,d.x)*.159155+.75),.5+asin(clamp(d.y,-1.,1.))*.31831);}
+vec3 envL(vec3 d,float l){vec2 u=eq(d);
+ if(l<1.)return textureLod(env,u,l*log2(EW/512.)).rgb;
+ l+=log2(EW/512.);vec2 n=vec2(EW,EW*.5)/exp2(l),q=u*n-.5,f=fract(q);q-=f;vec2 a=f*f,b=a*f,w0=(1.-3.*f+3.*a-b)/6.,w1=(4.-6.*a+3.*b)/6.,w3=b/6.,w2=1.-w0-w1-w3,g0=w0+w1,g1=w2+w3,h0=(q+w1/g0-.5)/n,h1=(q+w3/g1+1.5)/n;
  return (textureLod(env,h0,l).rgb*g0.x+textureLod(env,vec2(h1.x,h0.y),l).rgb*g1.x)*g0.y+(textureLod(env,vec2(h0.x,h1.y),l).rgb*g0.x+textureLod(env,h1,l).rgb*g1.x)*g1.y;}
 const vec3 K=vec3(.032,.088,.185);
 vec3 table(vec3 x,vec3 d,float k){float r=length(x.xz);float lod=clamp(log2(max(k,.5)*.0016*340./max(-d.y,.08)*.5)+max(r-3.,0.)*.55,0.,7.);
  vec3 a=pow(textureLod(stone,x.xz*.29+.37,lod).rgb,vec3(2.2));
  float ao=1.-.62*exp(-max(r-OR,0.)*5.5)*smoothstep(OR-.12,OR,r)-.12*exp(-max(r-OR,0.)*1.3);
  float in1=smoothstep(OR,OR-.10,r);ao=mix(ao,.62,in1);
- vec2 c=x.xz/6.4+.5;float s=all(lessThan(abs(c-.5),vec2(.495)))?textureLod(cau,c,0.).r:1.;s=mix(s,1.,smoothstep(2.6,3.15,max(abs(x.x),abs(x.z))));
+ vec2 c=x.xz/(CD*2.)+.5;float s=all(lessThan(abs(c-.5),vec2(.495)))?textureLod(cau,c,0.).r:1.;s=mix(s,1.,smoothstep(CD-.9,CD-.1,max(abs(x.x),abs(x.z))));
  vec3 co=exp(-K*textureLod(shd,c,1.).r*.8);
  vec3 e=vec3(.60,.60,.61)*ao+vec3(1.02,.97,.90)*s*co*.62;
  vec3 rf=reflect(d,vec3(0,1,0));float fr=.035+.75*pow(1.-max(-d.y,0.),5.);
  return a*e*1.12+envL(rf,2.6)*fr*mix(1.,.35,exp(-max(r-OR,0.)*2.5));}
-vec3 world(vec3 p,vec3 d,float dof){if(d.y<-1e-4){float k=(TABLE-p.y)/d.y;vec3 x=p+d*k;float r=length(x.xz);if(k>0.&&r<9.5)return mix(table(x,d,k+dof),envL(d,3.4),smoothstep(6.8,9.5,r));}
- return envL(d,dof>3.?2.5:.5);}
+// 컵이 놓인 아일랜드 상판(두께가 있는 석재 판). 그 너머는 주방
+const vec3 SA=vec3(-24.,TABLE-1.,-11.),SB=vec3(24.,TABLE,15.);
+vec3 world(vec3 p,vec3 d,float dof){vec3 i=1./(d+vec3(equal(d,vec3(0)))*1e-6),a=(SA-p)*i,b=(SB-p)*i,m=min(a,b),M=max(a,b);float k=max(m.x,max(m.y,m.z)),q=min(M.x,min(M.y,M.z));
+ if(k<q&&k>1e-4){vec3 x=p+d*k;if(k==m.y&&d.y<0.){float e=min(min(x.x-SA.x,SB.x-x.x),min(x.z-SA.z,SB.z-x.z));return table(x,d,k+dof)*mix(.72,1.,smoothstep(0.,.05,e))+vec3(.22,.21,.19)*smoothstep(.10,.05,e)*smoothstep(.0,.04,e);}
+  return pow(textureLod(stone,(k==m.z?x.xy:x.zy)*.29,2.).rgb,vec3(2.2))*.42*smoothstep(TABLE-1.,TABLE-.2,x.y);}
+ return textureLod(far,eq(d),0.).rgb;}
 `;
 /* 코스틱: 창빛 광자를 유리와 물에 통과시켜 테이블에 떨어뜨린다 */
 P.caust=prog(`in float w;out vec4 o;void main(){o=vec4(w,0,0,1);}`,SUN+OPT+`uniform float N;uniform vec2 jit;out float w;
 void main(){vec2 u=(vec2(float(gl_VertexID%int(N)),float(gl_VertexID/int(N)))+jit)/N*2.-1.;
- vec3 l=normalize(SUN+vec3(jit.x-.5,(jit.y-.5)*.8,-(jit.x-.5)*.4)*.16);vec3 d=-l;vec3 x=vec3(u.x*3.2,TABLE,u.y*3.2);vec3 p=x+l*9.;w=1.;gl_PointSize=1.;
+ vec3 l=normalize(SUN+vec3(jit.x-.5,(jit.y-.5)*.8,-(jit.x-.5)*.4)*.16);vec3 d=-l;vec3 x=vec3(u.x*CD,TABLE,u.y*CD);vec3 p=x+l*14.;w=1.;gl_PointSize=1.;
  for(int i=0;i<9;i++){float k;int id;if(!hitCup(p,d,k,id))break;vec3 q=p+d*k;float a=med(q-d*.002),b=med(q+d*.002);p=q;if(a==b)continue;
   vec3 n=cupN(id,q);if(dot(n,d)>0.)n=-n;vec3 g=refract(d,n,a/b);if(dot(g,g)<.1){d=reflect(d,n);w*=.9;}else{float c=1.-abs(dot(b>a?d:g,n));w*=1.-(.04+.96*c*c*c*c*c);d=g;}}
- if(d.y>-.01){gl_Position=vec4(9);return;}p+=d*((TABLE-p.y)/d.y);gl_Position=vec4(p.xz/3.2,0,1);}`);
+ if(d.y>-.01){gl_Position=vec4(9);return;}p+=d*((TABLE-p.y)/d.y);gl_Position=vec4(p.xz/CD,0,1);}`);
 P.blur=prog(`uniform sampler2D s;uniform float k;out vec4 o;void main(){vec2 n=vec2(textureSize(s,0));float a=0.,w=0.;for(int j=-3;j<=3;j++)for(int i=-3;i<=3;i++){float g=exp(-float(i*i+j*j)*.22);a+=g*texture(s,(gl_FragCoord.xy+vec2(i,j))/n).r;w+=g;}o=vec4(a/w*k,0,0,1);}`);
 
 /* 입자마다 '굴절되어 보이는 화면 위치'를 역으로 푼다: 옆 유리로 본 위치와 수면으로 본 위치 */
@@ -290,9 +314,9 @@ void main(){int i=gl_InstanceID;uvec4 a=T(i),b=T(i+ST);vec2 A=unpackHalf2x16(top
  vec2 x=pa+e*q.x*sp+n*q.y*sp;gl_Position=vec4(x/px*2.,0,1);
  float w=ML*k*k*1.3/(2.5066*sp*sp);l=max(l,.02);g=vec4(l,w/l,unpackHalf2x16(a.z).x,0);}`);
 P.shade=prog(`out vec4 o;void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);if(r>1.)discard;o=vec4((1.-r)*ML*2./(3.1416*.05*.05),0,0,0);}`,
-SUN+`uniform usampler2D p;void main(){vec4 a=uintBitsToFloat(texelFetch(p,ivec2(gl_VertexID%PW,gl_VertexID/PW),0));gl_PointSize=.05/3.2*256.;
- vec3 l=refract(-SUN,normalize(vec3(-.95,0,-1.)),.752);vec3 x=a.xyz;float k=(-dot(x.xz,l.xz)+sqrt(max(dot(x.xz,l.xz)*dot(x.xz,l.xz)-dot(l.xz,l.xz)*(dot(x.xz,x.xz)-.95),0.)))/dot(l.xz,l.xz);k=min(k,(TABLE-x.y)/l.y);x+=l*k;x-=SUN*max(x.y-TABLE,0.)/SUN.y;
- gl_Position=vec4(x.xz/3.2,0,1);}`);
+SUN+`uniform usampler2D p;void main(){vec4 a=uintBitsToFloat(texelFetch(p,ivec2(gl_VertexID%PW,gl_VertexID/PW),0));gl_PointSize=.05/CD*256.;
+ vec3 l=refract(-SUN,normalize(vec3(-1.,0,-.60)),.752);vec3 x=a.xyz;float k=(-dot(x.xz,l.xz)+sqrt(max(dot(x.xz,l.xz)*dot(x.xz,l.xz)-dot(l.xz,l.xz)*(dot(x.xz,x.xz)-.95),0.)))/dot(l.xz,l.xz);k=min(k,(TABLE-x.y)/l.y);x+=l*k;x-=SUN*max(x.y-TABLE,0.)/SUN.y;
+ gl_Position=vec4(x.xz/CD,0,1);}`);
 
 /* 한 화소의 빛: front = 커피 앞에서 더해지는 빛, back = 커피를 뚫고 와야 하는 빛 */
 P.trace=prog(CAM+OPT+WORLD+`uniform vec2 res,jit;uniform vec4 cap;uniform float blend;uniform sampler2D stm;layout(location=0)out vec4 front;layout(location=1)out vec4 back;
@@ -356,15 +380,16 @@ const stm=tex(64,1,gl.RGBA16F,gl.RGBA,gl.FLOAT,gl.LINEAR),sb=new Float32Array(25
 function mips(t){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.generateMipmap(gl.TEXTURE_2D)}
 function dual(w,h){const a=target(w,h),b=tex(w,h,gl.RGBA16F,gl.RGBA,gl.HALF_FLOAT,gl.LINEAR);gl.bindFramebuffer(gl.FRAMEBUFFER,a.f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,b,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);a.t2=b;return a}
 const drop=q=>{if(q){gl.deleteTexture(q.t);if(q.t2)gl.deleteTexture(q.t2);gl.deleteFramebuffer(q.f)}};
-const env=target(512,256),stone=gl.createTexture();
+const env=target(EW,EW/2),far=target(1024,512),stone=gl.createTexture();
 const img=u=>new Promise((y,n)=>{const i=new Image;i.onload=()=>y(i);i.onerror=n;i.src=u});
 async function assets(){const [e,s]=await Promise.all([img(COFFEE_ASSETS.env),img(COFFEE_ASSETS.stone)]);
  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
- const q=tex(512,256,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.NEAREST);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,e);draw(P.env,env,{i:q});mips(env.t);
+ const q=tex(2048,1024,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,e);draw(P.env,env,{i:q,res:[EW,EW/2]});gl.deleteTexture(q);mips(env.t);
+ for(const x of [env.t,far.t]){gl.bindTexture(gl.TEXTURE_2D,x);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT)}draw(P.bokeh,far,{env:env.t,res:[1024,512]});
  gl.bindTexture(gl.TEXTURE_2D,stone);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,s);mips(stone);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
  // 코스틱은 컵이 움직이지 않으므로 한 번만 계산한다
- const c=target(512,512),n=512,R=small?8:16;clear(c);for(let i=0;i<R;i++)draw(P.caust,c,{N:n,jit:[(i+.5)/R,(i*.618034+.31)%1],rip:[0,0,0,0],t:0},n*n);
- cau=target(512,512);draw(P.blur,cau,{s:c.t,k:1/R});
+ const n=704,c=target(n,n),R=small?8:16;clear(c);for(let i=0;i<R;i++)draw(P.caust,c,{N:n,jit:[(i+.5)/R,(i*.618034+.31)%1],rip:[0,0,0,0],t:0},n*n);
+ cau=target(n,n);draw(P.blur,cau,{s:c.t,k:1/R});
  if(!small&&lite===null){ // 처음 한 번 기기 속도를 재서, 느리면 가벼운 격자로 바꾼다
   const px=new Float32Array(4),sync=()=>{gl.bindFramebuffer(gl.FRAMEBUFFER,vel.r.f);gl.readPixels(0,0,1,1,gl.RGBA,gl.FLOAT,px)};project();sync();const a=performance.now();for(let i=0;i<6;i++)project();sync();const ms=(performance.now()-a)/6;
   try{localStorage.setItem('coffee-lite',ms>9?'1':'0');if(ms>9&&localStorage.getItem('coffee-lite')==='1'){location.reload();return new Promise(()=>{})}}catch{}}
@@ -383,19 +408,20 @@ function save(){if(!free.length){keys=keys.filter((k,i)=>{const s=i%2===0||i===k
 function recall(time,out){let i=0,j=keys.length-1;while(j-i>1){const m=(i+j)>>1;keys[m].t<=time?i=m:j=m}
  const a=keys[Math.max(i-1,0)],b=keys[i],c=keys[j],d=keys[Math.min(j+1,keys.length-1)];
  draw(P.recall,out,{born,t:time,k:keysT,L:[a.l,b.l,c.l,d.l],T:[a.t,b.t,c.t,d.t]})}
-const splat=n=>{clear(den);draw(P.splat,den,{p:par.r.t,q:par.r.t,mode:0,gap:1},n||-1);draw(P.soft,dens,{s:den.t})};
+const splat=n=>{clear(den);draw(P.splat,den,{p:par.r.t,q:par.r.t,mode:0,gap:1},n||-1);draw(P.soft,tmp,{s:den.t,gap:1});draw(P.soft,dens,{s:tmp.t,gap:2})};
 function leave(){if(mode==='live'&&log.length&&keys.at(-1).t<t)save()}
 function resume(){ // 되감은 순간부터 다시 새로운 우연으로 흘러간다
  if(mode==='live')return;
  if(log.length&&t<head()-1e-6){const n=Math.floor(t*HZ);if(n<1){const p={...pos};reset();pos=p;return}
   t=n/HZ;const c=at(t);
-  recall(Math.max(t-.05,0),par.w);par.swap();recall(t,par.w);par.swap();
-  clear(den);draw(P.splat,den,{p:par.r.t,q:par.w.t,mode:1,gap:.05*SLOW},num(c.used)||-1);draw(P.settle,vel.w,{s:den.t});vel.swap();clear(pre.r);project();
-  log.length=n;keys=keys.filter(k=>k.t<t||(free.push(k.l),false));save();pos={x:c.x,z:c.z};tilt=c.tilt;rate=0;ph=ph.map(()=>Math.random()*6.283)}
+  ph=ph.map(()=>Math.random()*6.283);recall(Math.max(t-.05,0),par.w);par.swap();recall(t,par.w);par.swap();
+  splat(num(c.used));clear(den);draw(P.splat,den,{p:par.r.t,q:par.w.t,mode:1,gap:.05*SLOW},num(c.used)||-1);draw(P.settle,vel.w,{s:den.t,d:dens.t,ph,amp:calm()});vel.swap();clear(pre.r);project();
+  log.length=n;keys=keys.filter(k=>k.t<t||(free.push(k.l),false));save();pos={x:c.x,z:c.z};tilt=c.tilt;rate=0}
  mode='live'}
+const calm=()=>.22*Math.exp(-t*SLOW/9);
 function reset(){mode='live';log=[];t=0;keys=[];free=Array.from({length:KEYS},(_,i)=>i);minGap=.125;rate=phase=sv=0;stale=true;ph=ph.map(()=>Math.random()*6.283);
- clear(vel.r,vel.w,pre.r,pre.w,den);save()}
-function project(){draw(P.div,div,{v:vel.r.t});for(let i=0;i<JAC;i++){draw(P.jac,pre.w,{p:pre.r.t,d:div.t});pre.swap()}
+ clear(vel.r,vel.w,pre.r,pre.w,den,dens);draw(P.rest,vel.w,{ph,amp:calm()});vel.swap();project();save()}
+function project(){draw(P.div,div,{v:vel.r.t,d:dens.t,swell:2.});for(let i=0;i<JAC;i++){draw(P.jac,pre.w,{p:pre.r.t,d:div.t});pre.swap()}
  draw(P.grad,vel.w,{p:pre.r.t,v:vel.r.t});vel.swap()}
 const up=new Float32Array(PW*4);
 function birth(a,b,s){for(let i=a;i<b;){const y=Math.floor(i/PW),x=i%PW,n=Math.min(PW-x,b-i);
@@ -410,14 +436,14 @@ function step(){const want=held||space;follow();if(!log.length&&!want)return;
  const a=num(u),b=num(log.at(-1).used);if(b>a)birth(a,b,pos);
  const l=at(t-FALL);
  if(log.length%2){splat(b);const dt=DT*2*SLOW;draw(P.curl,curl,{v:vel.r.t});draw(P.adv,tmp,{v:vel.r.t,dt});
-  draw(P.move,vel.w,{v:vel.r.t,a:tmp.t,w:curl.t,d:dens.t,dt,t,ph,jet:[l.x,l.z,.62+l.e*.035,clamp(l.e/3,0,1)]});vel.swap();project()}
+  draw(P.move,vel.w,{v:vel.r.t,a:tmp.t,w:curl.t,d:dens.t,dt,t,ph,jet:[l.x,l.z,2.2+l.e*.09,clamp(l.e/3,0,1)]});vel.swap();project()}
  draw(P.live,par.w,{born,t,p:par.r.t,v:vel.r.t,dt:DT*SLOW,ph});par.swap();
  let last=log.length-1;const quiet=(()=>{for(let i=last;i>=0&&last-i<240;i-=12)if(log[i].e>0)return 0;return 1})();
  if(t-keys.at(-1).t>=Math.max(minGap,quiet?.28:0)-1e-6)save();
  if(t>=MAXT){leave();mode='pause';say('3분이 지나 시간이 멈췄어요. 이제 되감아 보세요.')}}
 
 /* ---------- 시점 ---------- */
-const HOME={yaw:.22,pitch:.20,dist:1},cam={...HOME},want={...HOME};let W=1,H=1,V=null,res=1,q=1;
+const HOME={yaw:.22,pitch:.115,dist:1},cam={...HOME},want={...HOME};let W=1,H=1,V=null,res=1,q=1;
 const nrm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)},crs=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 function view(){const c=Math.cos(cam.pitch),D=7*cam.dist,T=[0,.42-.42*Math.max(0,cam.pitch-.4),0];
  const E=[T[0]+D*Math.sin(cam.yaw)*c,T[1]+D*Math.sin(cam.pitch),T[2]+D*Math.cos(cam.yaw)*c],F=nrm(T.map((v,i)=>v-E[i])),Rt=nrm(crs(F,[0,1,0])),Up=crs(Rt,F);
@@ -484,7 +510,7 @@ function paint(c,n){if(!ready)return;
  const rp=clamp(a/6,0,1.3),cp=[c.x,c.z,c.tilt,1],k=[...V.E,V.lens[0],trc.w,trc.h,...cp].map(x=>x.toFixed(4)).join(),calm=rp<.004&&!on&&!n;
  if(k!==sig)still=0;sig=k;const live=rp>.004||on;const cov=still===0?1:live?.45:Math.max(1/(still+1),n?.07:.02);still++;
  const j=still%32,hx=(j*.7548777)%1-.5,hy=(j*.5698403)%1-.5;
- if(cov>.021||!calm){gl.blendColor(0,0,0,cov);trace(cov,{...V,res:[trc.w,trc.h],jit:[hx,hy],cap:cp,rip:[l.x,l.z,rp,0],t,env:env.t,stone,cau:cau.t,shd:shd.t,stm})}
+ if(cov>.021||!calm){gl.blendColor(0,0,0,cov);trace(cov,{...V,res:[trc.w,trc.h],jit:[hx,hy],cap:cp,rip:[l.x,l.z,rp,0],t,env:env.t,far:far.t,stone,cau:cau.t,shd:shd.t,stm})}
  draw(P.comb,mixd,{fr:trc.t,bk:trc.t2,ink:ink.t});mips(mixd.t);draw(P.fin,null,{s:mixd.t,t,res:[cv.width,cv.height]})}
 function trace(cov,u){if(cov<1){gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA)}draw(P.trace,trc,u);gl.disable(gl.BLEND)}
 
