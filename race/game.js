@@ -24,21 +24,21 @@ const snd = new Sound(), u = R.u;
 const G = { mode: 'title', v: 60, dist: 0, x: 1.75, vx: 0, steer: 0, stage: 0, best: +store.get('sketchrun.best') || 0, t: 0, next: 120, wave: 999, hit: 0, crashT: 0, top: 0, topStage: 0, bend: 0, auto: false };
 
 /* ---------- 장면 ---------- */
-const player = R.player = R.mesh(playerCar()); R.scene.add(player); R.scene.add(R.mesh(ground()));
-const warmQ = [], makeChunk = k => { const [a, b] = chunk(k), m = R.mesh(a), x = R.mesh(b); m.add(x); R.extra.push(x); m.userData = { at: k * CHUNK, kind: k % 4 }; R.scene.add(m); warmQ.push(m); return m; };
+const player = R.player = R.mesh(playerCar(), { cells: [.03, .06], r: 3 }); R.scene.add(player); R.scene.add(R.mesh(ground(), { r: 900 }));
+const warmQ = [], makeChunk = k => { const [a, b] = chunk(k), m = R.mesh(a, { cells: [.05, .12], r: 62, z: 32, near: [60, 125] }), x = R.mesh(b, { cells: [.06, .15], r: 62, z: 32, near: [30, 100], extra: true }); m.add(x); Object.assign(m.userData, { at: k * CHUNK, kind: k % 4 }); R.scene.add(m); warmQ.push(m); return m; };
 const chunks = Array.from({ length: 8 }, (_, k) => makeChunk(k)), spare = []; // 화면에 까는 여덟 토막과, 돌려 가며 바꿔 끼울 예비 동네
 { let k = 8; const more = () => { if (k > 15) return; if (G.mode !== 'play' && G.mode !== 'crash') { const m = makeChunk(k++); m.visible = false; m.position.z = -4000; spare.push(m); } setTimeout(more, 90); }; setTimeout(more, 500); } // 달리는 중에는 만들지 않는다
 const pool = [];
 for (const [t, cs] of [['sedan', [0xf2f2f0, 0x2f6fd0, 0x23262c, 0xf08a1c, 0xb8bec6]], ['suv', [0x2c7a5a, 0xf0c52e, 0x7a4fc0]], ['truck', [0x2a6fc9, 0x3f9a58]], ['bus', [0x2f7fd8, 0x35a853]], ['porter', [0x2c5fae, 0xe9e8e4]]])
-  for (const c of cs) { const g = trafficCar(t, c, c === 0x2c5fae); for (let k = 0; k < (t === 'sedan' || t === 'porter' ? 2 : 1); k++) { const m = R.mesh(g); m.visible = false; R.scene.add(m); pool.push({ m, hl: TYPES[t][0], hw: TYPES[t][1], on: false }); } }
+  for (const c of cs) { const g = trafficCar(t, c, c === 0x2c5fae); for (let k = 0; k < (t === 'sedan' || t === 'porter' ? 2 : 1); k++) { const m = R.mesh(g, { cells: [.045, .10], r: TYPES[t][0] + 1, near: [16, 55] }); m.visible = false; R.scene.add(m); pool.push({ m, hl: TYPES[t][0], hw: TYPES[t][1], on: false }); } }
 
 const obst = []; // 공사 막이와 고깔
-{ const b = barrier(), c = cone(); for (let k = 0; k < 11; k++) { const m = R.mesh(k < 3 ? b : c); m.visible = false; R.scene.add(m); obst.push({ m, kind: k < 3 ? 'barrier' : 'cone', hl: k < 3 ? .12 : .18, hw: k < 3 ? 1.1 : .18, on: false, sp: 0, dir: 0 }); } }
-const tmpF = player.position.clone(), fire = R.mesh(flame()); fire.position.set(0, .3, 2.3); fire.visible = false; player.add(fire);
+{ const b = barrier(), c = cone(); for (let k = 0; k < 11; k++) { const m = R.mesh(k < 3 ? b : c, { r: 2 }); m.visible = false; R.scene.add(m); obst.push({ m, kind: k < 3 ? 'barrier' : 'cone', hl: k < 3 ? .12 : .18, hw: k < 3 ? 1.1 : .18, on: false, sp: 0, dir: 0 }); } }
+const tmpF = player.position.clone(), fire = R.mesh(flame()); fire.position.set(0, .3, 2.3); fire.visible = false; player.add(fire); R.loose = [fire];
 // 불똥: 진행 방향으로 늘어난 작은 조각들
 const SP = 60, sparks = Array.from({ length: SP }, () => ({ t: 0, p: [0, 0, 0], v: [0, 0, 0] })); let spk = 0; const sg = new T.BufferGeometry(), spos = new T.BufferAttribute(new Float32Array(SP * 12), 3); spos.setUsage(T.DynamicDrawUsage);
 { const n = [], c = [], a = [], i = []; for (let k = 0; k < SP; k++) { for (let j = 0; j < 4; j++) { n.push(0, 0, 1); c.push(1, .45 + (k % 5) * .1, .1); a.push(15, 0, 8, 0); } const b = k * 4; i.push(b, b+1, b+2, b, b+2, b+3); }
-  sg.setAttribute('position', spos); sg.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); sg.setAttribute('aC', new T.Float32BufferAttribute(c, 3)); sg.setAttribute('aM', new T.Uint8BufferAttribute(a, 4)); sg.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(SP * 8), 2)); sg.setIndex(i); R.scene.add(R.mesh(sg)); }
+  sg.setAttribute('position', spos); sg.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); sg.setAttribute('aC', new T.Float32BufferAttribute(c, 3)); sg.setAttribute('aM', new T.Uint8BufferAttribute(a, 4)); sg.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(SP * 8), 2)); sg.setIndex(i); const m = R.mesh(sg); R.scene.add(m); R.loose.push(m); }
 function spray(x, y, z, n, pow) { for (let k = 0; k < n; k++) { const s = sparks[spk = (spk + 1) % SP]; s.t = .35 + Math.random() * .5; s.p = [x, y, z]; s.v = [(Math.random() - .5) * pow, Math.random() * pow * .7, (Math.random() - .1) * pow * 1.4]; } }
 function stepSparks(dt) { const A = spos.array; sparks.forEach((s, k) => { const o = k * 12; if (s.t <= 0) { A.fill(0, o, o + 12); return; } s.t -= dt; s.v[1] -= 14 * dt; for (let j = 0; j < 3; j++) s.p[j] += s.v[j] * dt; if (s.p[1] < .03) { s.p[1] = .03; s.v[1] *= -.4; } const [x, y, z] = s.p, w = .022 + s.t * .025, l = .045; A.set([x-w,y,z, x+w,y,z, x+w-s.v[0]*l,y+w-s.v[1]*l,z-s.v[2]*l, x-w-s.v[0]*l,y+w-s.v[1]*l,z-s.v[2]*l], o); }); spos.needsUpdate = true; }
 
@@ -165,7 +165,6 @@ function step(dt) {
   G.wave += dt * (120 + G.wave * 3.2); u.uWave.value = G.wave; if (G.wave > 760) u.uS0.value = u.uS1.value;
   if (live && G.wave > 760) { const s = G.stage; if (s < LAST && G.v >= STAGES[s + 1].at) { if (STAGES[s + 1].id !== 11 || R.skyReady) setStage(s + 1); } else if (s > 0 && G.v < STAGES[s].at - DROP) setStage(s - 1); }
   if (crashing && G.crashT > .75 && G.stage > 0 && G.wave > 760) setStage(0); if (crashing && G.crashT > 1.7) over();
-  if (G.stage >= 5 && !R.skyReady && live) R.wantSky = true;
   G.boost = lerp(G.boost || 0, G.on && live ? 1 : 0, 1 - Math.exp(-dt * 4)); G.ring = (G.ring ?? 9) + dt * 1.5; R.fu.uBoost.value = G.boost; R.fu.uRing.value = G.ring;
   { const w = clamp((ms - 12) / 50, 0, 1), ps = u.uPlume.value, uv = u.uCars.value, bb = u.uBend.value; for (let k = 0; k < 9; k++) { const c = uv[k]; if (!c.z) { ps[k].set(0, 0, 0, 0); continue; } const v = k ? .8 : 1, z = c.y + (k ? c.w : 1) * (c.z + 1.9), d = Math.max(0, -z); ps[k].set(c.x + bb.x * d * d, .42 + bb.y * d * d, z, (k ? .42 : .17) * w * v * (z > 7 ? 0 : 1)); } }
   stepSparks(dt); G.glitch = (G.glitch || 0) * Math.exp(-dt * 4.5); R.fu.uGlitch.value = G.glitch; G.hit *= Math.exp(-dt * 4); R.fu.uHit.value = G.hit; u.uTime.value = G.t % 1000; u.uDist.value = odo % 16384; u.uSpeed.value = G.mode === 'title' || G.mode === 'over' ? 0 : clamp((G.v - 60) / 300, 0, 1);
@@ -174,7 +173,7 @@ function step(dt) {
   cam.lookAt(G.x * .88, por ? .9 : 1.1, -9); cam.rotation.z -= G.steer * .022; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const vp = new T.Vector3(b * 22500, 1 + u.uBend.value.y * 22500, -150).project(cam); R.fu.uVP.value.set(vp.x * .5 + .5, vp.y * .5 + .5);
   // 소리: 가상 변속
   const gears = [0, 62, 108, 165, 235, 320, 440]; let g = 1; while (g < 6 && G.v > gears[g]) g++; if (live && g > G.gear) { G.fire = .22; snd.pop(); } G.gear = g; G.fire = Math.max(0, (G.fire || 0) - dt); fire.visible = G.fire > 0 || (G.on && live && Math.sin(G.t * 9) > .2); fire.scale.set(1, 1, .5 + Math.random() * 1.1); const f = (G.v - gears[g - 1] * .55) / (gears[g] - gears[g - 1] * .55); if (G.on) { fire.scale.z *= .62; fire.scale.x = fire.scale.y = .8; } { const hd = [6, 7, 8, 11].includes(u.uS1.value), on = fire.visible || (G.on && live), f = R.fu.uFire.value; if (hd) fire.visible = false; player.updateMatrixWorld(); fire.getWorldPosition(tmpF); f.set(tmpF.x, tmpF.y, tmpF.z, on && hd ? Math.min(1, Math.max(.45, fire.scale.z)) : 0); } snd.update(1100 + 5600 * clamp(f, 0, 1), brake ? 0 : crashing ? 0 : 1, G.v, G.stage, live ? 1 : crashing ? .3 : 0);
-  if (live) { $('dist').textContent = fmt(G.dist); $('kmh').textContent = Math.round(G.v); const s = G.stage, a = STAGES[s].at, z = s < LAST ? STAGES[s + 1].at : TOP; for (let k = 0; k <= LAST; k++) bars[k].style.transform = `scaleX(${k < s ? 1 : k > s ? 0 : clamp((G.v - a) / (z - a), .04, 1)})`; $('nx').textContent = s < LAST ? `다음 그래픽까지 ${Math.max(0, Math.ceil(z - G.v))} km/h` : `최고 화질 ${R.main.width}×${R.main.height}`; $('bk').classList.toggle('on', brake); $('cl').style.transform = `scaleX(${G.on ? 1 : clamp(G.clean / CLEAN, 0, 1)})`; }
+  if (live) { $('dist').textContent = fmt(G.dist); $('kmh').textContent = Math.round(G.v); const s = G.stage, a = STAGES[s].at, z = s < LAST ? STAGES[s + 1].at : TOP; for (let k = 0; k <= LAST; k++) bars[k].style.transform = `scaleX(${k < s ? 1 : k > s ? 0 : clamp((G.v - a) / (z - a), .04, 1)})`; $('nx').textContent = s < LAST ? `다음 그래픽까지 ${Math.max(0, Math.ceil(z - G.v))} km/h` : `최고 화질 ${R.main.width}×${R.main.height}${tune.fps ? ` · 초당 ${tune.fps}장` : ''}`; $('bk').classList.toggle('on', brake); $('cl').style.transform = `scaleX(${G.on ? 1 : clamp(G.clean / CLEAN, 0, 1)})`; }
 }
 
 /* ---------- 버튼과 반복 ---------- */
@@ -186,13 +185,35 @@ if (G.best) $('tbest').textContent = `최고 기록 ${fmt(G.best)}`;
 let tick = 0; function draw() {
   const m = warmQ.length && G.stage >= 1 && ++tick % 20 === 0 ? warmQ.shift() : null; if (m) { m.visible = true; R.warm = m.children[0]; } R.render(); if (m) { R.warm = null; m.userData.ready = true; if (spare.includes(m)) m.visible = false; }
 }
-let last = 0, slow = 0, cnt = 0, worst = 0;
+/* ---------- 화질 자동 조절 ---------- */
+// 가볍게 시작해서, 여유가 있으면 해상도를 올리고 버거우면 내린다. 찾아낸 값은 저장해 두고 다음에 그대로 시작한다
+const QM = ['자동', '부드럽게', '최고'], tune = { mode: clamp(+store.get('sketchrun.qm') || 0, 0, 2), t: [], sum: 0, good: 0, upAt: -9, ceil: [9, 9], lock: [false, false], from: [1, 0], bad: 0, dud: 0, was: 0, fps: 0 };
+function quality(save) {
+  if (tune.mode === 1) { R.q = .72; R.qU = .33; R.eco = 1; } else if (tune.mode === 2) { R.q = R.qU = 1; R.eco = 0; } else if (!save) { const [a, b, e] = (store.get('sketchrun.q2') || '').split(',').map(Number); R.q = a >= .45 && a <= 1 ? a : 1; R.qU = b >= .26 && b <= 1 ? b : R.coarse ? .5 : .55; R.eco = e > 0 && e < 3 ? e : 0; }
+  Object.assign(tune, { good: 0, bad: 0, dud: 0, was: 0, ceil: [9, 9], lock: [false, false] }); if (save) store.set('sketchrun.qm', String(tune.mode)); R.resize(); $('qual').textContent = `화질 ${QM[tune.mode]}`;
+}
+function adapt(raw) {
+  if (raw > .5 || G.mode !== 'play' || G.wave < 760) { tune.t.length = tune.sum = 0; return; } // 멈췄다 돌아온 순간과 단계가 바뀌는 순간은 재지 않는다
+  tune.t.push(raw); tune.sum += raw; if (tune.sum < .5 || tune.t.length < 5) return;
+  const a = tune.t.sort((x, y) => x - y), n = Math.max(3, Math.floor(a.length * .88)); let avg = 0; for (let k = 0; k < n; k++) avg += a[k] / n; tune.fps = Math.round(a.length / tune.sum); tune.t = []; tune.sum = 0; if (tune.mode) return;
+  const U = R.ultra ? 1 : 0, key = U ? 'qU' : 'q', q = R[key], min = U ? .26 : .45, now = G.t; let ch = false;
+  if (avg > .0192) { tune.good = 0; if (++tune.bad < 2 && avg < .028) return; tune.bad = 0;
+    if (tune.lock[U]) return; if (tune.was && avg > tune.was * .93) tune.dud++; else { tune.dud = 0; tune.from = [q, R.eco]; } tune.was = avg;
+    if (tune.dud > 1) { tune.lock[U] = true; R[key] = tune.from[0] * .9; R.eco = Math.min(1, tune.from[1]); R.resize(); return; } // 줄여도 빨라지지 않는 기기(절전 모드 등)는 흐리게 만들지 않고 되돌린다
+    if (now - tune.upAt < 6) tune.ceil[U] = q * .95;
+    const cut = clamp(Math.sqrt(.0158 / avg), .62, .93);
+    if (R.eco < 1 && (q < (U ? .5 : .85) || avg > .03)) { R.eco = 1; ch = true; } else if (R.eco < 2 && q <= (U ? .34 : .62)) { R.eco = 2; ch = true; }
+    if (q > min) { R[key] = Math.max(min, q * cut); ch = true; }
+  } else { tune.bad = 0; tune.was = 0; if (avg < .0174 && ++tune.good >= 8 && q < 1 && q * 1.12 < tune.ceil[U]) { tune.good = 0; tune.upAt = now; R[key] = Math.min(1, q * 1.12); ch = true; } }
+  if (ch) { R.resize(); store.set('sketchrun.q2', [R.q.toFixed(3), R.qU.toFixed(3), R.eco].join()); }
+}
+$('qual').onclick = () => { tune.mode = (tune.mode + 1) % 3; quality(true); if (!tune.mode) quality(); }; quality();
+let last = 0;
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (G.manual) return;
-  if (G.mode !== 'pause') { let dt = Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); if (R.wantSky && !R.skyReady) R.bakeSky(1); draw(); }
-  // 느린 기기에서는 해상도를 낮춘다
-  if (raw < 1 && G.mode === 'play') { slow += raw; worst = Math.max(worst, raw); if (++cnt === (R.ultra ? 20 : 45)) { const avg = (slow - worst) / (cnt - 1), cut = clamp(Math.sqrt(.0175 / avg), .62, .9); // 한 번 튄 프레임은 빼고, 느린 만큼 한 번에 줄인다
-      if (avg > .0235 && R.ultra && (R.qU > .3 || !R.noEnv)) { if (R.qU <= .55) { R.noEnv = true; R.far = 230; } R.qU = Math.max(.28, R.qU * cut); R.resize(); } else if (avg > .0235 && R.q > .5) { R.q = Math.max(.45, R.q * cut); R.qU = Math.min(R.qU, R.q); if (R.q < .65) { R.noRefl = true; R.far = 230; } R.resize(); } slow = cnt = worst = 0; } }
+  if (G.mode !== 'pause') { let dt = Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); if (!R.skyReady) R.bakeSky(1); draw(); } // 최고 단계의 하늘은 시작 화면에서부터 조금씩 그려 둔다
+  adapt(raw);
 }
 document.body.dataset.stage = 0; ui(); requestAnimationFrame(t => { last = t; frame(t); });
-window.game = { STAGES, obst, G, R, step, begin, setStage, pool, chunks, spare, warmQ, draw };
+window.game = { STAGES, obst, G, R, step, begin, setStage, pool, chunks, spare, warmQ, draw, adapt, tune, quality };
+R.prepare().catch(e => console.warn(e));
