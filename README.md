@@ -13,5 +13,5 @@
 - 4K와 리얼 단계는 PC에서 긴 변 3840픽셀, 휴대폰에서 화면 원래 해상도로 그리고, 기기가 버거우면 해상도를 스스로 낮춥니다.
 - 조작: 좌우로 밀기 또는 기울이기로 조향, 가만히 누르면 브레이크. 키보드는 방향키와 스페이스, P는 일시정지.
 - 실행: `python3 -m http.server` 후 `/race/` 열기. 빌드 과정은 없습니다. 휴대폰 기울기는 https에서만 됩니다.
-- 난이도와 단계별 속도는 `race/game.js` 위쪽의 조정값, 화풍은 `race/shaders.js`, 거리는 `race/world.js`, 정밀 차량은 `race/cars.js`에 있습니다.
+- 난이도와 단계별 속도는 `race/game.js` 위쪽의 조정값, 화풍은 `race/shaders.js`, 거리는 `race/world.js`, 간판·사람·신호등·육교 같은 거리 소품은 `race/street.js`, 정밀 차량은 `race/cars.js`에 있습니다.
 - 엔진 소리는 이 저장소의 V8 물리 계산 합성기(C)를 씁니다. 3D 라이브러리는 three.js r170(MIT), 픽셀 글꼴은 Galmuri(OFL)입니다.
