@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>거꾸로 커피</title>
+<meta name="claude:search" content="캡슐 커피를 얼음물 컵에 부어 섞는 유체 시뮬레이션 게임. 어디에 얼마나 부을지 정해 주문을 맞추고, 시간을 되감아 퍼진 커피를 캡슐로 되돌린다. 되감는 속도를 0.1배에서 10배까지 조절한다. 회색 석재 카운터 위의 투명 컵을 비스듬히 내려다보는 화면. Coffee pouring fluid simulation, time rewind game.">
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Gothic+A1:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--roast:#24110a;--roast2:#3d2013;--amber:#f0a040;--milk:#fbf3e6;--dim:#cdb39d;--paper:#fffdf8;--ink:#24110a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#a9a8a8;color:var(--ink);font:16px/1.45 "Gothic A1",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+h1,h2,b,button,output{font-family:"Do Hyeon","Gothic A1",sans-serif;font-weight:400}
+#scene{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
+#scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#scene:focus-visible{outline:3px solid var(--amber);outline-offset:-3px}
+button{font-size:18px;min-height:44px;border:0;border-radius:10px;padding:0 16px;background:var(--roast2);color:var(--milk);cursor:pointer;white-space:nowrap}
+button:hover{filter:brightness(1.15)}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#ticket{position:absolute;left:20px;top:0;width:272px;background:var(--paper);padding:14px 16px 16px;box-shadow:0 10px 24px #0004;touch-action:auto;cursor:default}
+#ticket::after{content:"";position:absolute;left:0;right:0;bottom:-7px;height:8px;background:linear-gradient(135deg,var(--paper) 50%,#0000 50%) 0 0/12px 8px,linear-gradient(225deg,var(--paper) 50%,#0000 50%) 0 0/12px 8px}
+#ticket header{display:flex;align-items:center;justify-content:space-between;margin:0 -8px}
+#ticket header button{background:none;color:var(--ink);padding:0;width:44px;font-size:24px}
+#ticket h1{font-size:16px;margin:0}
+#ticket h2{font-size:27px;line-height:1.1;margin:2px 0 4px}
+#ticket p{margin:0 0 10px;font-size:15px}
+.goal{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:8px}
+.goal b{font-size:18px}
+.track{grid-column:1/-1;position:relative;height:10px;background:#eaddcb;border-radius:5px;margin-top:2px}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:#7a3f1c}
+.track u{position:absolute;top:-3px;bottom:-3px;border:2px solid var(--ink);border-radius:5px}
+.ok b{color:#a34700}.ok b::after{content:" ✓"}
+#hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--roast);color:var(--milk);padding:8px 16px;border-radius:20px;font-size:15px;pointer-events:none;transition:opacity .3s;width:max-content;max-width:92%;text-align:center}
+#result{position:absolute;inset:0;margin:auto;width:min(340px,90%);height:max-content;background:var(--paper);border:0;padding:24px;text-align:center;box-shadow:0 20px 60px #0007;color:var(--ink);touch-action:auto;cursor:default}
+#result[hidden]{display:none}
+#result b{display:block;font-size:76px;line-height:1}
+#result h2{font-size:28px;margin:0}
+#result p{margin:8px 0 18px}
+#result button{width:100%;margin-top:8px}
+#stars{font-size:34px;color:#d97a12;letter-spacing:4px}
+#next{background:var(--amber);color:var(--ink)}
+#desk{background:var(--roast);color:var(--milk);padding:12px max(16px,calc(50% - 560px)) 14px}
+#tl{display:block;width:100%;height:46px;touch-action:none;cursor:ew-resize;border-radius:8px}
+#row{display:grid;grid-template-columns:auto minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px 24px;align-items:center;margin-top:10px}
+.set{display:flex;gap:8px}
+#rew{background:var(--amber);color:var(--ink);min-width:134px}
+#rew[aria-pressed=true]{background:#fff}
+#play{min-width:112px}
+#serve{background:var(--milk);color:var(--ink)}
+label{display:block;font-size:15px}
+label span{display:flex;justify-content:space-between;align-items:baseline}
+output{font-size:22px;color:var(--amber);line-height:1.1}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;margin:0;background:none;cursor:pointer;display:block}
+input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:#6b4029}
+input::-moz-range-track{height:8px;border-radius:4px;background:#6b4029}
+input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--amber);margin-top:-9px;border:3px solid var(--milk)}
+input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--amber);border:3px solid var(--milk)}
+@media(max-width:860px){
+ #row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 18px}
+ .set button{flex:1;padding:0 6px;min-width:0!important}
+ .set:first-child{grid-row:1}.set:last-child{grid-row:1;grid-column:2}
+ #desk{padding:8px 16px 10px}#tl{height:40px}
+}
+@media(max-width:620px){
+ #ticket{left:0;right:0;width:auto;padding:0 16px 8px}
+ #ticket header{height:40px}#ticket h2{font-size:22px;display:inline}#ticket p{font-size:14px;margin:0}
+ #goals{display:grid;grid-template-columns:1fr 1fr;gap:16px}#goals:has(>:only-child){grid-template-columns:1fr}
+ .goal{margin-top:2px;font-size:14px}.goal b{font-size:16px}
+}
+@media(max-width:420px){.set{gap:6px}.set button{font-size:16px}#row{gap:6px 12px}}
+</style>
+</head>
+<body>
+<main id="scene" tabindex="0" aria-label="커피 컵. 화살표 키로 캡슐을 옮기고 스페이스 키로 붓습니다">
+ <canvas id="gl"></canvas><canvas id="over"></canvas>
+ <section id="ticket">
+  <header><button id="prevO" aria-label="이전 주문">‹</button><h1 id="no"></h1><button id="nextO" aria-label="다음 주문">›</button></header>
+  <h2 id="oname"></h2><p id="odesc"></p><div id="goals"></div>
+ </section>
+ <div id="hint" role="status"></div>
+ <section id="result" hidden><h2 id="rname"></h2><div id="stars"></div><b id="score"></b><p id="rmsg"></p>
+  <button id="next">다음 주문</button><button id="again">이 컵으로 돌아가 시간 되감기</button></section>
+</main>
+<footer id="desk">
+ <canvas id="tl" aria-label="시간 막대. 끌어서 원하는 순간으로 이동"></canvas>
+ <div id="row">
+  <div class="set"><button id="rew" aria-pressed="false">되감기</button><button id="play">멈춤</button></div>
+  <label for="speed"><span>시간 역행 속도 <output id="speedO"></output></span><input id="speed" type="range" min="-1" max="1" step="0.01" value="0"></label>
+  <label for="flow"><span>물줄기 굵기 <output id="flowO"></output></span><input id="flow" type="range" min="2" max="16" step="0.5" value="7"></label>
+  <div class="set"><button id="fresh">새 컵</button><button id="serve">서빙하기</button></div>
+ </div>
+</footer>
+<script>
+{
+const $=i=>document.getElementById(i), clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), mix=(a,b,f)=>a+(b-a)*f;
+const scene=$('scene'),cv=$('gl'),ov=$('over'),c2=ov.getContext('2d'),tl=$('tl'),ct=tl.getContext('2d');
+
+/* ---------- 상수 ---------- */
+const HZ=60, DT=1/HZ, CAP=100, MAXT=180, FALL=.32, SPOUT=.62, B=1.05;
+const small=Math.min(screen.width,screen.height)<700;
+const N=small?320:448, NV=small?128:176, HV=96, FRAMES=small?320:352, PER=176;
+// 커피 1ml가 컵 전체에 고르게 퍼졌을 때의 농도
+const PER_ML=.55/40;
+
+/* ---------- WebGL ---------- */
+const gl=cv.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
+const ok=gl&&(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'));
+if(!ok){$('hint').textContent='이 브라우저는 WebGL2 그래픽을 지원하지 않아 게임을 실행할 수 없어요.';throw new Error('WebGL2 unavailable')}
+const HEAD=`#version 300 es
+precision highp float;precision highp sampler2DArray;
+#define B ${B}
+#define R .97
+in vec2 uv;
+`;
+const VS=`#version 300 es
+in vec2 a;out vec2 uv;void main(){uv=a*.5+.5;gl_Position=vec4(a,0,1);}`;
+function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)&&!gl.isContextLost())throw new Error(gl.getShaderInfoLog(s));return s}
+function prog(fs){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,VS));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,HEAD+fs));
+ gl.bindAttribLocation(p,0,'a');gl.linkProgram(p);
+ const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS)||0;
+ for(let i=0;i<n;i++){const q=gl.getActiveUniform(p,i);u[q.name]={l:gl.getUniformLocation(p,q.name),t:q.type}}
+ return {p,u}}
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+
+function tex(w,h,int,fmt,type,filter=gl.LINEAR){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+ gl.texImage2D(gl.TEXTURE_2D,0,int,w,h,0,fmt,type,null);
+ for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,filter],[gl.TEXTURE_MAG_FILTER,filter],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+ return t}
+function target(w,h,n=1,int=gl.RGBA16F,fmt=gl.RGBA,type=gl.HALF_FLOAT,filter=gl.LINEAR){
+ const f=gl.createFramebuffer(),t=[];gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+ for(let i=0;i<n;i++){t.push(tex(w,h,int,fmt,type,filter));gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t[i],0)}
+ gl.drawBuffers(t.map((_,i)=>gl.COLOR_ATTACHMENT0+i));gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+ return {f,t,w,h}}
+const pair=(w,h)=>{let a=target(w,h),b=target(w,h);return {get r(){return a},get w(){return b},swap(){[a,b]=[b,a]}}};
+function draw(p,out,set){gl.useProgram(p.p);
+ if(out){gl.bindFramebuffer(gl.FRAMEBUFFER,out.f);gl.viewport(0,0,out.w,out.h)}else{gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height)}
+ let unit=0;
+ for(const k in set){const q=p.u[k];if(!q)continue;const v=set[k];
+  if(q.t===gl.SAMPLER_2D||q.t===gl.SAMPLER_2D_ARRAY){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(q.t===gl.SAMPLER_2D?gl.TEXTURE_2D:gl.TEXTURE_2D_ARRAY,v);gl.uniform1i(q.l,unit++)}
+  else if(q.t===gl.FLOAT)gl.uniform1f(q.l,v);
+  else if(q.t===gl.FLOAT_VEC2)gl.uniform2f(q.l,...v);
+  else if(q.t===gl.FLOAT_VEC3)gl.uniform3f(q.l,...v);
+  else gl.uniform4f(q.l,...v)}
+ gl.drawArrays(gl.TRIANGLES,0,3)}
+
+/* ---------- 셰이더: 얼음과 컵 (한 번만 그림) ---------- */
+const SDF=`
+float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float h3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+ return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
+  mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){return ns(p)*.5+ns(p*2.03)*.27+ns(p*4.1)*.15+ns(p*8.3)*.08;}
+vec2 vor(vec2 p){vec2 n=floor(p),f=fract(p);float a=9.,b=9.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j);
+ vec2 r=g+vec2(h1(n+g),h1(n+g+17.3))-f;float d=dot(r,r);if(d<a){b=a;a=d;}else if(d<b)b=d;}return sqrt(vec2(a,b));}
+float lump(vec3 p,vec3 c,vec3 s,vec3 r,float hole){p-=c;
+ float a=cos(r.x),b=sin(r.x);p.xz=mat2(a,b,-b,a)*p.xz;a=cos(r.y);b=sin(r.y);p.xy=mat2(a,b,-b,a)*p.xy;a=cos(r.z);b=sin(r.z);p.yz=mat2(a,b,-b,a)*p.yz;
+ vec3 q=abs(p)-s*.42;float box=length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-.58*min(s.x,min(s.y,s.z));
+ if(hole>0.)box=-min(-box,length(p-vec3(0,s.y*1.05,0))-hole)*.9;
+ return box+.02*(ns(p*7.+c*9.)-.5)+.008*(ns(p*21.)-.5);}
+float ice(vec3 p){float d=9.;
+ d=min(d,lump(p,vec3(-.63,-.04,-.12),vec3(.31,.22,.28),vec3(.4,.15,.1),0.));
+ d=min(d,lump(p,vec3(-.20,-.05,-.63),vec3(.33,.21,.27),vec3(-.3,-.1,.12),0.));
+ d=min(d,lump(p,vec3(.42,-.03,-.52),vec3(.27,.23,.29),vec3(.8,.1,-.12),0.));
+ d=min(d,lump(p,vec3(.33,-.08,-.03),vec3(.25,.19,.23),vec3(.25,-.2,.1),0.));
+ d=min(d,lump(p,vec3(.75,-.05,.10),vec3(.22,.21,.27),vec3(-.2,-.15,0.),0.));
+ d=min(d,lump(p,vec3(.50,-.02,.56),vec3(.29,.24,.27),vec3(.6,.12,.2),.15));
+ d=min(d,lump(p,vec3(-.07,-.03,.65),vec3(.31,.23,.27),vec3(.1,-.05,.15),0.));
+ d=min(d,lump(p,vec3(-.60,-.06,.47),vec3(.27,.20,.26),vec3(-.7,.1,.05),0.));
+ d=min(d,lump(p,vec3(-.10,-.62,.05),vec3(.36,.28,.33),vec3(.9,.3,.2),0.));
+ d=min(d,lump(p,vec3(.52,-.70,.25),vec3(.32,.26,.33),vec3(.2,-.3,.2),0.));
+ d=min(d,lump(p,vec3(-.52,-.72,-.25),vec3(.32,.26,.33),vec3(.5,.2,-.2),0.));
+ return d;}
+vec3 nor(vec3 p){vec2 e=vec2(.004,0);return normalize(vec3(ice(p+e.xyy)-ice(p-e.xyy),ice(p+e.yxy)-ice(p-e.yxy),ice(p+e.yyx)-ice(p-e.yyx)));}
+`;
+const P={};
+// 위에서 내려다본 얼음 높이: 시뮬레이션에서 커피가 흘러내리는 경사로 쓰인다
+P.height=prog(SDF+`out vec4 o;void main(){vec2 x=(uv*2.-1.)*B;float y=.35;for(int i=0;i<40;i++){float d=ice(vec3(x.x,y,x.y));if(d<.002||y<-.1)break;y-=max(d*.8,.003);}
+ o=vec4(smoothstep(-.06,.16,y),0,0,1);}`);
+P.slope=prog(`uniform sampler2D h;uniform float px;out vec4 o;
+float H(vec2 d){float s=0.,w=0.;for(int j=-3;j<=3;j++)for(int i=-3;i<=3;i++){float g=exp(-float(i*i+j*j)*.16);s+=g*texture(h,uv+(d+vec2(i,j)*1.6)*px).r;w+=g;}return s/w;}
+void main(){float c=H(vec2(0)),l=H(vec2(-1.5,0)),r=H(vec2(1.5,0)),b=H(vec2(0,-1.5)),t=H(vec2(0,1.5));float w=3.*px*2.*B;
+ o=vec4(c,(r-l)/w,(t-b)/w,(l+r+b+t-4.*c)/(w*w*.25));}`);
+P.scene=prog(SDF+`uniform vec3 E,F,U;uniform vec4 cam;
+layout(location=0)out vec4 g0;layout(location=1)out vec4 g1;layout(location=2)out vec4 g2;
+const vec3 L=normalize(vec3(-.55,1.,-.42));const float BOT=-1.45,RIM=.25;
+float rc(float y){return .99+.17*y;}
+vec2 cone(vec3 o,vec3 d){float k=.17,m=.99+k*o.y;float a=dot(d.xz,d.xz)-k*k*d.y*d.y,b=dot(o.xz,d.xz)-m*k*d.y,c=dot(o.xz,o.xz)-m*m,q=b*b-a*c;
+ if(q<0.)return vec2(-1);q=sqrt(q);return vec2(-b-q,-b+q)/a;}
+vec3 iceCol(vec3 p,vec3 n,vec3 d,out float crack){
+ float f=fbm(p*5.),fr=pow(1.-max(dot(n,-d),0.),2.5);
+ vec2 v=vor(p.xz*13.+f*2.5+p.y*3.);float cr=smoothstep(.13,.0,v.y-v.x);
+ float bub=smoothstep(.62,.8,ns(p*46.))*.5;
+ float dif=.5+.5*dot(n,L);crack=cr*.8+bub*.7;
+ vec3 c=mix(vec3(.55,.52,.47),vec3(.93,.91,.87),dif*dif);
+ c*=.80+.36*f;c=mix(c,vec3(.98,.98,.97),cr*.28+bub*.25);c=mix(c,vec3(.45,.43,.40),fr*.45);
+ return c;}
+void main(){vec2 s=(gl_FragCoord.xy-cam.xy)/cam.z;vec3 rt=normalize(cross(F,U)),up=cross(rt,F);vec3 d=normalize(F+rt*s.x+up*s.y);
+ float tw=-E.y/d.y;vec3 w=E+d*tw;vec2 c=cone(E,d);
+ float mat=0.,t=0.;vec3 col;vec2 ds=vec2(0);vec3 n=vec3(0,1,0);float ex=0.,film=0.;vec2 sf=vec2(0);
+ bool inCup=length(w.xz)<rc(0.);
+ float ti=(.34-E.y)/d.y;bool hit=false;
+ if(length((E+d*ti).xz)<1.3){t=ti;for(int i=0;i<90;i++){vec3 p=E+d*t;float q=ice(p);if(q<.0015){hit=true;break;}t+=q*.8;if(t>tw)break;}}
+ if(hit&&t<tw&&inCup){vec3 p=E+d*t;n=nor(p);mat=2.;col=iceCol(p,n,d,film);sf=p.xz;ds=p.xz*.95;
+  col*=.72+.28*smoothstep(0.,.12,p.y);
+  vec3 h=normalize(L-d);ex=pow(max(dot(n,h),0.),70.)*.42+pow(max(dot(n,h),0.),9.)*.05;}
+ else if(inCup){mat=1.;sf=w.xz;vec3 r=refract(d,vec3(0,1,0),.75);float q=0.;bool u=false;
+  vec3 p=w;for(int i=0;i<60;i++){float z=ice(p);if(z<.003){u=true;break;}q+=max(z*.85,.004);p=w+r*q;if(p.y<BOT||length(p.xz)>rc(p.y))break;}
+  if(!u){float lo=max(q-.4,0.),hi=q;for(int i=0;i<12;i++){float k=(lo+hi)*.5;vec3 z=w+r*k;if(z.y<BOT||length(z.xz)>rc(z.y))hi=k;else lo=k;}p=w+r*hi;}
+  float dep=clamp(-p.y,0.,1.4);
+  if(u){vec3 m=nor(p);float fl;col=iceCol(p,m,r,fl)*mix(.95,.70,smoothstep(0.,1.,dep));}
+  else col=mix(vec3(.72,.70,.65),vec3(.52,.50,.46),smoothstep(.2,1.4,dep))*(.86+.3*fbm(p*3.));
+  col*=mix(vec3(1),vec3(.93,.95,.93),dep);
+  ds=(w+r*.24/-r.y).xz;ex=dep;}
+ else{
+  bool side=false;if(c.x>0.){vec3 p=E+d*c.x;if(p.y<0.&&p.y>BOT){side=true;mat=3.;n=normalize(vec3(p.x,-.17,p.z));
+   float f=fbm(p*vec3(3.6,4.2,3.6)+3.),g=fbm(p*vec3(8.));
+   col=mix(vec3(.66,.64,.59),vec3(.82,.80,.75),smoothstep(.35,.65,f))*(.88+.2*g);
+   float k=max(dot(n,-d),0.);col*=.60+.40*smoothstep(0.,.55,k);col*=mix(.62,1.,smoothstep(BOT,-.1,p.y));
+   ds=p.xz*.93;sf=ds;ex=pow(1.-k,3.)*.35+.3*smoothstep(.965,.99,dot(normalize(p.xz),normalize(vec2(-.42,.9))));ex+=.14*smoothstep(.985,.998,dot(normalize(p.xz),normalize(vec2(.55,.83))));}}
+  if(!side){vec3 p=E+d*((BOT-E.y)/d.y);vec2 x=p.xz;
+   float g=fbm(vec3(x*2.2,1.));col=vec3(.60,.605,.615)*(.92+.16*g);
+   for(int i=0;i<3;i++){float sc=16.*pow(1.9,float(i));vec2 v=vor(x*sc);float id=h1(floor(x*sc+v));float m=smoothstep(.30,.18,v.x);
+    float r=h1(floor(x*sc)+3.7);col=mix(col,r<.33?vec3(.36,.36,.38):r<.7?vec3(.83,.83,.82):vec3(.66,.60,.54),m*(r<.8?.36:.1));}
+   vec2 so=x-vec2(.42,.34);float shd=smoothstep(1.55,.55,length(so*vec2(.9,1.)));col*=1.-.55*shd;
+   col*=1.-.5*smoothstep(1.05,.72,length(x));
+   col+=vec3(.20,.19,.16)*smoothstep(.16,.0,abs(length(x-vec2(.62,.5))-.75+.1*g))*shd;
+   col*=1.12-.10*length(s*vec2(.8,1.1));}}
+ // 투명 컵의 벽과 테두리
+ for(int i=0;i<2;i++){float q=i==0?c.x:c.y;if(q<0.)continue;vec3 p=E+d*q;if(p.y>.0&&p.y<RIM){vec3 m=normalize(vec3(p.x,-.17,p.z));float k=abs(dot(m,d));
+  float a=.07+.5*pow(1.-k,4.)+.05*sin(p.y*150.)*step(.12,p.y);float gl=smoothstep(.93,1.,dot(normalize(p.xz),normalize(vec2(-.75,-.6))*(i==0?-1.:1.)));
+  if(i==0||mat!=2.||q<t)col=mix(col,vec3(.93,.95,.97),a+gl*.35);}}
+ {float tr=(RIM-E.y)/d.y;vec2 x=(E+d*tr).xz;float r=length(x)-rc(RIM)-.035;float a=smoothstep(.052,.044,abs(r));
+  float sh=.62+.3*smoothstep(-.04,.0,r)-.32*smoothstep(.012,.045,r)+.5*smoothstep(.014,.0,abs(r+.012))*(.35+.65*pow(abs(dot(normalize(x),normalize(vec2(-.6,-.8)))),3.));
+  if(a>0.){col=mix(col,mix(col*.75,vec3(1.),.45)*sh+.05,a*.92);mat=mix(mat,mat==0.?0.:mat,a);film*=1.-a;if(mat==1.)n.x=1.-a;if(a>.5&&mat!=0.){mat=4.;ex=0.;}}}
+ g0=vec4(sf,film,mat);g1=vec4(col,ex);g2=vec4(ds,n.x,n.z);}`);
+
+/* ---------- 셰이더: 유체 ---------- */
+const FL=`
+vec2 X(){return (uv*2.-1.)*B;}
+float wall(vec2 x){return smoothstep(R+.012,R-.012,length(x));}
+vec2 curl(vec2 x,float t){ // 잔잔한 대류
+ vec2 v=vec2(0);
+ v+=vec2(-1.1,2.3)*cos(dot(x,vec2(2.3,1.1))+t*.31);
+ v+=vec2(-3.1,-1.7)*cos(dot(x,vec2(-1.7,3.1))-t*.23+1.7)*.8;
+ v+=vec2(-4.7,4.1)*cos(dot(x,vec2(4.1,4.7))+t*.41+.6)*.42;
+ v+=vec2(-5.9,-5.3)*cos(dot(x,vec2(-5.3,5.9))-t*.37+4.1)*.34;
+ return v*.25;}
+float psi(vec2 x,float t){return .25*(sin(dot(x,vec2(2.3,1.1))+t*.31)+sin(dot(x,vec2(-1.7,3.1))-t*.23+1.7)*.8
+ +sin(dot(x,vec2(4.1,4.7))+t*.41+.6)*.42+sin(dot(x,vec2(-5.3,5.9))-t*.37+4.1)*.34);}
+vec2 conv(vec2 x,float k,vec2 c,float t){ // 컵 벽을 뚫지 않고 벽을 따라 도는 대류
+ float q=min(dot(x,x)/(R*R),1.),w=1.-q*q*q;vec2 g=-6.*q*q*x/(R*R);
+ return w*curl(x*k+c,t)+psi(x*k+c,t)/k*vec2(-g.y,g.x);}
+vec4 cub(sampler2D s,vec2 u,float n){ // 가느다란 줄기를 살리는 Catmull-Rom 샘플링
+ vec2 p=u*n,c=floor(p-.5)+.5,f=p-c,w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2;
+ vec2 a=(c-1.)/n,b=(c+w2/w)/n,e=(c+2.)/n;
+ vec4 r=texture(s,vec2(b.x,a.y))*w.x*w0.y+texture(s,vec2(a.x,b.y))*w0.x*w.y+texture(s,b)*w.x*w.y+texture(s,vec2(e.x,b.y))*w3.x*w.y+texture(s,vec2(b.x,e.y))*w.x*w3.y;
+ return r/(w.x*w0.y+w0.x*w.y+w.x*w.y+w3.x*w.y+w.x*w3.y);}
+`;
+P.vel=prog(FL+`uniform sampler2D v,s,h;uniform float dt,t,px;uniform vec4 src;out vec4 o;
+float W(vec2 d){vec2 e=vec2(px,0),u=uv+d*px;return texture(v,u+e.xy).y-texture(v,u-e.xy).y-texture(v,u+e.yx).x+texture(v,u-e.yx).x;}
+void main(){vec2 x=X();vec2 a=texture(v,uv).xy;vec2 q=texture(v,uv-a*dt/(2.*B)).xy;
+ vec4 g=texture(h,uv);float S=min(texture(s,uv).r,4.);
+ vec2 g2=vec2(abs(W(vec2(0,1)))-abs(W(vec2(0,-1))),abs(W(vec2(1,0)))-abs(W(vec2(-1,0))));
+ float w=W(vec2(0));q+=dt*2.6*g2/(length(g2)+.004)*vec2(1,-1)*w;
+ vec2 c=curl(x,t);
+ q+=dt*(c*.055+S*.16*curl(x*2.3+7.,t*1.9)+S*.05*curl(x*4.6-3.,-t*2.3));
+ vec2 r=x-src.xy;float G=exp(-dot(r,r)/(2.*src.z*src.z));
+ q+=dt*src.w*G*vec2(sin(t*2.7),cos(t*3.9))*2.5;
+ q*=exp(-dt*(.55+7.*smoothstep(.25,.9,g.r)));
+ float l=length(q);if(l>1.6)q*=1.6/l;
+ o=vec4(q*wall(x),0,1);}`);
+P.div=prog(FL+`uniform sampler2D v;uniform float px,sink;uniform vec4 src;out vec4 o;void main(){vec2 e=vec2(px,0);
+ float d=(texture(v,uv+e.xy).x-texture(v,uv-e.xy).x+texture(v,uv+e.yx).y-texture(v,uv-e.yx).y)/(4.*px*B);
+ vec2 r=X()-src.xy;d-=src.w*exp(-dot(r,r)/(2.*src.z*src.z))-sink;o=vec4(d*wall(X()),0,0,1);}`);
+P.jac=prog(FL+`uniform sampler2D p,d;uniform float px;out vec4 o;
+float q(vec2 e,float c){vec2 u=uv+e*px;return length((u*2.-1.)*B)>R?c:texture(p,u).r;}
+void main(){float c=texture(p,uv).r;float h=2.*B*px;o=vec4((q(vec2(1,0),c)+q(vec2(-1,0),c)+q(vec2(0,1),c)+q(vec2(0,-1),c)-h*h*texture(d,uv).r)*.25,0,0,1);}`);
+P.grad=prog(FL+`uniform sampler2D p,v;uniform float px;out vec4 o;
+float q(vec2 e,float c){vec2 u=uv+e*px;return length((u*2.-1.)*B)>R?c:texture(p,u).r;}
+void main(){float c=texture(p,uv).r;vec2 g=vec2(q(vec2(1,0),c)-q(vec2(-1,0),c),q(vec2(0,1),c)-q(vec2(0,-1),c))/(4.*B*px);
+ o=vec4((texture(v,uv).xy-g)*wall(X()),0,1);}`);
+// r: 수면 근처의 커피, g: 가라앉은 커피
+P.dye=prog(FL+`uniform sampler2D v,s,h;uniform float dt,t,px,n,keep;uniform vec4 src;out vec4 o;
+void main(){vec2 x=X();vec4 g=texture(h,uv);vec2 a=texture(v,uv).xy;
+ float k=.13;vec2 run=-g.yz*k*smoothstep(0.,.25,g.r+.1);
+ float m=length(run);if(m>.55)run*=.55/m;
+ {float q=length(x);vec2 e=x/max(q,.01);run-=e*max(dot(run,e),0.)*smoothstep(R-.16,R-.03,q);}
+ vec2 us=(a+run+conv(x,1.6,vec2(2),t*.8)*.022)*dt/(2.*B),ud=(a*.55+conv(x,1.2,vec2(-5),-t*.7)*.10)*dt/(2.*B);
+ float S=max(cub(s,uv-us,n).r,0.),D=max(cub(s,uv-ud,n).g,0.);
+ vec2 e=vec2(px,0);vec4 l=texture(s,uv+e.xy)+texture(s,uv-e.xy)+texture(s,uv+e.yx)+texture(s,uv-e.yx);
+ vec2 c=texture(s,uv).rg;S+=(l.r*.25-c.r)*(.035+.12*smoothstep(1.,12.,g.a));D+=(l.g*.25-c.g)*.45;
+ S*=1.+dt*clamp(g.a*k,-4.,1.2);
+ float sink=S*(1.-exp(-dt*(.13+.12*min(S,3.))))*(1.-.75*g.r);S-=sink;D+=sink;
+ float rise=D*(1.-exp(-dt*.012));D-=rise;S+=rise;
+ vec2 r=x-src.xy;S+=src.w*exp(-dot(r,r)/(2.*src.z*src.z));
+ o=vec4(min(vec2(max(S,0.),max(D,0.))*keep,vec2(9.))*wall(x),0,1);}`);
+
+/* ---------- 셰이더: 시간 기록과 재생 ---------- */
+P.enc=prog(FL+`uniform sampler2D s;uniform float seed;out vec4 o;void main(){float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+seed)*43758.5)-.5;
+ o=vec4(sqrt(clamp(texture(s,uv).rg/9.,0.,1.))+j/255.,0,1);}`);
+P.encV=prog(`uniform sampler2D s;out vec4 o;void main(){vec2 v=texture(s,uv).xy/1.6;o=vec4(sign(v)*sqrt(min(abs(v),1.))*.5+.5,0,1);}`);
+P.back=prog(`uniform sampler2DArray a,b,va,vb;uniform float la,lb,f,gap,mode;out vec4 o;
+vec2 V(sampler2DArray s,float l){vec2 q=texture(s,vec3(uv,l)).xy*2.-1.;q=max(abs(q)-.006,0.)*sign(q);return q*abs(q)*1.6;}
+vec2 D(sampler2DArray s,vec2 u,float l){vec2 q=texture(s,vec3(u,l)).rg;return q*q*9.;}
+void main(){vec2 v=mix(V(va,la),V(vb,lb),f);if(mode>.5){o=vec4(v,0,1);return;}
+ vec2 q=v*gap/(2.*B);vec2 A=D(a,uv-q*f,la),C=D(b,uv+q*(1.-f),lb);o=vec4(mix(A,C,f),0,1);}`);
+P.stat=prog(`uniform sampler2D s,h;out vec4 o;void main(){vec2 c=vec2(0);float w=0.;for(int j=0;j<7;j++)for(int i=0;i<7;i++){vec2 u=uv+(vec2(i,j)-3.)/(7.*32.);c+=texture(s,u).rg;w+=texture(h,u).r;}
+ c/=49.;o=vec4(sqrt(min(c/9.,1.)),w/49.,1);}`);
+
+/* ---------- 셰이더: 화면 ---------- */
+P.show=prog(FL+`uniform sampler2D g0,g1,g2,s;uniform float t,n;uniform vec4 land;out vec4 o;
+float wv(vec2 x){float r=length(x-land.xy);return land.w*sin(r*62.-land.z*17.)*exp(-r*6.5)*.012
+ +.0022*(sin(dot(x,vec2(9.,4.))+t*1.3)+sin(dot(x,vec2(-5.,11.))-t*1.7)+.6*sin(dot(x,vec2(17.,-13.))+t*2.1));}
+vec2 dye(vec2 x){return max(cub(s,x/(2.*B)+.5,n).rg,0.);}
+void main(){vec4 a=texture(g0,uv),b=texture(g1,uv),c=texture(g2,uv);vec3 col=b.rgb;float m=floor(a.w+.5);
+ const vec3 K=vec3(.62,1.42,2.95);
+ if(m==0.||m==4.){if(m==4.){vec2 q=dye(a.xy);col*=mix(vec3(1),exp(-K*(q.x+q.y)*.8),.35);}}
+ else if(m==1.){vec2 x=a.xy;float e=.012,h=wv(x);vec2 g=vec2(wv(x+vec2(e,0))-h,wv(x+vec2(0,e))-h)/e;
+  float S=dye(x).x,D=dye(c.xy+g*.35).y;float S2=dye(mix(x,c.xy,.35)+g*.1).x;
+  float th=(S*.75+S2*.75)+D*(.9+.35*b.a);
+  col*=exp(-K*th*1.25);col+=vec3(.20,.075,.012)*th*exp(-th*1.5)*.85;
+  vec2 gs=vec2(dye(x+vec2(e,0)).x-S,dye(x+vec2(0,e)).x-S)/e;gs/=1.+length(gs);
+  vec3 N=normalize(vec3(-g.x*1.6-gs.x*.035,1.,-g.y*1.6-gs.y*.035));
+  vec3 vd=normalize(vec3(x.x,-3.2,x.y-2.7));vec3 r=reflect(vd,N);
+  float win=smoothstep(.10,.0,abs(r.x+.16+x.x*.1)-.05)*smoothstep(.16,.06,abs(r.z+.70)-.02);
+  float fr=.03+.5*pow(1.-max(dot(N,-vd),0.),5.);
+  col+=vec3(1.,.98,.95)*(win*.16+fr*.55)*c.z*1.;
+ if(c.z==0.)col+=vec3(1.,.98,.95)*(win*.16+fr*.55);
+  float ed=smoothstep(.93,.985,length(x));col*=1.-.25*ed;}
+ else if(m==2.){vec2 q=dye(a.xy);float D=dye(c.xy).y;
+  float th=q.x*(.42+.95*a.z)+D*.24*(1.+a.z);
+  col*=exp(-K*th*.85);col+=b.a*vec3(1.,.97,.93)*(.55+.45*exp(-th));}
+ else{vec2 q=dye(a.xy);float th=q.y*1.25+q.x*.5;col*=exp(-K*th*1.1);col+=vec3(.20,.075,.012)*th*exp(-th*1.5)*.6+b.a;}
+ col=mix(col,col*col*(3.-2.*col),.28);
+ o=vec4(col,1);}`);
+
+/* ---------- 텍스처 ---------- */
+const vel=pair(NV,NV),pre=pair(NV,NV),dye=pair(N,N),div=target(NV,NV),hm=target(256,256),slope=target(256,256),shown=target(N,N),
+ stat=target(32,32,1,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.NEAREST);
+draw(P.height,hm,{});draw(P.slope,slope,{h:hm.t[0],px:1/256});
+const wipe=(...a)=>{for(const q of a){gl.bindFramebuffer(gl.FRAMEBUFFER,q.f);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT)}};
+const banks=[];
+for(let i=0;i<Math.ceil(FRAMES/PER);i++){const mk=(w)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.RG8,w,w,PER);
+  for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,k,v);return t};
+ banks.push({d:mk(N),v:mk(HV)})}
+const layerFb=gl.createFramebuffer();
+const layer=(t,l,w)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,layerFb);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,t,0,l);return {f:layerFb,w,h:w}};
+
+/* ---------- 시간 ---------- */
+// log는 1/60초마다 캡슐의 위치·유량·남은 양을 적고, frames는 커피가 퍼진 모습을 적는다.
+let mode='live',log=[],t=0,frames=[],free=[],gapMin=1/14,rate=0,phase=0,tilt=0,speedNow=0,keep=1,lastPour=0;
+let aim={x:-.05,z:.05},pos={x:-.05,z:.05},pressing=false,spaceDown=false,touched=false,m={ev:0,left:.5,mid:.2,ml:0};
+const idle=()=>({x:pos.x,z:pos.z,e:0,w:0,used:0,tilt});
+function at(time){ // 어느 순간이든 기록에서 바로 꺼낸다
+ if(time<0||!log.length)return time<0&&log.length?{...log[0],e:0,used:0}:idle();
+ const f=Math.min(time*HZ,log.length-1),i=Math.floor(f),a=log[i],b=log[Math.min(i+1,log.length-1)],k=f-i;
+ return {x:mix(a.x,b.x,k),z:mix(a.z,b.z,k),e:mix(a.e,b.e,k),used:mix(a.used,b.used,k),tilt:mix(a.tilt,b.tilt,k)}}
+const head=()=>log.length/HZ;
+function record(){
+ if(!free.length){ // 가득 차면 한 장 걸러 비워 전체 시간을 계속 보존한다
+  frames=frames.filter((f,i)=>{const k=i%2===0||i===frames.length-1;if(!k)free.push(f.l);return k});gapMin*=2}
+ const l=free.pop(),b=banks[Math.floor(l/PER)];
+ draw(P.enc,layer(b.d,l%PER,N),{s:dye.r.t[0],seed:t%7});draw(P.encV,layer(b.v,l%PER,HV),{s:vel.r.t[0]});
+ frames.push({t,l})}
+function recall(out,time,md){
+ let lo=0,hi=frames.length-1;while(hi-lo>1){const q=(lo+hi)>>1;frames[q].t<=time?lo=q:hi=q}
+ const a=frames[lo],b=frames[hi],gap=b.t-a.t,f=gap>0?clamp((time-a.t)/gap,0,1):0,A=banks[Math.floor(a.l/PER)],C=banks[Math.floor(b.l/PER)];
+ draw(P.back,out,{a:A.d,b:C.d,va:A.v,vb:C.v,la:a.l%PER,lb:b.l%PER,f,gap,mode:md})}
+function leaveLive(){if(mode==='live'&&frames.length&&frames.at(-1).t<t)record()}
+function branch(){ // 되감은 순간부터 새로 흐르게 한다
+ if(mode==='live')return;
+ if(log.length&&t<head()-1e-6){
+  const n=Math.floor(t*HZ);t=n/HZ;
+  if(n===0){reset();return}
+  recall(dye.w,t,0);dye.swap();recall(vel.w,t,1);vel.swap();wipe(pre.r);
+  const e=at(t);pos={x:e.x,z:e.z};tilt=e.tilt;log.length=n;rate=0;
+  frames=frames.filter(f=>{if(f.t<t)return true;free.push(f.l);return false});record()}
+ lastPour=t;mode='live'}
+function reset(){log=[];t=0;frames=[];free=Array.from({length:FRAMES},(_,i)=>i);gapMin=1/14;rate=0;phase=0;keep=1;lastPour=0;speedNow=0;wipe(vel.r,vel.w,pre.r,pre.w,dye.r,dye.w,shown);
+ mode='live';m={ev:0,left:.5,mid:.2,ml:0};record()}
+
+function step(){
+ const want=pressing||spaceDown;
+ const used=log.length?log.at(-1).used:0,left=CAP-used;
+ if(!log.length&&!want)return follow();
+ follow();
+ const tgt=want&&left>0&&tilt>.6?+$('flow').value:0;
+ rate+=(tgt-rate)*(tgt>rate?.12:.09);if(rate<.12&&!tgt)rate=0;
+ // 가늘면 방울로 끊어지고 굵으면 이어진다
+ const dr=clamp((6.5-rate)/3.5,0,1);phase+=DT*(2.6+rate*.75);
+ const pulse=Math.max(0,Math.sin(phase*6.2832))**2*2;
+ let e=rate*mix(1+.18*Math.sin(phase*9),pulse,dr);e=Math.min(e,left/DT);
+ log.push({x:pos.x,z:pos.z,e,used:used+e*DT,tilt});t=log.length/HZ;if(e>0)lastPour=t;
+ const l=at(t-FALL),sig=.026+.0021*Math.sqrt(l.e)*2,ml=l.e*DT;
+ const g=6.2832*sig*sig,src=l.e*.0105/g,area=Math.PI*.94;
+ const px=1/NV,L=[l.x,l.z,sig];
+ draw(P.vel,vel.w,{v:vel.r.t[0],s:dye.r.t[0],h:slope.t[0],dt:DT,t,px,src:[...L,Math.min(l.e*.5,5)]});vel.swap();
+ draw(P.div,div,{v:vel.r.t[0],px,src:[...L,src],sink:src*g/area});
+ for(let i=0;i<18;i++){draw(P.jac,pre.w,{p:pre.r.t[0],d:div.t[0],px});pre.swap()}
+ draw(P.grad,vel.w,{p:pre.r.t[0],v:vel.r.t[0],px});vel.swap();
+ draw(P.dye,dye.w,{v:vel.r.t[0],s:dye.r.t[0],h:slope.t[0],dt:DT,t,px:1/N,n:N,keep,src:[...L,ml*PER_ML*area/g]});dye.swap();
+ const quiet=t-lastPour,gap=Math.max(gapMin,quiet<4?0:Math.min((quiet-4)*.02,.3));
+ if(t-frames.at(-1).t>=gap-1e-6)record();
+ if(t>=MAXT){leaveLive();mode='pause';say('3분이 지나 시간이 멈췄어요. 되감아서 다시 부어 보세요.')}}
+function follow(){const want=pressing||spaceDown;pos.x+=(aim.x-pos.x)*.16;pos.z+=(aim.z-pos.z)*.16;tilt+=((want?1:0)-tilt)*(want?.16:.08)}
+
+/* ---------- 맛 측정 ---------- */
+const pbo=gl.createBuffer();gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pbo);gl.bufferData(gl.PIXEL_PACK_BUFFER,4096,gl.STREAM_READ);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+let fence=null,fenceMl=0,fenceLog=null,buf=new Uint8Array(4096),nextStat=0;
+function measure(now,src){
+ if(fence){const s=gl.clientWaitSync(fence,0,0);if(s===gl.TIMEOUT_EXPIRED)return;gl.deleteSync(fence);fence=null;
+  if(fenceLog!==log)return;
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pbo);gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,buf);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+  let all=0,cells=0,s0=0,s1=0,lf=0,md=0;const cs=[];
+  for(let j=0;j<32;j++)for(let i=0;i<32;i++){const x=((i+.5)/16-1)*B,z=((j+.5)/16-1)*B,r=Math.hypot(x,z);if(r>.93)continue;
+   const k=(j*32+i)*4,S=(buf[k]/255)**2*9,D=(buf[k+1]/255)**2*9,d=S+D,w=1-.85*buf[k+2]/255;
+   all+=d;cells++;s0+=w;s1+=w*d;cs.push(w,d);if(x<0)lf+=w*d;if(r<.45)md+=w*d}
+  if(s1>1e-4&&fenceMl>.05){const mean=s1/s0;let off=0;for(let i=0;i<cs.length;i+=2)off+=cs[i]*Math.abs(cs[i+1]-mean); // 제자리를 벗어난 커피의 비율
+   m={ev:clamp(1-off/(2*s1),0,1),left:lf/s1,mid:md/s1,ml:fenceMl};
+   keep=1+clamp(fenceMl*PER_ML/(all/cells)-1,-.4,.4)*.03}
+  else{m={ev:0,left:.5,mid:.2,ml:fenceMl};keep=1}
+  ticket();return}
+ if(now<nextStat)return;nextStat=now+120;
+ draw(P.stat,stat,{s:src,h:slope.t[0]});gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pbo);gl.readPixels(0,0,32,32,gl.RGBA,gl.UNSIGNED_BYTE,0);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+ fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);fenceMl=log.length?at(t-FALL).used:0;fenceLog=log;gl.flush()}
+
+/* ---------- 주문 ---------- */
+const ORD=[
+ {n:'아이스 아메리카노',d:'여러 곳에 나눠 부어 고르게 섞어 주세요.',ml:40,k:'ev',v:.6},
+ {n:'연하게 한 잔',d:'조금만, 그래도 골고루요.',ml:18,k:'ev',v:.65},
+ {n:'왼쪽만 진하게',d:'퍼지기 전 순간을 잡아 서빙하세요.',ml:30,k:'left',v:.9},
+ {n:'가운데 한 점',d:'한가운데에 진하게 모아 주세요.',ml:25,k:'mid',v:.8},
+ {n:'오른쪽 노을',d:'오른쪽으로 번지는 색이 필요해요.',ml:35,k:'right',v:.9},
+ {n:'진한 더블샷',d:'아주 진하게, 거의 완벽히 섞어서.',ml:75,k:'ev',v:.75},
+ {n:'자유롭게 붓기',d:'주문 없이 마음껏 붓고 되감아 보세요.',free:1}];
+const NAME={ev:'고르게 섞임',left:'왼쪽에 모임',right:'오른쪽에 모임',mid:'가운데 모임'};
+let oi=0,best={};try{oi=clamp(+localStorage.getItem('coffee-order')||0,0,ORD.length-1);best=JSON.parse(localStorage.getItem('coffee-best'))||{}}catch{}
+const val=k=>k==='right'?(m.ml>.05?1-m.left:.5):m[k];
+function order(i){oi=(i+ORD.length)%ORD.length;const o=ORD[oi];try{localStorage.setItem('coffee-order',oi)}catch{}
+ $('no').textContent=o.free?'자유 연습':`주문 ${oi+1} / ${ORD.length-1}`+(best[oi]?`, 최고 ${best[oi]}점`:'');$('oname').textContent=o.n;$('odesc').textContent=o.d;
+ $('goals').innerHTML=(o.free?['ml','ev']:['ml',o.k]).map(k=>`<div class="goal" id="g-${k}"><span>${k==='ml'?'컵에 든 커피':NAME[k]}</span><b></b><div class="track"><i></i>${o.free?'':'<u></u>'}</div></div>`).join('');
+ $('serve').disabled=!!o.free;$('serve').style.opacity=o.free?.4:1;ticket();layout()}
+function ticket(){const o=ORD[oi];const row=(k,txt,f,a,b,good)=>{const g=$('g-'+k);g.querySelector('b').textContent=txt;g.querySelector('i').style.width=clamp(f,0,1)*100+'%';
+  const u=g.querySelector('u');if(u){u.style.left=a*100+'%';u.style.right=(1-b)*100+'%'}g.classList.toggle('ok',good)};
+ const ml=m.ml;row('ml',o.free?`${ml.toFixed(0)}ml`:`${ml.toFixed(0)} / ${o.ml}ml`,ml/CAP,(o.ml*.93)/CAP,(o.ml*1.07)/CAP,!o.free&&Math.abs(ml-o.ml)<=o.ml*.07);
+ const k=o.k||'ev',v=val(k);row(k,o.free?`${Math.round(v*100)}%`:`${Math.round(v*100)} / ${Math.round(o.v*100)}%`,v,o.v,1,!o.free&&v>=o.v)}
+function serve(){const o=ORD[oi];if(o.free)return;if(m.ml<1){say('아직 커피가 없어요. 컵 위를 꾹 눌러 부어 주세요.');return}
+ leaveLive();mode='pause';pressing=false;
+ const base=o.k==='ev'?0:o.k==='mid'?.2:.5;
+ const a=clamp(1.07-Math.abs(m.ml/o.ml-1),0,1),b=clamp((val(o.k)-base)/(o.v-base),0,1),s=Math.round(50*a+50*b),st=s>=92?3:s>=75?2:s>=50?1:0;
+ best[oi]=Math.max(best[oi]||0,s);try{localStorage.setItem('coffee-best',JSON.stringify(best))}catch{}
+ $('rname').textContent=o.n;$('stars').textContent='★'.repeat(st)+'☆'.repeat(3-st);$('score').textContent=s;
+ $('rmsg').textContent=st===3?'주문과 딱 맞는 한 잔이에요.':a<b?(m.ml>o.ml?'커피가 많았어요. 되감아서 조금 일찍 멈춰 보세요.':'커피가 모자랐어요. 조금 더 부어 보세요.')
+  :o.k==='ev'?'덜 섞였어요. 여러 곳에 나눠 붓거나 조금 더 기다려 보세요.':'너무 퍼졌어요. 모여 있던 순간으로 되감아 보세요.';
+ $('result').hidden=false;$('next').focus()}
+
+/* ---------- 조작 ---------- */
+let hintT=0;const say=(s,ms=3500)=>{$('hint').textContent=s;$('hint').style.opacity=1;hintT=performance.now()+ms};
+const spd=()=>10**+$('speed').value,fmt=v=>(v<1?v.toFixed(2):v.toFixed(1))+'배';
+const setO=()=>{$('speedO').textContent=fmt(spd());$('flowO').textContent=$('flow').value+'ml/초'};
+$('speed').oninput=$('flow').oninput=setO;setO();
+function rewind(){if(!log.length){say('먼저 커피를 부어야 되감을 수 있어요.');return}
+ if(mode==='rewind'){mode='pause';return}if(t<=0){say('이미 처음이에요. 커피가 모두 캡슐에 있어요.');return}
+ pressing=spaceDown=false;leaveLive();mode='rewind';speedNow=0}
+function play(){if(mode==='live'||mode==='play'||mode==='rewind'){if(log.length){leaveLive();mode='pause'}}
+ else if(t>=MAXT)say('끝까지 흘렀어요. 되감기를 눌러 주세요.');else if(t>=head()-1e-6)mode='live';else{mode='play'}}
+$('rew').onclick=rewind;$('play').onclick=play;$('serve').onclick=serve;
+const fresh=()=>{$('result').hidden=true;reset();ticket();say('컵 위를 꾹 눌러 커피를 부으세요. 오래 누를수록 많이 들어가요.',6000)};
+$('fresh').onclick=fresh;$('prevO').onclick=()=>{order(oi-1);fresh()};$('nextO').onclick=()=>{order(oi+1);fresh()};
+$('next').onclick=()=>{order(oi+1);fresh()};$('again').onclick=()=>{$('result').hidden=true;order(oi)};
+function aimAt(e){const r=scene.getBoundingClientRect(),p=unproject(e.clientX-r.left,e.clientY-r.top),l=Math.hypot(p.x,p.z),k=l>.86?.86/l:1;aim={x:p.x*k,z:p.z*k};touched=true}
+function startPour(){if(!$('result').hidden)return false;branch();if(log.length&&log.at(-1).used>=CAP-.01){say('캡슐이 비었어요. 되감으면 다시 차올라요.');return false}$('hint').style.opacity=0;return true}
+let pid=null;
+scene.addEventListener('pointerdown',e=>{if(e.target.closest('section')||e.button)return;e.preventDefault();scene.focus({preventScroll:true});aimAt(e);
+ if(startPour()){pressing=true;pid=e.pointerId;scene.setPointerCapture(pid);if(!log.length)pos={...aim}}});
+scene.addEventListener('pointermove',e=>{if(pid!==null&&e.pointerId!==pid)return;if(e.target.closest('section')&&pid===null)return;aimAt(e)});
+for(const n of ['pointerup','pointercancel','lostpointercapture'])scene.addEventListener(n,e=>{if(e.pointerId===pid){pressing=false;pid=null}});
+scene.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.code==='KeyR'){if(!e.repeat)rewind();return}
+ if(document.activeElement!==scene&&document.activeElement!==document.body)return;
+ const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+ if(d){e.preventDefault();const x=aim.x+d[0]*.05,z=aim.z+d[1]*.05;if(Math.hypot(x,z)<.86)aim={x,z}}
+ if(e.code==='Space'){e.preventDefault();if(!e.repeat&&startPour())spaceDown=true}});
+addEventListener('keyup',e=>{if(e.code==='Space')spaceDown=false});
+addEventListener('blur',()=>{pressing=spaceDown=false;pid=null});
+let scrub=false;const seek=e=>{const r=tl.getBoundingClientRect();t=clamp((e.clientX-r.left)/r.width,0,1)*head()};
+tl.addEventListener('pointerdown',e=>{if(!log.length)return;leaveLive();mode='pause';pressing=false;scrub=true;tl.setPointerCapture(e.pointerId);seek(e)});
+tl.addEventListener('pointermove',e=>{if(scrub)seek(e)});
+for(const n of ['pointerup','pointercancel'])tl.addEventListener(n,()=>scrub=false);
+
+/* ---------- 카메라 ---------- */
+const E=[0,3.35,2.75],T=[0,-.12,.06],norm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const F=norm(T.map((v,i)=>v-E[i])),Rt=norm(cross(F,[0,1,0])),Up=cross(Rt,F);
+let W=1,H=1,dpr=1,cam={x:0,y:0,s:1},G=null;
+function project(x,y,z){const q=[x-E[0],y-E[1],z-E[2]],d=dot(q,F);return {x:cam.x+dot(q,Rt)/d*cam.s,y:cam.y-dot(q,Up)/d*cam.s,k:cam.s/d}}
+function unproject(px,py){const a=(px-cam.x)/cam.s,b=-(py-cam.y)/cam.s,d=F.map((v,i)=>v+Rt[i]*a+Up[i]*b),k=-E[1]/d[1];return {x:E[0]+d[0]*k,z:E[2]+d[2]*k}}
+function layout(){
+ const r=scene.getBoundingClientRect();W=Math.max(1,r.width);H=Math.max(1,r.height);dpr=Math.min(devicePixelRatio||1,2);
+ const top=W<=620?$('ticket').offsetHeight:0,h=H-top,g=Math.min(Math.max(dpr,1.6),Math.sqrt(2.4e6/(W*H)));
+ const wide=W>620&&W<1040?290:0; // 주문서와 컵이 겹치지 않게
+ const s=Math.min((W-wide*.75)*.9/.56,h/.72);
+ const nc={x:W/2+wide*.42,y:top+h*.585,s};
+ const w=Math.round(W*g),hh=Math.round(H*g);
+ ov.width=Math.round(W*dpr);ov.height=Math.round(H*dpr);tl.width=tl.clientWidth*dpr;tl.height=tl.clientHeight*dpr;
+ if(G&&G.w===w&&G.h===hh&&nc.x===cam.x&&nc.y===cam.y&&nc.s===cam.s)return;
+ cam=nc;cv.width=w;cv.height=hh;
+ if(G){G.t.forEach(q=>gl.deleteTexture(q));gl.deleteFramebuffer(G.f)}
+ G=target(w,hh,3,gl.RGBA16F,gl.RGBA,gl.HALF_FLOAT,gl.NEAREST);
+ draw(P.scene,G,{E,F,U:[0,1,0],cam:[cam.x*g,(H-cam.y)*g,cam.s*g,0]})}
+
+/* ---------- 캡슐과 물줄기 ---------- */
+function capsule(p,t0){
+ const s=project(p.x,SPOUT+.24*(1-p.tilt),p.z),u=s.k,w=u*.40,L=u*.47,ang=mix(-.72,.30,p.tilt),left=1-p.used/CAP;
+ const g=project(p.x-.35,0,p.z+.12),sh=c2.createRadialGradient(0,0,0,0,0,u*.42);sh.addColorStop(0,'#0005');sh.addColorStop(1,'#0000');
+ c2.save();c2.translate(g.x,g.y);c2.scale(1,.7);c2.fillStyle=sh;c2.fillRect(-u,-u,2*u,2*u);c2.restore();
+ c2.save();c2.translate(s.x,s.y);c2.rotate(ang);
+ // 원점은 커피가 나오는 입구. 몸통은 왼쪽으로 뻗는다
+ const body=()=>{c2.beginPath();c2.moveTo(-w*.05,-w*.05);c2.lineTo(-L*.93,-w*.16);c2.quadraticCurveTo(-L,-w*.18,-L,-w*.26);c2.lineTo(-L,-w*.76);c2.quadraticCurveTo(-L,-w*.84,-L*.93,-w*.86);c2.lineTo(-w*.05,-w*.97);c2.closePath()};
+ body();let q=c2.createLinearGradient(0,-w,0,0);q.addColorStop(0,'#3a3837');q.addColorStop(.22,'#7b7774');q.addColorStop(.34,'#2a2827');q.addColorStop(.75,'#121110');q.addColorStop(1,'#2d2a28');c2.fillStyle=q;c2.fill();
+ c2.save();body();c2.clip();
+ for(let i=0;i<17;i++){const a=i/16*Math.PI,k=(1-Math.cos(a))/2;c2.strokeStyle=i%2?'#0009':'#fff2';c2.lineWidth=Math.max(.7,u*.006);c2.beginPath();c2.moveTo(-w*.12,mix(-w*.97,-w*.05,k));c2.lineTo(-L*.86,mix(-w*.85,-w*.17,k));c2.stroke()}
+ c2.fillStyle='#0006';c2.fillRect(-L*.86,-w,u*.012,w);c2.restore();
+ // 남은 커피가 보이는 창
+ const win=()=>{c2.beginPath();c2.roundRect(-L*.80,-w*.68,L*.62,w*.34,w*.17)};
+ win();c2.fillStyle='#d9cfc2';c2.fill();c2.save();win();c2.clip();
+ const cx=-L*.49,cy=-w*.51;c2.translate(cx,cy);c2.rotate(-ang);const ca=Math.abs(Math.cos(ang)),sa=Math.abs(Math.sin(ang)),half=(L*.62*sa+w*.34*ca)/2*.96;
+ const y=half-2*half*left;q=c2.createLinearGradient(0,-half,0,half);q.addColorStop(0,'#8a4310');q.addColorStop(1,'#2b0f04');c2.fillStyle=q;c2.beginPath();c2.moveTo(-L,L);
+ for(let i=-8;i<=8;i++)c2.lineTo(i/8*L,y+Math.sin(i*1.1+t0*7)*u*.004*(p.tilt>.3&&left<1?1:0));c2.lineTo(L,L);c2.fill();
+ if(left>.01&&left<.995){c2.fillStyle='#e59a3f';c2.fillRect(-L,y,2*L,Math.max(1,u*.007))}c2.restore();
+ win();c2.strokeStyle='#000a';c2.lineWidth=u*.01;c2.stroke();
+ // 은색 테두리와 벗겨진 뚜껑
+ q=c2.createLinearGradient(0,-w*1.05,0,w*.03);q.addColorStop(0,'#f4f3f0');q.addColorStop(.3,'#a9a7a3');q.addColorStop(.5,'#ecebe8');q.addColorStop(.8,'#8d8a86');q.addColorStop(1,'#dad8d4');
+ c2.fillStyle=q;c2.beginPath();c2.ellipse(-w*.02,-w*.5,w*.085,w*.55,0,0,7);c2.fill();
+ c2.fillStyle='#1a0a04';c2.beginPath();c2.ellipse(w*.012,-w*.48,w*.055,w*.47,0,0,7);c2.fill();
+ c2.fillStyle=q;c2.beginPath();c2.moveTo(w*.0,-w*1.0);c2.quadraticCurveTo(w*.10,-w*.6,w*.05,-w*.20);c2.quadraticCurveTo(w*.13,-w*.17,w*.19,-w*.25);c2.quadraticCurveTo(w*.17,-w*.7,w*.05,-w*1.03);c2.closePath();c2.fill();
+ c2.strokeStyle='#fff9';c2.lineWidth=Math.max(.8,u*.006);c2.beginPath();c2.moveTo(w*.05,-w*1.0);c2.quadraticCurveTo(w*.15,-w*.65,w*.13,-w*.26);c2.stroke();
+ c2.fillStyle='#cfcdc9';c2.beginPath();c2.moveTo(-w*.05,-w*.08);c2.lineTo(w*.05,-w*.10);c2.lineTo(w*.022,w*.03);c2.lineTo(-w*.022,w*.03);c2.fill();
+ c2.restore()}
+function stream(time){
+ // 높이마다 '그때 캡슐을 떠난 커피'를 그려서, 시간을 거꾸로 돌리면 줄기가 그대로 솟아오른다
+ const K=44,pts=[];for(let i=0;i<=K;i++){const f=i/K,a=at(time-FALL*f),y=SPOUT*(1-(.35*f+.65*f*f))-.012*0,q=project(a.x,y,a.z);pts.push({x:q.x,y:q.y,r:Math.sqrt(a.e)*q.k*.0068*(1.25-.45*f),on:a.e>.15})}
+ let i=0;while(i<=K){if(!pts[i].on){i++;continue}let j=i;while(j<K&&pts[j+1].on)j++;
+  const run=pts.slice(i,j+1);c2.beginPath();
+  if(run.length<2){c2.arc(run[0].x,run[0].y,run[0].r,0,7)}
+  else{run.forEach((p,n)=>c2[n?'lineTo':'moveTo'](p.x-p.r,p.y));const e=run.at(-1),b=run[0];c2.arc(e.x,e.y,e.r,Math.PI,0,true);for(let n=run.length-1;n>=0;n--)c2.lineTo(run[n].x+run[n].r,run[n].y);c2.arc(b.x,b.y,b.r,0,Math.PI,true)}
+  c2.closePath();c2.fillStyle='#2a0f05';c2.fill();
+  c2.strokeStyle='#c8701f';c2.lineCap='round';for(let n=0;n<run.length-1;n++){const p=run[n],o=run[n+1];if(p.r<1)continue;c2.lineWidth=p.r*.38;c2.beginPath();c2.moveTo(p.x-p.r*.38,p.y);c2.lineTo(o.x-o.r*.38,o.y);c2.stroke()}
+  i=j+1}}
+function overlay(){
+ c2.setTransform(dpr,0,0,dpr,0,0);c2.clearRect(0,0,W,H);
+ const live=mode==='live',p=live?(log.length?{...log.at(-1),x:pos.x,z:pos.z,tilt}:idle()):t<=0?{...idle(),x:pos.x,z:pos.z,tilt:0}:at(t);
+ const a=(live||mode==='pause')&&$('result').hidden?aim:p,r=project(a.x,.0,a.z);
+ c2.lineWidth=2;c2.strokeStyle='#fffc';c2.beginPath();c2.ellipse(r.x,r.y,r.k*.055,r.k*.042,0,0,7);c2.stroke();c2.strokeStyle='#24110a99';c2.lineWidth=1;c2.beginPath();c2.ellipse(r.x,r.y,r.k*.055+1.6,r.k*.042+1.6,0,0,7);c2.stroke();
+ if(log.length)stream(t);capsule(p,t);
+ if(mode==='rewind'){c2.fillStyle='#24110a';c2.font='26px "Do Hyeon",sans-serif';c2.textAlign='right';c2.fillText('◀◀ '+fmt(spd()),W-20,(W<=620?$('ticket').offsetHeight+34:40))}}
+const clock=s=>`${Math.floor(s/60)}:${(s%60).toFixed(1).padStart(4,'0')}`;
+function timeline(){const w=tl.width/dpr,h=tl.height/dpr,hd=head();ct.setTransform(dpr,0,0,dpr,0,0);ct.fillStyle='#3d2013';ct.fillRect(0,0,w,h);
+ const X=hd?t/hd*w:0;
+ if(hd){ct.fillStyle='#5c3320';ct.fillRect(0,0,X,h);
+  for(let x=0;x<w;x+=2){const e=Math.max(at(x/w*hd).e,at((x+1)/w*hd).e);if(e>.1){ct.fillStyle=x<=X?'#f0a040':'#96602f';const q=4+Math.min(e,20)/20*(h-24);ct.fillRect(x,h-q,1.6,q)}}
+  ct.fillStyle='#fff';ct.fillRect(clamp(X-1.5,0,w-3),0,3,h)}
+ ct.font='15px "Gothic A1",sans-serif';ct.fillStyle='#fbf3e6';ct.textAlign='left';ct.fillText(hd?clock(t):'여기에 시간이 기록돼요. 끌어서 원하는 순간으로 갈 수 있어요.',10,18,w-20);
+ if(hd&&t<hd-.05){ct.textAlign='right';ct.fillText(clock(hd),w-10,18)}}
+
+/* ---------- 반복 ---------- */
+let last=performance.now(),acc=0,ui='';
+function frame(now){
+ requestAnimationFrame(frame);if(gl.isContextLost())return;
+ const dt=Math.min((now-last)/1000,.1);last=now;
+ if(mode==='live'){acc=Math.min(acc+dt,DT*3);while(acc>=DT&&mode==='live'){step();acc-=DT}}
+ else if(mode==='rewind'){speedNow+=(spd()-speedNow)*Math.min(1,dt*9);t-=dt*speedNow;if(t<=0){t=0;mode='pause';pos={x:log[0].x,z:log[0].z};tilt=0;say('커피가 한 방울도 남김없이 캡슐로 돌아왔어요.')}}
+ else if(mode==='play'){t+=dt;if(t>=head()){t=head();mode=t>=MAXT?'pause':'live'}}
+ else if(t<=0){pos.x+=(aim.x-pos.x)*.16;pos.z+=(aim.z-pos.z)*.16}
+ let src=dye.r.t[0];if(mode!=='live'&&frames.length){recall(shown,t,0);src=shown.t[0]}
+ const l=log.length?at(t-FALL):{x:0,z:0,e:0};let amp=0;if(log.length)for(let i=0;i<8;i++)amp+=at(t-FALL-i*.05).e/8;
+ draw(P.show,null,{g0:G.t[0],g1:G.t[1],g2:G.t[2],s:src,t,n:N,land:[l.x,l.z,t,Math.min(amp/7,1.4)]});
+ measure(now,src);overlay();timeline();
+ if(now>hintT)$('hint').style.opacity=0;
+ const k=mode+(t>=head());if(k!==ui){ui=k;$('rew').setAttribute('aria-pressed',mode==='rewind');$('rew').textContent=mode==='rewind'?'되감는 중':'되감기';$('play').textContent=mode==='pause'?'▶ 흐르기':'멈춤'}}
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();say('그래픽이 잠시 끊겼어요. 다시 불러옵니다.');setTimeout(()=>location.reload(),1200)});
+order(oi);layout();fresh();
+const ro=new ResizeObserver(layout);ro.observe(scene);document.fonts?.ready.then(layout);
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
