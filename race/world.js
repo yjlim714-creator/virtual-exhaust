@@ -1,6 +1,6 @@
 // 도형 만들기: 모든 정점에 "어느 그래픽 단계부터 어느 단계까지 보이는가"(lo, hi)를 심어 둔다.
 import * as T from './three.module.min.js';
-import { realF40, realCar, realBig, lathe } from './cars.js';
+import { realF40, realCar, realBig, realPorter, lathe } from './cars.js';
 import { walker, signal, scooter, uvSign, uvText, uvPost, uvRoad, uvWall, footbridge, limb } from './street.js';
 
 export const M = { matte:0, paint:1, glass:2, road:3, walk:4, ground:5, wall:6, tail:7, head:8, rubber:9, leaf:10, sign:11, chrome:12, lamp:13, brake:14, neon:15, leafcard:16, mesh:17, carbon:18, bark:19, decal:20, cloth:21, skin:22, metal:23 };
@@ -108,8 +108,8 @@ export function barrier() { // 공사 구간 막이
   g.at(1); for (let k = 0; k < 5; k++) { g.box(-.92+k*.46,.95,.04,.23,.32,.03,0xe8401c); g.box(-.69+k*.46,.5,.04,.23,.28,.03,k<4?0xe8401c:0xf2f2ee); }
   for (const s of [-1, 1]) g.box(s*.95,1.2,0,.17,.2,.14,0xffb020,M.neon); return g.build();
 }
-export const TYPES = { sedan:[2.3,.9], suv:[2.35,.95], truck:[3.6,1.08], bus:[5.2,1.2] }; // 반길이, 반폭
-export function trafficCar(type, C) {
+export const TYPES = { sedan:[2.3,.9], suv:[2.35,.95], truck:[3.6,1.08], bus:[5.2,1.2], porter:[2.52,.88] }; // 반길이, 반폭
+export function trafficCar(type, C, load = false) {
   const g = new Geo(), [hl, hw] = TYPES[type]; g.seed = 1;
   const lights = (y, x, w, h, z = hl) => { for (const s of [-1, 1]) { g.lv(0).box(s*x, y, z + .02, w, h, .05, 0xc01818, M.tail); g.box(s*x, y - .02, -z - .02, w, h, .05, 0xfff6dc, M.head); } g.lv(2).box(0, y - .2, z + .03, .5, .13, .03, 0xf4f4ee); };
   if (type === 'sedan' || type === 'suv') {
@@ -125,6 +125,12 @@ export function trafficCar(type, C) {
     g.lv(4); g.box(0,y1-.08,hl+.0,.7,.03,.05,0xc9ccd2,M.chrome); for (const s of [-1,1]) { g.box(s*(hw),y1-.13,.1,.03,.025,1.9,0xc9ccd2,M.chrome); g.cyl(s*.55,.3,hl,.045,.12,2,0xc9ccd2,M.chrome,10); }
     if (C === 0xf08a1c) { g.lv(0).box(0,T0+.12,.2,.5,.17,.2,0xffe9a0,M.lamp); }
     g.cap(5); realCar(g, type, C);
+  } else if (type === 'porter') {
+    g.lv(0,2); g.box(0,.95,-1.75,1.70,.95,1.5,C,M.paint); g.box(0,1.62,-1.55,1.42,.60,1.1,0x18202a,M.glass); g.box(0,1.93,-1.45,1.46,.08,1.0,C,M.paint);
+    g.lv(3); g.loft([[-2.5,.70,.38,1.00],[-2.3,.84,.32,1.14],[-1.0,.86,.32,1.16]],C,M.paint,16,2,5); g.loft([[-2.32,.72,1.05,1.16,.05],[-1.9,.74,1.05,1.80,.12],[-1.0,.74,1.05,1.86,.12]],0x10141a,M.glass,16,2,5); g.loft([[-1.92,.70,1.76,1.88],[-1.4,.70,1.78,1.95],[-1.0,.70,1.76,1.92]],C,M.paint,16,2,5);
+    g.lv(0); g.box(0,.72,.8,1.72,.18,3.42,0x7a7f84); for (const s of [-1,1]) g.box(s*.85,1.0,.8,.06,.38,3.42,C,M.paint); g.box(0,1.0,2.49,1.72,.38,.06,C,M.paint); if (load) { g.box(-.2,1.18,.1,1.2,.70,1.5,0xb08a5c); g.box(.15,1.08,1.6,1.2,.52,1.3,0xa67f52); }
+    g.lv(1); for (const y of [1.4,1.86]) g.box(0,y,-.9,1.62,.05,.05,0xb4b8bd); wheels(g,[-1.62,1.55],.76,.33,.22); lights(.72,.62,.26,.15,2.5); g.lv(2).box(0,.46,-2.52,1.4,.18,.08,0x22252a,M.rubber);
+    g.cap(5); realPorter(g, C, load);
   } else if (type === 'truck') {
     g.lv(0); g.box(0,1.05,-2.75,2.0,1.5,1.6,C,M.paint); g.box(0,1.55,-3.56,1.8,.62,.05,0x18202a,M.glass); g.box(0,.62,.2,1.3,.2,6.4,0x3a3d44); g.box(0,1.95,.75,2.16,2.3,5.5,0xe9ebee,M.paint);
     for (const s of [-1,1]) g.lv(2).box(s*1.01,1.5,-2.8,.03,.5,.8,0x18202a,M.glass);

@@ -27,8 +27,8 @@ const G = { mode: 'title', v: 60, dist: 0, x: 1.75, vx: 0, steer: 0, stage: 0, b
 const player = R.player = R.mesh(playerCar()); R.scene.add(player); R.scene.add(R.mesh(ground()));
 const chunks = Array.from({ length: 8 }, (_, k) => { const [a, b] = chunk(k), m = R.mesh(a), x = R.mesh(b); m.add(x); R.extra.push(x); m.userData.at = k * CHUNK; R.scene.add(m); return m; });
 const pool = [];
-for (const [t, cs] of [['sedan', [0xf2f2f0, 0x2f6fd0, 0x23262c, 0xf08a1c, 0xb8bec6]], ['suv', [0x2c7a5a, 0xf0c52e, 0x7a4fc0]], ['truck', [0x2a6fc9, 0x3f9a58]], ['bus', [0x2f7fd8, 0x35a853]]])
-  for (const c of cs) { const g = trafficCar(t, c); for (let k = 0; k < (t === 'sedan' ? 2 : 1); k++) { const m = R.mesh(g); m.visible = false; R.scene.add(m); pool.push({ m, hl: TYPES[t][0], hw: TYPES[t][1], on: false }); } }
+for (const [t, cs] of [['sedan', [0xf2f2f0, 0x2f6fd0, 0x23262c, 0xf08a1c, 0xb8bec6]], ['suv', [0x2c7a5a, 0xf0c52e, 0x7a4fc0]], ['truck', [0x2a6fc9, 0x3f9a58]], ['bus', [0x2f7fd8, 0x35a853]], ['porter', [0x2c5fae, 0xe9e8e4]]])
+  for (const c of cs) { const g = trafficCar(t, c, c === 0x2c5fae); for (let k = 0; k < (t === 'sedan' || t === 'porter' ? 2 : 1); k++) { const m = R.mesh(g); m.visible = false; R.scene.add(m); pool.push({ m, hl: TYPES[t][0], hw: TYPES[t][1], on: false }); } }
 
 const obst = []; // 공사 막이와 고깔
 { const b = barrier(), c = cone(); for (let k = 0; k < 11; k++) { const m = R.mesh(k < 3 ? b : c); m.visible = false; R.scene.add(m); obst.push({ m, kind: k < 3 ? 'barrier' : 'cone', hl: k < 3 ? .12 : .18, hw: k < 3 ? 1.1 : .18, on: false, sp: 0, dir: 0 }); } }
