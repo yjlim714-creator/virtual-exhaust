@@ -19,6 +19,8 @@ const FAR = 400, HALF_W = .93, HALF_L = 2.18;
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 
+// 거리 간판도 이 글꼴로 그리므로 먼저 읽어 둔다. 못 읽어도 3초 뒤에는 시작한다
+await Promise.race([Promise.allSettled(['"Black Han Sans"', '"Nanum Pen Script"'].map(f => document.fonts.load(`40px ${f}`, '가A1'))), new Promise(r => setTimeout(r, 3000))]);
 let R; try { R = new Renderer($('view')); } catch (e) { console.error(e); $('fail').hidden = false; throw e; }
 const snd = new Sound(), u = R.u;
 const G = { mode: 'title', v: 60, dist: 0, x: 1.75, vx: 0, steer: 0, stage: 0, best: +store.get('sketchrun.best') || 0, t: 0, next: 120, wave: 999, hit: 0, crashT: 0, top: 0, topStage: 0, bend: 0, auto: false };
@@ -179,6 +181,7 @@ function step(dt) {
 /* ---------- 버튼과 반복 ---------- */
 $('go').disabled = false; $('go').textContent = '출발'; $('go').onclick = begin; $('again').onclick = begin; $('pause').onclick = pause; $('resume').onclick = resume;
 $('mute').onclick = () => { snd.mute(snd.on); ui(); }; inp.tiltOn = store.get('sketchrun.tilt') !== '0'; $('tiltb').onclick = () => { inp.tiltOn = !inp.tiltOn; store.set('sketchrun.tilt', inp.tiltOn ? '1' : '0'); ui(); };
+window.appBack = () => { if (G.mode === 'play') { pause(); return true; } if (G.mode === 'crash') return true; return false; }; // 안드로이드 뒤로 가기
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => R.resize(), 80); });
 if (G.best) $('tbest').textContent = `최고 기록 ${fmt(G.best)}`;
 // 거리 소품을 미리 하나씩 그래픽 메모리에 올려 두어, 단계나 동네가 바뀔 때 끊기지 않게 한다

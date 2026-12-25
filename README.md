@@ -15,3 +15,12 @@
 - 실행: `python3 -m http.server` 후 `/race/` 열기. 빌드 과정은 없습니다. 휴대폰 기울기는 https에서만 됩니다.
 - 난이도와 단계별 속도는 `race/game.js` 위쪽의 조정값, 화풍은 `race/shaders.js`, 거리는 `race/world.js`, 간판·사람·신호등·육교 같은 거리 소품은 `race/street.js`, 정밀 차량은 `race/cars.js`, 거리에 따라 모델을 성기게 바꾸는 일은 `race/lod.js`, 해상도 자동 조절은 `race/game.js`의 `adapt`에 있습니다.
 - 엔진 소리는 이 저장소의 V8 물리 계산 합성기(C)를 씁니다. 3D 라이브러리는 three.js r170(MIT), 픽셀 글꼴은 Galmuri(OFL)입니다.
+- 글꼴은 Nanum Pen Script와 Black Han Sans(OFL)를 `race/fonts/`에 넣어 인터넷 없이도 그려집니다.
+
+## android/ — 플레이 스토어용 앱
+
+`race/`를 통째로 담아 보여 주는 앱입니다. 인터넷 권한이 없습니다. 등록 문구와 그림은 `store/`에 있습니다.
+
+- 빌드: `cd android && gradle bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`
+- 서명: `android/keystore.properties`에 storeFile, storePassword, keyAlias, keyPassword를 적습니다. 키와 비밀번호는 저장소에 올리지 않습니다.
+- 업데이트를 올릴 때마다 `android/app/build.gradle`의 `versionCode`를 1씩 올립니다.

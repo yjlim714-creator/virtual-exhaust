@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+
+// 서명 정보는 저장소에 넣지 않는다: android/keystore.properties (storeFile, storePassword, keyAlias, keyPassword)
+def ks = new Properties(), kf = rootProject.file('keystore.properties')
+if (kf.exists()) kf.withInputStream { ks.load(it) }
+
+android {
+    namespace 'kr.sketchrun.game'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'kr.sketchrun.game' // 첫 업로드 뒤에는 바꿀 수 없다
+        minSdk 26
+        targetSdk 36
+        versionCode 1 // 업데이트를 올릴 때마다 1씩 올린다
+        versionName '1.0'
+    }
+    signingConfigs { if (kf.exists()) release { storeFile file(ks.storeFile); storePassword ks.storePassword; keyAlias ks.keyAlias; keyPassword ks.keyPassword } }
+    buildTypes { release { minifyEnabled false; if (kf.exists()) signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('web')
+}
+// 게임 본체는 저장소의 race/ 폴더를 그대로 넣는다
+def web = tasks.register('copyGame', Sync) { from('../../race'); into layout.buildDirectory.dir('web/race') }
+tasks.named('preBuild') { dependsOn web }
