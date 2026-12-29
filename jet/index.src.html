@@ -28,7 +28,7 @@ h1{font:400 clamp(84px,17vw,216px)/.88 var(--big);letter-spacing:-.045em;margin-
 .go{background:var(--hot);color:#190700;font:400 26px/1 var(--big);padding:17px 38px 15px;clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,0 100%)}
 .go:hover{background:#ff7a45}
 .opts{display:flex;gap:18px}.opts button{color:var(--dim);font-size:15px;padding:0 2px}.opts button::after{content:" 끔"}.opts [aria-pressed=true]{color:#fff}.opts [aria-pressed=true]::after{content:" 켬"}
-.how{font-size:14px;color:var(--dim);margin-top:20px;word-break:keep-all}
+.how{max-width:44em;font-size:14px;color:var(--dim);margin-top:20px;word-break:keep-all}
 #mBest{font:700 22px/1 var(--num)}
 .t{display:none}.touch .t{display:inline}.touch .k{display:none}
 #hud{position:fixed;inset:0;pointer-events:none;display:none;text-shadow:0 1px 10px rgba(0,0,0,.45);font-family:var(--num);font-weight:700}
@@ -43,7 +43,7 @@ body[data-mode=play] #hud{display:block}
 @keyframes pop{0%{opacity:0;transform:translateX(34px) scale(1.25)}12%{opacity:1;transform:none}70%{opacity:1}100%{opacity:0;transform:translateY(-22px)}}
 #banner{top:19%;left:0;right:0;text-align:center;opacity:0}#bA{font:400 clamp(56px,9vw,112px)/1 var(--big);letter-spacing:-.03em}#bB{font:600 18px/1.4 "IBM Plex Sans KR",sans-serif}
 #banner.show{animation:ban 2.6s both}@keyframes ban{0%{opacity:0;transform:scale(1.5)}10%{opacity:1;transform:none}72%{opacity:1}100%{opacity:0;transform:scale(.94)}}
-#cur{left:0;top:0;width:0;height:0}#cur::before{content:"";position:absolute;left:-15px;top:-15px;width:30px;height:30px;border:2px solid #ffc93d;border-radius:50%}#aim{left:0;top:0;width:0;height:0}#aim svg{position:absolute;left:-22px;top:-22px;opacity:.8}
+#off{top:15%;left:0;right:0;text-align:center;font:600 20px "IBM Plex Sans KR",sans-serif;color:#ffc93d;opacity:0;transition:opacity .2s}#cur{left:0;top:0;width:0;height:0}#cur::before{content:"";position:absolute;left:-15px;top:-15px;width:30px;height:30px;border:2px solid #ffc93d;border-radius:50%}#aim{left:0;top:0;width:0;height:0}#aim svg{position:absolute;left:-22px;top:-22px;opacity:.8}
 #hud::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 16vmin rgba(255,90,20,.75);opacity:calc(var(--p,0)*.6)}
 #pbtn{position:fixed;top:calc(14px + var(--t));right:calc(16px + var(--r));width:48px;height:48px;display:none}body[data-mode=play] #pbtn{display:block}
 #over{background:rgba(8,10,14,.5);align-items:center;justify-content:center;flex-direction:column;text-align:center;animation:fade .6s .55s both}@keyframes fade{from{opacity:0}}
@@ -65,7 +65,8 @@ dl{display:grid;grid-template-columns:repeat(4,auto);gap:4px 34px;margin:28px 0 
 <div id="load">시동 거는 중</div><div id="nogl" hidden>이 브라우저에서는 WebGL2를 쓸 수 없어 실행되지 않습니다.</div>
 <div id="hud">
   <div class="tl"><div id="score">0</div><div id="mult">×1</div><div id="dist">0 km</div></div>
-  <div id="aim"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#fff" stroke-width="2"><circle cx="22" cy="22" r="6"/><path d="M4 22h12M28 22h12M22 16V9"/></svg></div>
+  <div id="aim"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#fff" stroke-width="2"><circle cx="22" cy="22" r="6"/><path d="M0 22h15M29 22h15M22 15V8"/></svg></div>
+  <div id="off">코스 이탈, 돌아가는 중</div>
   <div id="cur" hidden></div>
   <div id="banner"><div id="bA"></div><div id="bB"></div></div><div id="pops"></div>
   <div class="bc"><div id="spd">0</div><div class="unit"><span id="mach"></span><span>km/h</span><span id="alt"></span></div><div class="track"><div id="bar"></div></div></div>
@@ -77,7 +78,7 @@ dl{display:grid;grid-template-columns:repeat(4,auto);gap:4px 34px;margin:28px 0 
   <p>땅에 붙을수록 빨라진다. 산, 바다, 도시, 사막을 스치며 버텨라. 부딪히면 끝.</p>
   <div class="zones" role="group" aria-label="출발 구간"><button data-z="0">산</button><button data-z="1">바다</button><button data-z="2">도시</button><button data-z="3">사막</button></div>
   <div class="act"><button id="go" class="go">출격</button><div class="opts"><button data-t="snd">소리</button><button data-t="mus">음악</button><button data-t="inv">상하 반전</button></div><span id="mBest"></span></div>
-  <div class="how"><span class="k">방향키, WASD 또는 마우스로 조종. 스페이스는 회피 롤, P는 일시정지.</span><span class="t">화면 아무 데나 누르고 끌어서 조종. 두 번 톡톡 치면 회피 롤.</span></div>
+  <div class="how"><span class="k">좌우는 기울이기, 상하는 기수 들기·내리기. 손을 떼도 자세가 그대로 남는다. 기울인 채 당기면 급선회. 스페이스는 수평 복귀, Q·E는 방향타, P는 일시정지. 마우스도 된다.</span><span class="t">끌어서 조종. 좌우는 기울이기, 상하는 기수. 손을 떼도 자세가 그대로 남는다. 기울인 채 당기면 급선회, 두 번 톡톡 치면 수평 복귀.</span></div>
 </div>
 <div id="over" class="scr">
   <div id="rScore">0</div><div id="rBest"></div>
