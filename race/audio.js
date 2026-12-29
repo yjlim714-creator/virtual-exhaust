@@ -138,7 +138,7 @@ export class Sound {
   }
   update(rpm, thr, kmh, stage, vol) {
     if (!this.ctx) return; const t = this.ctx.currentTime; if (this.send) this.send(rpm, thr);
-    this.lp.frequency.setTargetAtTime([420, 650, 950, 1350, 1800, 2600, 4200, 6000, 8500, 13000, 18000, 20000][stage], t, .15); this.eg.gain.setTargetAtTime(vol * [.45, .5, .54, .58, .62, .66, .72, .78, .84, .92, 1, 1][stage], t, .1);
+    this.lp.frequency.setTargetAtTime([420, 650, 900, 1200, 1600, 2100, 2800, 3800, 5200, 7000, 9500, 13500, 18000, 20000][stage], t, .15); this.eg.gain.setTargetAtTime(vol * [.45, .49, .53, .56, .6, .64, .68, .73, .78, .83, .88, .94, 1, 1][stage], t, .1);
     this.wf.frequency.setTargetAtTime(300 + kmh * 5, t, .1); this.wg.gain.setTargetAtTime(vol * Math.min(.22, (kmh / 380) ** 2 * .3), t, .1);
   }
   burst(freq, to, dur, gain, pan = 0) {
@@ -146,7 +146,7 @@ export class Sound {
     s.connect(f); f.connect(g); if (x.createStereoPanner) { const p = x.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(this.master); } else g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur);
   }
   boost() { this.burst(500, 7000, .9, .55); this.burst(120, 60, .5, .5); }
-  level(up, stage, id) { this.burst(up ? 300 : 2500, up ? 5000 : 200, .8, .5); if (!this.ctx || !up) return; const x = this.ctx, t = x.currentTime; [0, 4, 7, 12].forEach((n, k) => { const o = x.createOscillator(), g = x.createGain(); o.type = id === 3 || id === 4 ? 'square' : id > 4 && id < 9 ? 'sawtooth' : 'triangle'; o.frequency.value = 330 * 2 ** ((n + stage) / 12); g.gain.setValueAtTime(0, t + k * .06); g.gain.linearRampToValueAtTime(.07, t + k * .06 + .01); g.gain.exponentialRampToValueAtTime(.0005, t + k * .06 + .5); o.connect(g); g.connect(this.master); o.start(t + k * .06); o.stop(t + k * .06 + .5); }); }
+  level(up, stage, id) { this.burst(up ? 300 : 2500, up ? 5000 : 200, .8, .5); if (!this.ctx || !up) return; const x = this.ctx, t = x.currentTime; [0, 4, 7, 12].forEach((n, k) => { const o = x.createOscillator(), g = x.createGain(); o.type = id === 5 || id === 13 ? 'square' : id > 4 && id < 9 ? 'sawtooth' : 'triangle'; o.frequency.value = 330 * 2 ** ((n + stage) / 12); g.gain.setValueAtTime(0, t + k * .06); g.gain.linearRampToValueAtTime(.07, t + k * .06 + .01); g.gain.exponentialRampToValueAtTime(.0005, t + k * .06 + .5); o.connect(g); g.connect(this.master); o.start(t + k * .06); o.stop(t + k * .06 + .5); }); }
   bump(g) { this.burst(1400, 120, .35, .5 + g); this.burst(180, 50, .3, .6 + g); }
   pop() { this.burst(420, 110, .13, .8); }
   crash() { this.burst(1800, 90, .9, 1.6); this.burst(200, 50, .5, 2); this.burst(5000, 1500, .5, .6); }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>스케치 런</title>
-<meta name="claude:search" content="3인칭 자동차 피하기 게임. 자동으로 가속하는 차를 기울기나 터치, 방향키로 움직여 왕복 4차선에서 최대한 멀리 간다. 연필 낙서로 시작해 속도가 오를수록 색칠, 팝아트, 8비트와 16비트 픽셀, 초기 3D, 애니, HD, 실사, 4K, 리얼로 그래픽이 발전하고, 부딪치면 속도와 그래픽이 함께 떨어진다. 무한 러너, 하이웨이 레이서.">
+<meta name="claude:search" content="3인칭 자동차 피하기 게임. 자동으로 가속하는 차를 기울기나 터치, 방향키로 움직여 왕복 4차선에서 최대한 멀리 간다. 연필 낙서로 시작해 속도가 오를수록 색연필, 수채화, 초기 3D, 팝아트, 카툰, 애니, 판타지 일러스트, 크라임 포스터, HD, 실사, 4K, 리얼로 그래픽이 발전하고, 부딪치면 속도와 그래픽이 함께 떨어진다. 무한 러너, 하이웨이 레이서.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>
@@ -14,8 +14,6 @@
 @font-face{font-family:"Galmuri11";src:url(galmuri11-bold.woff2) format("woff2");font-display:swap}
 :root{color-scheme:light;--ink:#2b2b31;--paper:#f8f5ea;--f:"Nanum Pen Script","Apple SD Gothic Neo",cursive;--k:1.25;--sh:0 0 5px #f8f5ea,0 0 5px #f8f5ea,0 0 9px #f8f5ea;--bar:#2b2b31}
 body[data-stage="2"]{--ink:#fffdf4;--sh:0 0 3px #3a2622,0 2px 1px #3a2622,2px 0 1px #3a2622,-2px 0 1px #3a2622,0 -2px 1px #3a2622;--bar:#ff5a42}
-body[data-stage="3"],body[data-stage="4"]{--ink:#fff;--f:"Galmuri11","Apple SD Gothic Neo",monospace;--k:.8;--sh:3px 0 #11111c,-3px 0 #11111c,0 3px #11111c,0 -3px #11111c,3px 3px #11111c;--bar:#ffd84a}
-body[data-stage="4"]{--bar:#5ce0ff}
 body[data-stage="5"]{--ink:#ffe27a;--f:"Galmuri11","Apple SD Gothic Neo",sans-serif;--k:.8;--sh:2px 2px 0 #26204a;--bar:#ff8a3a}
 body[data-stage="6"]{--ink:#fff;--f:"Black Han Sans","Apple SD Gothic Neo",sans-serif;--k:.92;--sh:0 2px 4px #000a;--bar:#8fe04a}
 body[data-stage="7"]{--ink:#fff6ea;--f:"Black Han Sans","Apple SD Gothic Neo",sans-serif;--k:.92;--sh:0 1px 10px #3a1408b0;--bar:#ffb066}
@@ -23,6 +21,10 @@ body[data-stage="8"]{--ink:#fff;--f:"Black Han Sans","Apple SD Gothic Neo",sans-
 body[data-stage="9"]{--ink:#ffe014;--f:"Black Han Sans","Apple SD Gothic Neo",sans-serif;--k:.95;--sh:3px 0 #0d0b14,-3px 0 #0d0b14,0 3px #0d0b14,0 -3px #0d0b14,2px 2px #0d0b14,-2px 2px #0d0b14,2px -2px #0d0b14,5px 5px #ee1424;--bar:#ee1424}
 body[data-stage="10"]{--ink:#fff;--f:"Black Han Sans","Apple SD Gothic Neo",sans-serif;--k:.92;--sh:0 0 3px #1c4f96,0 2px 2px #1c4f96,0 0 8px #1c4f96;--bar:#ff8fb0}
 body[data-stage="11"]{--ink:#fff;--f:"Black Han Sans","Apple SD Gothic Neo",sans-serif;--k:.92;--sh:0 1px 7px #0b1a2ec0,0 0 2px #0b1a2e;--bar:#ffd27a}
+body[data-stage="12"]{--ink:#2c3560;--sh:0 0 5px #fffdf6,0 0 5px #fffdf6,0 0 9px #fffdf6;--bar:#4a8fd0}
+body[data-stage="13"]{--ink:#fff;--f:"Black Han Sans","Apple SD Gothic Neo",sans-serif;--k:.95;--sh:3px 0 #15102a,-3px 0 #15102a,0 3px #15102a,0 -3px #15102a,2px 2px #15102a,-2px 2px #15102a,2px -2px #15102a,0 6px #15102a;--bar:#ffc928}
+body[data-stage="14"]{--ink:#e8fbff;--f:"Black Han Sans","Apple SD Gothic Neo",sans-serif;--k:.92;--sh:0 0 4px #1b2a66,0 2px 3px #1b2a66,0 0 12px #2bc4d8;--bar:#5fe6e8}
+body[data-stage="15"]{--ink:#fff3d8;--f:"Black Han Sans","Apple SD Gothic Neo",sans-serif;--k:.95;--sh:3px 3px 0 #2a0f2e,0 0 3px #2a0f2e;--bar:#ff7a3a}
 #boost{position:absolute;left:2px;bottom:calc(100% + 2px);transform-origin:left center;opacity:.8}#boost b{display:none;font-weight:400;font-size:calc(30px*var(--k));color:var(--bar)}#boost span{display:block;width:64px;height:6px;border:1.5px solid var(--ink)}#boost i{display:block;height:100%;background:var(--bar);transform-origin:left;transform:scaleX(0)}
 #boost.on{opacity:1;animation:bo .5s cubic-bezier(.2,1.6,.4,1)}#boost.on b{display:block}#boost.on span{display:none}@keyframes bo{0%{transform:scale(2.2)}100%{transform:none}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -41,7 +43,7 @@ body{color:var(--ink);font-family:var(--f);text-shadow:var(--sh);line-height:1.1
 #banner{position:absolute;inset:24% 0 auto;text-align:center;font-size:calc(clamp(44px,13vw,84px)*var(--k));opacity:0}
 #banner.down{color:#ff6a55}#banner.go{animation:b 1.5s cubic-bezier(.2,1.4,.4,1)}
 @keyframes b{0%{opacity:0;transform:scale(1.7) rotate(-5deg)}18%,65%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-18px)}}
-#hint{position:absolute;inset:auto 16px 15%;text-align:center;font-size:calc(21px*var(--k))}
+#hint{position:absolute;inset:auto 16px 22%;text-align:center;font-size:calc(21px*var(--k))}
 button{font:inherit;color:inherit;text-shadow:inherit;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid #1c7ff0;outline-offset:3px}
 #pause{pointer-events:auto;position:absolute;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));width:46px;height:46px;background:none;border:0;display:flex;gap:6px;justify-content:center;align-items:center}
