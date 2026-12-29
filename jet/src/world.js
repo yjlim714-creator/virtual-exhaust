@@ -67,7 +67,8 @@ export class World {
   // 부족한 구간을 프레임마다 조금씩 만든다. budget: 이번 프레임에 쓸 ms
   update(s, budget, time) {
     this.origin = s; this.fxTime = time;
-    const k0 = Math.floor(s / CHUNK) - 1, k1 = k0 + this.view, end = performance.now() + budget;
+    this.hi = Math.max(s, this.hi || 0); if (this.hi - s > 300) this.hi = s; // 공중제비로 잠깐 뒤로 가도 다시 만들지 않는다
+    const k0 = Math.floor(this.hi / CHUNK) - 1, k1 = k0 + this.view, end = performance.now() + budget;
     for (const [k, c] of this.chunks) if (k < k0) { this.drop(c); this.chunks.delete(k); }
     if (this.job && this.job.k < k0) this.job = null;
     let missing = 0;

@@ -20,13 +20,16 @@ export class Sound {
     // 저공일 때 지면에 반사되는 소리
     this.grdG = G(0, this.eng); this.grd = F('bandpass', 900, 1.6, this.grdG); N(this.grd);
     this.wG = G(.012, this.eng); this.osc = [1, 1.503, 2.01].map((m, i) => { const o = c.createOscillator(); o.type = i ? 'sine' : 'triangle'; o.frequency.value = 900 * m; o.connect(this.wG); o.start(); o.m = m; return o; });
+    // 프로펠러기: 배기음 두 겹을 저역 필터로 뭉갠다
+    this.prG = G(0, this.eng); this.prF = F('lowpass', 900, 1.2, this.prG); this.pr = [1, .5, 2.01].map((m, i) => { const o = c.createOscillator(); o.type = i === 2 ? 'square' : 'sawtooth'; o.frequency.value = 110 * m; o.connect(this.prF); o.start(); o.m = m; return o; });
     this.step = 0; this.next = c.currentTime + .1; return c;
   }
   set(on, music) { this.on = on; this.music = music; if (this.ctx) { const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(on ? .8 : 0, t, .05); this.mus.gain.setTargetAtTime(music ? .34 : 0, t, .1); } }
-  engine(speed, boost, prox, alive) {
+  engine(speed, boost, prox, alive, kind = 0, load = 0) {
     if (!this.ctx) return; const t = this.ctx.currentTime, k = Math.min(1, speed / 700), S = (p, v) => p.setTargetAtTime(v, t, .08);
-    S(this.eng.gain, alive); S(this.rum.frequency, 90 + 130 * k + 60 * boost); S(this.roar.frequency, 280 + 620 * k); S(this.roarG.gain, .2 + .28 * boost + .12 * k); S(this.windG.gain, .02 + .1 * k); S(this.grdG.gain, prox * .38); S(this.grd.frequency, 600 + 1500 * k);
-    for (const o of this.osc) S(o.frequency, (620 + 1500 * k + 160 * boost) * o.m); this.lvl = Math.min(1, .25 + k * .9 + prox * .3); this.alive = alive;
+    S(this.eng.gain, alive); S(this.rum.frequency, 90 + 130 * k + 60 * boost); S(this.roar.frequency, 280 + 620 * k); const pr = kind === 2, hz = 95 + speed * .32 + boost * 26 + load * 10; S(this.prG.gain, pr ? .2 : 0); S(this.prF.frequency, 700 + 900 * boost); for (const o of this.pr) S(o.frequency, hz * o.m); S(this.wG.gain, pr ? 0 : kind ? .016 : .012); S(this.rumG.gain, pr ? .25 : .9);
+    S(this.roarG.gain, (.2 + .28 * boost + .12 * k) * (pr ? .25 : 1)); S(this.windG.gain, .02 + .1 * k); S(this.grdG.gain, prox * .38); S(this.grd.frequency, 600 + 1500 * k);
+    for (const o of this.osc) S(o.frequency, (620 + 1500 * k + 160 * boost) * (kind ? 1.22 : 1) * o.m); this.lvl = Math.min(1, .25 + k * .9 + prox * .3); this.alive = alive;
   }
   noise(dur, type, f0, f1, q, vol, pan = 0) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.nb; let out = this.sfx;
