@@ -182,7 +182,7 @@ function step(dt) {
 $('go').disabled = false; $('go').textContent = '출발'; $('go').onclick = begin; $('again').onclick = begin; $('pause').onclick = pause; $('resume').onclick = resume;
 $('mute').onclick = () => { snd.mute(snd.on); ui(); }; inp.tiltOn = store.get('sketchrun.tilt') !== '0'; $('tiltb').onclick = () => { inp.tiltOn = !inp.tiltOn; store.set('sketchrun.tilt', inp.tiltOn ? '1' : '0'); ui(); };
 window.appBack = () => { if (G.mode === 'play') { pause(); return true; } if (G.mode === 'crash') return true; return false; }; // 안드로이드 뒤로 가기
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => R.resize(), 80); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => R.dirty = true, 80); });
 if (G.best) $('tbest').textContent = `최고 기록 ${fmt(G.best)}`;
 // 거리 소품을 미리 하나씩 그래픽 메모리에 올려 두어, 단계나 동네가 바뀔 때 끊기지 않게 한다
 let tick = 0; function draw() {
@@ -193,7 +193,7 @@ let tick = 0; function draw() {
 const QM = ['자동', '부드럽게', '최고'], tune = { mode: clamp(+store.get('sketchrun.qm') || 0, 0, 2), t: [], sum: 0, good: 0, upAt: -9, ceil: [9, 9], lock: [false, false], from: [1, 0], bad: 0, dud: 0, was: 0, fps: 0 };
 function quality(save) {
   if (tune.mode === 1) { R.q = .72; R.qU = .33; R.eco = 1; } else if (tune.mode === 2) { R.q = R.qU = 1; R.eco = 0; } else if (!save) { const [a, b, e] = (store.get('sketchrun.q2') || '').split(',').map(Number); R.q = a >= .45 && a <= 1 ? a : 1; R.qU = b >= .26 && b <= 1 ? b : R.coarse ? .5 : .55; R.eco = e > 0 && e < 3 ? e : 0; }
-  Object.assign(tune, { good: 0, bad: 0, dud: 0, was: 0, ceil: [9, 9], lock: [false, false] }); if (save) store.set('sketchrun.qm', String(tune.mode)); R.resize(); $('qual').textContent = `화질 ${QM[tune.mode]}`;
+  Object.assign(tune, { good: 0, bad: 0, dud: 0, was: 0, ceil: [9, 9], lock: [false, false] }); if (save) store.set('sketchrun.qm', String(tune.mode)); R.dirty = true; $('qual').textContent = `화질 ${QM[tune.mode]}`;
 }
 function adapt(raw) {
   if (raw > .5 || G.mode !== 'play' || G.wave < 760) { tune.t.length = tune.sum = 0; return; } // 멈췄다 돌아온 순간과 단계가 바뀌는 순간은 재지 않는다
@@ -202,19 +202,19 @@ function adapt(raw) {
   const U = R.ultra ? 1 : 0, key = U ? 'qU' : 'q', q = R[key], min = U ? .26 : .45, now = G.t; let ch = false;
   if (avg > .0192) { tune.good = 0; if (++tune.bad < 2 && avg < .028) return; tune.bad = 0;
     if (tune.lock[U]) return; if (tune.was && avg > tune.was * .93) tune.dud++; else { tune.dud = 0; tune.from = [q, R.eco]; } tune.was = avg;
-    if (tune.dud > 1) { tune.lock[U] = true; R[key] = tune.from[0] * .9; R.eco = Math.min(1, tune.from[1]); R.resize(); return; } // 줄여도 빨라지지 않는 기기(절전 모드 등)는 흐리게 만들지 않고 되돌린다
+    if (tune.dud > 1) { tune.lock[U] = true; R[key] = tune.from[0] * .9; R.eco = Math.min(1, tune.from[1]); R.dirty = true; return; } // 줄여도 빨라지지 않는 기기(절전 모드 등)는 흐리게 만들지 않고 되돌린다
     if (now - tune.upAt < 6) tune.ceil[U] = q * .95;
     const cut = clamp(Math.sqrt(.0158 / avg), .62, .93);
     if (R.eco < 1 && (q < (U ? .5 : .85) || avg > .03)) { R.eco = 1; ch = true; } else if (R.eco < 2 && q <= (U ? .34 : .62)) { R.eco = 2; ch = true; }
     if (q > min) { R[key] = Math.max(min, q * cut); ch = true; }
   } else { tune.bad = 0; tune.was = 0; if (avg < .0174 && ++tune.good >= 8 && q < 1 && q * 1.12 < tune.ceil[U]) { tune.good = 0; tune.upAt = now; R[key] = Math.min(1, q * 1.12); ch = true; } }
-  if (ch) { R.resize(); store.set('sketchrun.q2', [R.q.toFixed(3), R.qU.toFixed(3), R.eco].join()); }
+  if (ch) { R.dirty = true; store.set('sketchrun.q2', [R.q.toFixed(3), R.qU.toFixed(3), R.eco].join()); }
 }
 $('qual').onclick = () => { tune.mode = (tune.mode + 1) % 3; quality(true); if (!tune.mode) quality(); }; quality();
 let last = 0;
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (G.manual) return;
-  if (G.mode !== 'pause') { let dt = Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); if (!R.skyReady) R.bakeSky(1); draw(); } // 최고 단계의 하늘은 시작 화면에서부터 조금씩 그려 둔다
+  if (G.mode !== 'pause') { let dt = Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); if (!R.skyReady) R.bakeSky(1); draw(); } else if (R.dirty) R.render(); // 멈춘 동안 화질이나 창 크기가 바뀌면 한 번만 다시 그린다. 최고 단계의 하늘은 시작 화면에서부터 조금씩 그려 둔다
   adapt(raw);
 }
 document.body.dataset.stage = 0; ui(); requestAnimationFrame(t => { last = t; frame(t); });

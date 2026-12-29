@@ -562,7 +562,7 @@ void main(){
     col=mix(a,dk,dots(p,.5,dsp,sd)); 
     vec2 mis=vec2(1.8,-1.2)*uK/uRes; float e1=edge(uv+mis,(pl?1.5:1.25)*uK); float e0=edge(uv+mis+vec2(1.3)*uK/uRes,1.1*uK); float fd=smoothstep(260.,60.,N.w); col=mix(col,vec3(.05,.04,.08),clamp(max(e1,e0*.8)*mix(.35,1.,fd),0.,1.));
     float ry=step(.5,fract(an*4.4563+.13)); if(sk&&rad<.9&&a!=POP[0]) col=mix(col,vec3(1.,.87,.05),ry*step(vn(vec2(an*3.,2.))*.12+.16,rad)*0.);
-    float sl=step(.80,vn(vec2(an*24.,floor(uTime*10.)*7.)))*step(.40+.18*vn(vec2(an*40.,floor(uTime*10.))),rad)*step(.05,uSpeed); if(!pl) col=mix(col,vec3(.05,.04,.08),sl*.9);
+    float sl=smoothstep(.90,.95,vn(vec2(an*46.,floor(uTime*8.)*7.)))*smoothstep(.55,.85,rad)*step(.05,uSpeed); if(!pl) col=mix(col,vec3(1.),sl*.7); // 속도선은 가늘고 희게: 검고 굵으면 가운데만 남고 화면이 깜빡인다
     col*=.985+.03*vn(p/uK*.9);
   } else if(s==10.){ // 애니: 가늘고 색이 있는 선, 햇빛 번짐
     col=C.rgb; vec3 g=vec3(0.); for(int i=0;i<8;i++){ float t=float(i)*2.4; g+=max(texture(tC,uv+vec2(cos(t),sin(t))*sqrt(float(i)+.7)*7.*uK/uRes).rgb-.72,0.); } col+=g/8.*.55*vec3(1.,.97,.9);

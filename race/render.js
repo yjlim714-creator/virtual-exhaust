@@ -62,7 +62,7 @@ export class Renderer {
     for (const n of TOP) { const f = this.fix[n]; await go(f.o, this.main); await go(f.c, this.main); await go(f.f, null); f.ready = true; }
   }
   resize() {
-    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2); const base = Math.min(dpr, Math.sqrt(1.5e6 / (w * h))) * this.q; let s = base;
+    this.dirty = false; const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2); const base = Math.min(dpr, Math.sqrt(1.5e6 / (w * h))) * this.q; let s = base;
     if (this.ultra) { // 4K 단계: PC는 긴 변 3840픽셀, 휴대폰은 화면 원래 해상도까지. 가볍게 시작해서 여유가 있으면 qU를 올린다
       const long = Math.min(3840, this.gl.capabilities.maxTextureSize) / Math.max(w, h), want = matchMedia('(pointer:coarse)').matches ? Math.min(long, devicePixelRatio || 1) : long;
       s = Math.min(want, Math.sqrt(8.3e6 / (w * h))) * this.qU;
@@ -85,6 +85,7 @@ export class Renderer {
   pass(mat, target) { this.quad.material = mat; this.gl.setRenderTarget(target); this.gl.render(this.qs, this.qc); }
   look(c) { this.u.uCam.value.setFromMatrixPosition(c.matrixWorld); this.u.uIPV.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).invert(); }
   render() {
+    if (this.dirty) this.resize(); // 크기를 바꾸면 화면이 지워지므로, 반드시 새 그림을 그리기 바로 앞에서만 한다
     const want = [8, 11].some(n => this.u.uS0.value === n || this.u.uS1.value === n); const tier = want ? 2 : this.u.uS1.value === 7 ? 1 : 0; if (tier !== this.tier) { this.tier = tier; this.ultra = want; this.resize(); }
     const { u, gl } = this, real = [u.uS0.value, u.uS1.value].some(n => n > 5 && n < 9 || n === 11), has = n => u.uS0.value === n || u.uS1.value === n, still = u.uS0.value === u.uS1.value, F = still ? this.fix[u.uS1.value] : null, fx = F && F.ready ? F : null, O = fx ? fx.o : still ? this.solid : this.mat, C = fx ? fx.c : this.mat;
     this.cam.updateMatrixWorld(); this.cam.getWorldDirection(u.uFwd.value); if (has(11)) this.bakeSky(this.skyN);
