@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>V8 드리프트 시뮬레이션</title>
-<meta name="claude:search" content="노을 진 넓은 산속 서킷에서 노란 V8 머슬카로 드리프트하는 3D 운전 시뮬레이션 게임. 키보드, 터치, 게임패드로 몰고 드리프트 각도와 속도로 점수를 얻는다. 곡선 도로와 언덕이 있는 해안 도시, 서킷, 상가와 차들이 있는 도심, 콘이 있는 연습장, 출력·접지력·카운터스티어 조절, 계산으로 만든 V8 배기음이 있다. 3D drift simulator, racing game.">
+<meta name="claude:search" content="노을 진 넓은 산속 서킷에서 주황 V12 슈퍼카나 노란 V8 머슬카로 드리프트하는 3D 운전 시뮬레이션 게임. 키보드, 터치, 게임패드로 몰고 드리프트 각도와 속도로 점수를 얻는다. 곡선 도로와 언덕이 있는 해안 도시, 서킷, 상가와 차들이 있는 도심, 콘이 있는 연습장, 출력·접지력·카운터스티어 조절, 계산으로 만든 V8 배기음이 있다. 3D drift simulator, racing game.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
 <style>
 :root{color-scheme:dark;--plum:#26152b;--plum2:#3a2340;--line:#6a4a68;--ink:#fff3e2;--soft:#dcc3c9;--sun:#ffd21f;--red:#ff4b33}
@@ -75,9 +75,10 @@ body.touch #combo{top:24%}
 </div>
 <div id="menu"><button id="bCam" type="button">시점</button><button id="bReset" type="button">복귀</button><button id="bSet" type="button" aria-expanded="false" aria-controls="panel">설정</button></div>
 <section id="panel" aria-label="설정" hidden>
+  <label for="oCar">차<select id="oCar"><option value="v12">하늬 V12 (주황 · 700마력)</option><option value="v8">머슬카 V8 (노랑)</option></select></label>
   <label for="oFeel">조작감<select id="oFeel"><option value="sim">새 물리 (네 바퀴 계산)</option><option value="classic">첫 버전</option></select></label>
   <label for="oMap">장소<select id="oMap"><option value="bay">해안 도시 (곡선·언덕·고가)</option><option value="track">산속 서킷</option><option value="la">격자 도심</option><option value="city">작은 도심</option><option value="pad">연습장 (원돌이·슬라럼)</option></select></label>
-  <label for="oEng">V8 소리<select id="oEng"><option value="A">A 수식 합성</option><option value="B">B 관 울림 계산</option><option value="C">C 엔진 물리 계산</option></select></label>
+  <label for="oEng">엔진 소리<select id="oEng"><option value="A">A 수식 합성</option><option value="B">B 관 울림 계산</option><option value="C">C 엔진 물리 계산</option></select></label>
   <label for="oGear">변속<select id="oGear"><option value="auto">자동</option><option value="manual">수동 (Q 내림 · E 올림)</option></select></label>
   <label for="oAssist">카운터스티어 보조<output></output><input type="range" id="oAssist" min="0" max="100"><small>낮출수록 핸들을 직접 반대로 돌려야 합니다</small></label>
   <label for="oPower">엔진 출력<output></output><input type="range" id="oPower" min="60" max="180" step="5"></label>
@@ -95,6 +96,7 @@ body.touch #combo{top:24%}
 <script>
 'use strict';
 /* ---------- 머스탱 V8 음색 값과 세 가지 합성기 ---------- */
+const alt=[0,1,0,1,0,1,0,1,0,1,0,1], X12={cyl:12, idle:900, redline:8500, pops:true, popGain:1.2, popCount:4};
 const V8 = {
   A:{cyl:8, idle:650, redline:7500, formants:[105,300,780], fg:5, pops:true, popGain:1.1, popCount:3,
       dsp:{n:8, bank:[0,1,1,0,1,0,0,1], twin:true, width:.12, pipe:[12.5,13.6], fb:.66, tail:2.6, noise:.32, bright:3800, drive:1.4, jitter:.16}},
@@ -105,7 +107,18 @@ const V8 = {
         ivs:-.0429, evs:-.0035, cf:.33, cfLp:57, gain:24, offG:0.75}},
   C:{cyl:8, idle:650, redline:7500, formants:[105,300,780], fg:0, pops:true, popGain:1.1, popCount:3,
       dsp:{phys:true, n:8, bore:.0922, stroke:.0927, cr:11, twin:true, bank:[0,1,1,0,1,0,0,1], run:[.40,.56,.47,.62,.43,.58,.50,.38], col:[2.7,3.5],
-        cylQ:[1.18,.86,1.1,.9,1.14,.84,1.06,.92], vary:2, runD:.045, cam:22, rp:.94, rend:.86, endLp:430, bright:2600, edge:.4, body:1.5, hiss:.5, rasp:.3, intake:.25, level:.42, offG:.62}}
+        cylQ:[1.18,.86,1.1,.9,1.14,.84,1.06,.92], vary:2, runD:.045, cam:22, rp:.94, rend:.86, endLp:430, bright:2600, edge:.4, body:1.5, hiss:.5, rasp:.3, intake:.25, level:.42, offG:.62}},
+  /* 12기통: 60도마다 고르게 터지고 좌우 뱅크가 번갈아 울린다. 짧고 곧은 배기관이라 고음을 거의 깎지 않는다 */
+  xA:{...X12, vol:2.3, formants:[260,820,2300], fg:3,
+      dsp:{n:12, bank:alt, twin:true, width:.074, pipe:[4.3,4.55], fb:.5, tail:1.05, noise:.2, bright:7600, drive:1.05, jitter:.07, intake:.12}},
+  xB:{...X12, vol:1.8, formants:[260,820,2300], fg:2,
+      dsp:{wg:true, n:12, exh:[.52,.5,.53,.51,.5,.52], int:[.15,.146,.152,.148,.15,.147], ext:[.9,.95,.88,.93,.91,.94],
+        exA:.7145, exO:-.0007, exB:.06, inA:1, inO:.006, inB:-.7576, extB:-.0008, pmf:.9, ign:5, ignT:.06,
+        iv:.3, ev:.75, vv:.012, inNoise:.15, inLp:12000, vibLp:140, sp:[2.6,.0617,.00165], mf:[.09,.11,.13,.15], mfB:-.142,
+        ivs:-.0429, evs:-.0035, ig0:.45, cf:.12, cfLp:57, gain:18, offG:.7}},
+  xC:{...X12, vol:1.8, formants:[260,820,2300], fg:2,
+      dsp:{phys:true, n:12, bore:.095, stroke:.0764, cr:11.8, twin:true, bank:alt, run:[.40,.41,.395,.405,.40,.41,.405,.395,.41,.40,.395,.405], col:[1.15,1.22],
+        cylQ:[1.03,.98,1,1.02,.97,1.01,.99,1.03,1,.98,1.02,.97], vary:.8, runD:.044, cam:36, rp:.95, rend:.82, endLp:1500, bright:7000, edge:.55, body:.9, hiss:.35, rasp:.18, intake:.3, level:.42, offG:.6, pop:1.3}}
 };
 class EngineA{
   constructor(sr){
@@ -227,7 +240,7 @@ class EngineB{
       const wn=this.rnd();
       this.inl+=(wn-this.inl)*this.kIn; const inNoise=this.inl*c.inNoise*(.3+.7*thr);
       this.cfl+=(this.rnd()-this.cfl)*this.kCf;
-      const base=this.cp+c.cf*this.cfl, lastEx=this.exC/n, ignS=.10+.90*thr;
+      const base=this.cp+c.cf*this.cfl, lastEx=this.exC/n, ignS=(c.ig0||.10)+(1-(c.ig0||.10))*thr;
       let exC=0, inC=0, vib=0;
       for(let i=0;i<n;i++){
         const cy=cyl[i]; let cr=base+cy.off; cr-=Math.trunc(cr);
@@ -385,7 +398,7 @@ class EngineC{
 }
 class Engines{                 // 세 합성기를 모두 들고 있다가 고른 것만 돌린다
   constructor(sr){ this.e={A:new EngineA(sr),B:new EngineB(sr),C:new EngineC(sr)}; this.cur=null; this.rpmT=0; this.thrT=0; this.set('A'); }
-  set(k){ const P=V8[k]; this.cur=this.e[k]; this.cur.setPreset(P.dsp,P.idle,P.redline); }
+  set(k){ const P=V8[k]; this.cur=this.e[k.slice(-1)]; this.cur.setPreset(P.dsp,P.idle,P.redline); }
   process(L,R,n){ this.cur.rpmT=this.rpmT; this.cur.thrT=this.thrT; this.cur.process(L,R,n); }
 }
 /* ---------- 차량 물리: 뒷바퀴 굴림, 복합 슬립 타이어, 클러치로 이어진 엔진과 바퀴 ---------- */
@@ -394,7 +407,8 @@ const CAR={m:1720, Iz:2700, a:1.36, b:1.36, h:.5, R:.34, Ie:.22, Iw:3.2, idle:75
 const TUNE={power:1, rear:1, front:1, assist:.85, auto:true, feel:'sim'};
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const tire=s=>Math.sin(1.35*Math.atan(9*s));                 // 미끄러질수록 정점 뒤에서 접지력이 서서히 준다
-const torque=rpm=>{ const x=rpm/1000; return clamp(330+75*x-7.4*x*x-(x>6?(x-6)*55:0),120,560); };
+const torque8=rpm=>{ const x=rpm/1000; return clamp(330+75*x-7.4*x*x-(x>6?(x-6)*55:0),120,560); };
+const torque=rpm=>TUNE.feel==='sim'&&SIM.tq?SIM.tq(rpm):torque8(rpm);
 function newCar(x=0,z=0,yaw=0){ return {x,z,yaw,vx:0,vy:0,r:0,w:0,we:80,steer:0,gear:2,shift:0,cut:0,ax:0,ay:0,beta:0,slipR:0,slipF:0,speed:0,thr:0,lock:false,fF:0,fR:0,ayq:0,tc:1,bt:0}; }
 /* u: {steer -1..1(왼쪽 +), gas, brake, hand, clutch}, grip: 노면 접지력, drag: 풀밭 저항 */
 function stepClassic(c,u,dt,grip=1,drag=0){
@@ -455,7 +469,11 @@ const SIM={m:1560,Iz:2650,a:1.30,b:1.36,tr:1.56,h:.46,rollF:.56,R:.34,Ie:.2,Iw:3
   muF:1.30,muR:1.38,peakF:.125,peakR:.15,keepF:.93,keepR:.82,sens:.10,power:1.2,      // peak: 가장 세게 무는 미끄럼 각(rad), keep: 완전히 미끄러질 때 남는 접지력
   bite:1.2,fade:1.0,damp:.15,relF:.12,relR:.2,brake:12500,bias:.68,pedal:1.6};
 const curve=(peak,keep)=>{ const C=2-Math.asin(keep)/1.5707963, B=Math.tan(1.5707963/C)/peak; return s=>Math.sin(C*Math.atan(B*s)); };
-const gripF=curve(SIM.peakF,SIM.keepF), gripR=curve(SIM.peakR,SIM.keepR);
+let gripF=curve(SIM.peakF,SIM.keepF), gripR=curve(SIM.peakR,SIM.keepR);
+/* 고를 수 있는 차. 12기통은 엔진이 운전석 뒤에 있어 뒤가 무겁고(앞 43 : 뒤 57) 회전이 빠르다. 최고 토크 690Nm, 최고 출력 약 700마력 */
+const SPEC={v8:{...SIM,tq:null}, v12:{...SIM,m:1640,Iz:2350,a:1.54,b:1.16,tr:1.70,h:.42,R:.345,Ie:.15,Iw:3.8,idle:900,limit:8500,gears:[-13,0,14.0,10.0,7.5,6.0,4.95,4.15,3.5],power:1,muF:1.42,muR:1.50,
+  tq:rpm=>{ const x=rpm/1000; return clamp(420+98*x-8.9*x*x-(x>7.5?(x-7.5)*35:0),200,700); }}};
+function useSpec(k){ Object.assign(SIM,SPEC[k]); gripF=curve(SIM.peakF,SIM.keepF); gripR=curve(SIM.peakR,SIM.keepR); }
 function stepSim(c,u,dt,grip=1,drag=0){
   const P=SIM, L=P.a+P.b, g=9.81, v=Math.hypot(c.vx,c.vy), A=Math.min(1,TUNE.assist/.85); let gas=u.gas, brake=u.brake;
   if(TUNE.auto){ if(brake>.1&&gas<.05&&c.vx<1&&c.gear!==0&&v<2) c.gear=0; else if(c.gear===0&&gas>.05&&c.vx>-2) c.gear=2; }
@@ -464,8 +482,8 @@ function stepSim(c,u,dt,grip=1,drag=0){
   c.shift=Math.max(0,c.shift-dt); c.cut=Math.max(0,c.cut-dt); c.since=(c.since||0)+dt;
   const rpm=c.we*9.549, G=P.gears[c.gear], beta=c.beta, slide=clamp((Math.abs(beta)-.12)/.15,0,1);
   if(TUNE.auto&&c.gear>=2&&c.shift<=0&&c.since>.6){ const road=k=>v*P.gears[k]/P.R*9.549;
-    if(c.gear<6&&rpm>6900&&road(c.gear)>5500-slide*300){ c.gear++; c.shift=.1; c.since=0; }
-    else if(c.gear>2&&road(c.gear-1)<4000&&(c.gear>3||(v<5&&slide===0))){ c.gear--; c.shift=.1; c.since=0; } }
+    if(c.gear<P.gears.length-1&&rpm>P.limit-400&&road(c.gear)>P.limit*.7534-slide*300){ c.gear++; c.shift=.1; c.since=0; }
+    else if(c.gear>2&&road(c.gear-1)<P.limit*.548&&(c.gear>3||(v<5&&slide===0))){ c.gear--; c.shift=.1; c.since=0; } }
   // 조향: 바퀴는 차가 실제로 가는 방향으로 저절로 돌아간다(자동 카운터). 핸들은 거기서 앞타이어가 가장 잘 무는 각까지만 더 꺾는다.
   // 이미 많이 돌아가 있으면 더 꺾는 몫을 줄이고, 급하게 돌면 살짝 풀어 준다
   const vyf=c.vy+P.a*c.r, run=clamp((v-2.5)/5,0,1), fwd=c.vx>.5&&v>1.5, free=fwd?Math.atan2(vyf,c.vx)*run:0, spin=fwd?c.r-c.ayq/Math.max(v,6):0;
@@ -531,9 +549,9 @@ function pilot(T,c){
 
 /* ---------- 설정과 상태 ---------- */
 const $=id=>document.getElementById(id);
-const DEF={feel:'sim',map:'bay',eng:'A',gear:'auto',assist:85,power:100,rear:100,vol:70};
+const DEF={car:'v12',feel:'sim',map:'bay',eng:'A',gear:'auto',assist:85,power:100,rear:100,vol:70};
 let O={...DEF}, BEST={track:0,pad:0,city:0,la:0,bay:0}, bestLap=0;
-try{ const s=JSON.parse(localStorage.getItem('v8drift')||'{}'); O={...DEF,...s.o}; if(O.feel!=='classic') O.feel='sim'; if(!s.v2) O.map='bay'; BEST={...BEST,...s.best}; bestLap=s.lap2||0; }catch(e){}
+try{ const s=JSON.parse(localStorage.getItem('v8drift')||'{}'); O={...DEF,...s.o}; if(!SPEC[O.car]) O.car='v12'; if(O.feel!=='classic') O.feel='sim'; if(!s.v2) O.map='bay'; BEST={...BEST,...s.best}; bestLap=s.lap2||0; }catch(e){}
 const save=()=>{ try{ localStorage.setItem('v8drift',JSON.stringify({v2:1,o:O,best:BEST,lap2:bestLap})); }catch(e){} };
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -851,7 +869,8 @@ function hitCity(){ if(M.free) bayWall(); const test=(off,o)=>{ if(o.y!==undefin
 function camClear(x0,z0,x1,z1,y){ if(M.free) return bayCam(x0,z0,x1,z1); let f=1; for(let i=1;i<=10;i++){ const t=i/10,x=x0+(x1-x0)*t,z=z0+(z1-z0)*t; for(const o of CITY.around(x,z)) if(o.x0!==undefined&&o.h>y&&x>o.x0-.5&&x<o.x1+.5&&z>o.z0-.5&&z<o.z1+.5) return Math.max(.3,(i-1)/10); } return f; }
 
 /* 차: 특정 상표 없는 롱노즈 패스트백 */
-const car=new T3.Group(), body=new T3.Group(), wheels=[]; car.add(body); scene.add(car); let flames, brakeL;
+const car=new T3.Group(); scene.add(car);
+function carV8(){ const root=new T3.Group(), body=new T3.Group(), wheels=[]; root.add(body); let flames, brakeL;
 { const paint=mat('#ffc400',{roughness:.3,metalness:.25}), dark=mat('#1d1520',{roughness:.5}), glass=mat('#2a2036',{roughness:.12,metalness:.6}), chrome=mat('#cfc3c0',{roughness:.25,metalness:.8});
   const add=(geo,m,x,y,z,rx=0)=>{ const o=new T3.Mesh(geo,m); o.position.set(x,y,z); o.rotation.x=rx; o.castShadow=true; body.add(o); return o; };
   const extr=(pts,w,taper,m,bev=.05)=>{ const s=new T3.Shape(); pts(s); const g=new T3.ExtrudeGeometry(s,{depth:w-bev*2,bevelEnabled:true,bevelSize:bev,bevelThickness:bev,bevelSegments:3,curveSegments:14}); g.translate(0,0,-(w-bev*2)/2).rotateY(-Math.PI/2);
@@ -868,7 +887,45 @@ const car=new T3.Group(), body=new T3.Group(), wheels=[]; car.add(body); scene.a
   flames=[-1,1].map(s=>{ const f=new T3.Mesh(new T3.ConeGeometry(.09,.7,8).rotateX(-Math.PI/2),new T3.MeshBasicMaterial({color:'#ffb040',transparent:true,opacity:.9})); f.position.set(s*.62,.33,-2.8); f.visible=false; body.add(f); return f; });
   const tg=new T3.CylinderGeometry(.34,.34,.28,24).rotateZ(Math.PI/2), rg=new T3.CylinderGeometry(.235,.235,.29,20).rotateZ(Math.PI/2);
   for(const [x,z] of [[.82,1.36],[-.82,1.36],[.82,-1.36],[-.82,-1.36]]){ const p=new T3.Group(), w=new T3.Group(); p.position.set(x,.34,z); const t=new T3.Mesh(tg,mat('#17121b')); t.castShadow=true; w.add(t,new T3.Mesh(rg,mat('#352a3a')));
-    for(let i=0;i<5;i++){ const s=new T3.Mesh(new T3.BoxGeometry(.31,.07,.44),chrome); s.rotation.x=i/5*Math.PI; w.add(s); } p.add(w); car.add(p); wheels.push({p,w}); } }
+    for(let i=0;i<5;i++){ const s=new T3.Mesh(new T3.BoxGeometry(.31,.07,.44),chrome); s.rotation.x=i/5*Math.PI; w.add(s); } p.add(w); root.add(p); wheels.push({p,w}); } }
+  return {root,body,wheels,flames,brakeL}; }
+/* 하늬 V12: 이 게임을 위해 새로 그린 미드십 쐐기형 슈퍼카. 단면을 앞뒤로 이어 붙여 각진 면을 만든다 */
+function carV12(){ const root=new T3.Group(), body=new T3.Group(), wheels=[]; root.add(body);
+  const paint=mat('#e8590c',{roughness:.24,metalness:.35,flatShading:true}), dark=mat('#17131a',{roughness:.45,flatShading:true}), glass=mat('#1b1c2b',{roughness:.08,metalness:.7,flatShading:true}), cream=mat('#f2e3cf',{roughness:.35,flatShading:true}), ti=mat('#8d86a8',{roughness:.22,metalness:.9}), burnt=mat('#4a5fa8',{roughness:.25,metalness:.85}), rim=mat('#b08a4a',{roughness:.28,metalness:.8});
+  const F=1.54, B=-1.16, lerpT=(T,z)=>{ let i=0; while(i<T.length-2&&z<T[i+1][0]) i++; const [a,p]=T[i],[b,q]=T[i+1]; return p+(q-p)*clamp((z-a)/(b-a),0,1); };
+  const box=(w,h,d,m,x,y,z,rx=0,ry=0,rz=0)=>{ const o=new T3.Mesh(new T3.BoxGeometry(w,h,d),m); o.position.set(x,y,z); o.rotation.set(rx,ry,rz); o.castShadow=true; body.add(o); return o; };
+  const loft=(zs,sec,m,caps=true)=>{ const S=zs.map(z=>{ const h=sec(z); return [...h.map(([x,y])=>[x,y,z]),...h.slice(0,-1).reverse().map(([x,y])=>[-x,y,z])]; }), v=[], tri=(a,b,c)=>v.push(...a,...c,...b); for(let i=0;i<S.length-1;i++) for(let j=0;j<S[i].length-1;j++){ const a=S[i][j],b=S[i][j+1],c=S[i+1][j+1],d=S[i+1][j]; tri(a,b,c); tri(a,c,d); }
+    if(caps){ const f=S[0],e=S[S.length-1]; for(let j=1;j<f.length-1;j++){ tri(f[0],f[j+1],f[j]); tri(e[0],e[j],e[j+1]); } } const g=new T3.BufferGeometry(); g.setAttribute('position',new T3.Float32BufferAttribute(v,3)); g.computeVertexNormals(); const o=new T3.Mesh(g,m); o.castShadow=true; o.receiveShadow=true; body.add(o); return o; };
+  // 차체: 낮은 코, 불룩한 바퀴 위, 잘록한 허리, 넓은 뒤
+  const wide=[[2.5,.66],[2.3,.86],[1.95,.95],[F,.985],[.95,.93],[.35,.90],[-.3,.94],[-.75,1.0],[B,1.02],[-1.75,.985],[-2.18,.90]], mid=[[2.5,.43],[2.1,.55],[F,.775],[.95,.60],[.3,.52],[-.4,.60],[B,.79],[-1.7,.74],[-2.18,.70]], low=[[2.5,.27],[2.2,.2],[.4,.19],[-1.7,.24],[-2.18,.44]];
+  const sh=[[2.5,.475],[2.3,.56],[1.95,.71],[F,.83],[1.05,.80],[.4,.80],[-.4,.89],[B,.965],[-1.75,.95],[-2.18,.90]], hood=[[2.5,.49],[2.3,.54],[1.95,.63],[F,.72],[1.05,.78],[.4,.84],[-.4,.93],[B,.93],[-1.75,.90],[-2.18,.87]], arch=(z,y)=>{ for(const [c,r] of [[F,.405],[B,.415]]){ const d=Math.abs(z-c); if(d<r) return Math.max(y,.345+Math.sqrt(r*r-d*d)); } return y; };
+  const zs=[2.5,2.4,2.3,2.12]; for(let z=2.0;z>=-1.65;z-=.09) zs.push(+z.toFixed(3)); zs.push(-1.75,-1.95,-2.18);
+  loft(zs,z=>{ const w=lerpT(wide,z), yb=arch(z,lerpT(low,z)), ym=Math.max(yb+.015,lerpT(mid,z)), ys=lerpT(sh,z), yh=lerpT(hood,z); return [[w*.93,yb],[w,ym],[w-.09,ys],[w*.60,Math.max(yh,ys-.10)],[w*.52,yh],[0,yh+.015]]; },paint);
+  box(1.30,.34,3.95,dark,0,.41,.02); for(const s of [-1,1]){ box(.10,.13,1.75,dark,s*.90,.245,.2); box(.012,.035,1.5,cream,s*.952,.40,.18,0,0,0); }
+  // 유리와 지붕
+  const top=[[1.18,.775],[.42,1.075],[.12,1.125],[-.25,1.12],[-.8,1.03],[-1.5,.93]], bw=[[1.18,.62],[.5,.76],[-.3,.78],[-.9,.66],[-1.5,.5]], tw=[[1.18,.56],[.42,.50],[-.25,.49],[-.9,.44],[-1.5,.40]];
+  loft([1.18,.8,.42,.12,-.25,-.55,-.8],z=>[[lerpT(bw,z),lerpT(hood,z)-.05],[lerpT(tw,z),lerpT(top,z)],[0,lerpT(top,z)+.012]],glass);
+  loft([.36,.12,-.25,-.55,-.86],z=>[[lerpT(tw,z)+.03,lerpT(top,z)-.012],[lerpT(tw,z)-.02,lerpT(top,z)+.016],[0,lerpT(top,z)+.026]],paint); loft([.30,.1,-.25,-.6,-.84],z=>[[.13,lerpT(top,z)+.02],[.12,lerpT(top,z)+.036],[0,lerpT(top,z)+.038]],cream);
+  for(const s of [-1,1]){ const p=box(.055,.035,.84,paint,s*.545,.932,.80,.375,s*.08); p.castShadow=false; const q=box(.07,.07,1.22,paint,s*.485,1.035,-.86,-.155,s*.05); q.castShadow=false; }
+  // 엔진 덮개: 유리 아래로 구릿빛 흡기관 여섯 쌍이 비친다
+  box(.92,.05,1.05,dark,0,.945,-1.36,-.05); for(let i=0;i<6;i++) for(const s of [-1,1]){ const t=new T3.Mesh(new T3.CylinderGeometry(.035,.035,.24,8).rotateZ(Math.PI/2+s*.35),rim); t.position.set(s*.16,.985,-1.0-i*.13); body.add(t); } for(let i=0;i<4;i++) box(.86,.018,.09,dark,0,1.035-i*.02,-1.0-i*.235,-.35);
+  // 앞: 가로로 긴 흡입구와 가는 외줄 등
+  const lamp=new T3.MeshBasicMaterial({color:'#fff4dc'}), brakeL=new T3.MeshBasicMaterial({color:'#8a1512'}); box(1.75,.035,.42,dark,0,.205,2.36); for(const s of [-1,1]){ box(.52,.15,.14,dark,s*.44,.345,2.43,0,s*.22); box(.46,.026,.05,lamp,s*.62,.565,2.285,0,s*.42,s*-.06); box(.26,.03,.36,dark,s*.42,.632,1.98,.24); box(.03,.13,.05,cream,s*.19,.345,2.5); }
+  // 옆: 문 뒤 큰 흡입구
+  for(const s of [-1,1]){ box(.10,.25,.46,dark,s*.925,.665,-.42,0,s*.16,s*.10); box(.03,.05,.95,dark,s*.915,.545,.25,-.10); box(.20,.09,.13,paint,s*.93,.955,.66,0,s*-.2); box(.12,.03,.05,dark,s*.82,.90,.66); }
+  // 뒤: 검은 판, 위아래 두 줄 등, 가운데 네모로 모은 티타늄 배기구 넷
+  box(1.66,.27,.07,dark,0,.735,-2.19); box(1.70,.22,.20,dark,0,.46,-2.10); for(const x of [-.6,-.36,-.12,.12,.36,.6]) box(.025,.2,.42,dark,x,.31,-2.08,.18); for(const s of [-1,1]) for(const y of [.70,.80]) box(.50,.026,.03,brakeL,s*.56,y,-2.235);
+  for(const s of [-1,1]) for(const y of [.45,.60]){ const g=new T3.CylinderGeometry(.064,.058,.30,18,1,true).rotateX(Math.PI/2), m=ti.clone(); m.side=T3.DoubleSide; const t=new T3.Mesh(g,m); t.position.set(s*.085,y,-2.27); body.add(t); const r=new T3.Mesh(new T3.TorusGeometry(.064,.010,8,20),burnt); r.position.set(s*.085,y,-2.42); body.add(r); const k=new T3.Mesh(new T3.CircleGeometry(.056,16).rotateY(Math.PI),new T3.MeshBasicMaterial({color:'#0c0a10'})); k.position.set(s*.085,y,-2.30); body.add(k); }
+  box(1.72,.03,.30,paint,0,1.075,-2.10,.13); for(const s of [-1,1]) box(.035,.15,.20,dark,s*.62,.99,-2.06);
+  const flames=[-1,1].map(s=>{ const f=new T3.Mesh(new T3.ConeGeometry(.10,.95,10).rotateX(-Math.PI/2),new T3.MeshBasicMaterial({color:'#7fa8ff',transparent:true,opacity:.85})); f.position.set(s*.085,.53,-2.9); f.visible=false; body.add(f); return f; });
+  for(const [x,z,w] of [[.81,F,.27],[-.81,F,.27],[.82,B,.35],[-.82,B,.35]]){ const p=new T3.Group(), q=new T3.Group(), s=Math.sign(x); p.position.set(x,.345,z); const t=new T3.Mesh(new T3.CylinderGeometry(.345,.345,w,30).rotateZ(Math.PI/2),mat('#141116')); t.castShadow=true; q.add(t,new T3.Mesh(new T3.CylinderGeometry(.262,.262,w+.008,28).rotateZ(Math.PI/2),mat('#26212b')),new T3.Mesh(new T3.TorusGeometry(.262,.014,8,32).rotateY(Math.PI/2).translate(s*w/2,0,0),rim));
+    for(let i=0;i<9;i++){ const k=new T3.Mesh(new T3.BoxGeometry(.03,.235,.034).translate(0,.135,0),rim); k.position.x=s*(w/2+.006); k.rotation.x=i/9*6.2832; q.add(k); } q.add(new T3.Mesh(new T3.CylinderGeometry(.04,.04,w+.04,12).rotateZ(Math.PI/2),dark)); p.add(q); root.add(p); wheels.push({p,w:q}); }
+  return {root,body,wheels,flames,brakeL}; }
+let body, wheels, flames, brakeL; const GARAGE={};
+function useCar(){ const k=O.car; useSpec(k); if(!GARAGE[k]) car.add((GARAGE[k]=k==='v8'?carV8():carV12()).root); for(const q in GARAGE) GARAGE[q].root.visible=q===k; ({body,wheels,flames,brakeL}=GARAGE[k]); document.querySelector('#start h1').textContent=k==='v8'?'V8 드리프트':'V12 드리프트'; }
+useCar();
+/* '첫 버전' 조작감은 엔진 회전 범위가 고정이라, 12기통에서는 바늘과 소리만 고회전으로 늘려 준다 */
+const rpmNow=()=>c.we*9.549*(O.car==='v12'&&O.feel==='classic'?SIM.limit/CAR.limit:1), rpmTop=()=>O.car==='v12'?9500:8000, rpmRed=()=>O.car==='v12'?8000:6800;
 
 /* 스키드 자국 */
 const SK=4200, skP=new Float32Array(SK*12), skC=new Float32Array(SK*16), skG=new T3.BufferGeometry(); let skN=0; const skL=[null,null,null,null];
@@ -906,7 +963,7 @@ function bounce(nx,nz){                                      // 벽: 안쪽 법�
 /* ---------- 입력 ---------- */
 const K={}, touch={s:0,g:0,b:0,h:0,k:0}, U={steer:0,gas:0,brake:0,hand:0,clutch:false}; let padBtn=0;
 const MAP={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d',Space:'h',ShiftLeft:'k',ShiftRight:'k'};
-const shiftBy=d=>{ if(O.gear!=='manual'||demo) return; c.gear=clamp(c.gear+d,0,6); c.shift=.12; };
+const shiftBy=d=>{ if(O.gear!=='manual'||demo) return; c.gear=clamp(c.gear+d,0,O.feel==='sim'?SIM.gears.length-1:6); c.shift=.12; };
 addEventListener('keydown',e=>{ if(e.metaKey||e.ctrlKey||e.altKey||demo) return; if(e.target.matches('select,input')&&!['KeyR','KeyC'].includes(e.code)) return; const k=MAP[e.code];
   if(k){ if(e.code==='Space'&&e.target.matches('button')) e.target.blur(); K[k]=1; e.preventDefault(); return; } if(e.repeat) return;
   if(e.code==='KeyR') reset(); else if(e.code==='KeyC') nextView(); else if(e.code==='KeyQ') shiftBy(-1); else if(e.code==='KeyE') shiftBy(1); });
@@ -926,7 +983,7 @@ const reset=()=>{ if(demo) return; bank(); place(); }, nextView=()=>{ view=(view
 
 /* ---------- 화면 표시 ---------- */
 const arc=(cx,cy,r,a,b)=>{ const p=t=>[cx+Math.sin(t)*r,cy-Math.cos(t)*r], A=p(a),B=p(b); return `M${A[0].toFixed(1)} ${A[1].toFixed(1)}A${r} ${r} 0 ${Math.abs(b-a)>Math.PI?1:0} ${b>a?1:0} ${B[0].toFixed(1)} ${B[1].toFixed(1)}`; };
-const rA=r=>-2.1+4.2*clamp(r/8000,0,1); $('tBase').setAttribute('d',arc(90,80,68,-2.1,2.1)); $('tRed').setAttribute('d',arc(90,80,68,rA(6800),2.1));
+const rA=r=>-2.1+4.2*clamp(r/rpmTop(),0,1), dial=()=>$('tRed').setAttribute('d',arc(90,80,68,rA(rpmRed()),2.1)); $('tBase').setAttribute('d',arc(90,80,68,-2.1,2.1)); dial();
 function drawMap(){ const s=$('mapSvg'); if(O.map==='bay'){ s.innerHTML=CITY.discs.filter(d=>d.n).map(d=>`<circle cx="${-d.x}" cy="${-d.z}" r="${d.r}" fill="#8d6f86"/>`).join('')+CITY.roads.map(R=>`<path d="M${R.T.filter((_,i)=>i%5===0||i===R.N).map(p=>(-p.x).toFixed(0)+' '+(-p.z).toFixed(0)).join('L')}${R.loop?'Z':''}" fill="none" stroke="${R.air?'#ffd21f':R.side<2?'#f3e6d6':'#c9a7b4'}" stroke-width="${R.w}" stroke-linejoin="round"/>`).join('')+'<path id="dot" d="M0-31L23 24H-23Z" fill="#ff4b33" stroke="#26152b" stroke-width="7"/>'; }
   else if(O.map==='la'){ const B=cityBox(), L=(d,w)=>`<path d="${d}" stroke="#dcc3c9" stroke-width="${w}"/>`; s.innerHTML=CITY.blocks.filter(b=>b.kind).map(b=>`<rect x="${-b.x1}" y="${-b.z1}" width="${b.x1-b.x0}" height="${b.z1-b.z0}" fill="${b.kind==='park'?'#74793f':'#6f5a70'}"/>`).join('')+CX.map((x,i)=>L(`M${-x} ${-B[2]}V${-B[3]}`,roadW(CX,i)*.8)).join('')+CZ.map((z,i)=>L(`M${-B[0]} ${-z}H${-B[1]}`,roadW(CZ,i)*.8)).join('')+'<path id="dot" d="M0-31L23 24H-23Z" fill="#ffd21f" stroke="#26152b" stroke-width="7"/>'; }
   else if(O.map==='city'){ const L=(x0,z0,x1,z1,w)=>`<path d="M${-x0} ${-z0}L${-x1} ${-z1}" stroke="#dcc3c9" stroke-width="${w}" stroke-linecap="square"/>`; s.setAttribute('viewBox','-275 -265 570 540'); s.innerHTML=CX.map((x,i)=>L(x,CZ[0],x,CZ[4],i===2?20:12)).join('')+CZ.map((z,i)=>L(CX[0],z,CX[4],z,i===2?20:12)).join('')+`<circle cx="${-HUB.x}" cy="${-HUB.z}" r="32" fill="#dcc3c9"/><circle cx="${-HUB.x}" cy="${-HUB.z}" r="10" fill="#3a2340"/><path id="dot" d="M0-27L20 21H-20Z" fill="#ffd21f" stroke="#26152b" stroke-width="6"/>`; }
@@ -936,7 +993,7 @@ function where(){ if(M.free){ const q=CITY.top(c.x,c.z,gy); if(q&&q.R.n) whereT=
 let whereT='';
 function hud(){ if(O.map==='la'||O.map==='bay') $('mapSvg').setAttribute('viewBox',`${(-c.x-300).toFixed(0)} ${(-c.z-285).toFixed(0)} 600 570`);
    $('score').textContent=fmt(score); $('best').textContent='최고 '+fmt(BEST[O.map]); $('lap').textContent=O.map==='la'||O.map==='bay'?where():O.map!=='track'?'':lapOn?`랩 ${time(lapT)}`+(bestLap?` · 최고 ${time(bestLap)}`:''):bestLap?`최고 랩 ${time(bestLap)}`:'출발선을 지나면 랩 시작';
-  const rpm=c.we*9.549; $('tNow').setAttribute('d',arc(90,80,68,-2.1,rA(rpm))); $('tNow').setAttribute('stroke',rpm>6800?'#ff4b33':'#fff3e2'); $('rpmT').textContent=fmt(Math.round(rpm/50)*50)+' rpm'; $('gear').textContent=c.gear===0?'R':c.gear===1?'N':c.gear-1; $('kmh').textContent=Math.round(c.speed*3.6);
+  const rpm=rpmNow(); $('tNow').setAttribute('d',arc(90,80,68,-2.1,rA(rpm))); $('tNow').setAttribute('stroke',rpm>rpmRed()?'#ff4b33':'#fff3e2'); $('rpmT').textContent=fmt(Math.round(rpm/50)*50)+' rpm'; $('gear').textContent=c.gear===0?'R':c.gear===1?'N':c.gear-1; $('kmh').textContent=Math.round(c.speed*3.6);
   const box=$('combo'); box.classList.toggle('on',combo>20||lostT>0); box.classList.toggle('lost',lostT>0); const a=clamp(-c.beta,-1.1,1.1)*.68; $('angArc').setAttribute('d',lostT>0||Math.abs(a)<.01?'':arc(130,158,150,0,-a));
   if(lostT<=0&&combo>20){ $('cPts').textContent=fmt(combo); $('cTxt').textContent=`${Math.round(Math.abs(c.beta)*57.3)}° · ${mult.toFixed(1)}배`; }
   const d=$('dot'); if(d) d.setAttribute('transform',`translate(${-c.x} ${-c.z}) rotate(${-c.yaw*57.3})`); }
@@ -953,10 +1010,10 @@ registerProcessor('v8',class extends AudioWorkletProcessor{constructor(){super()
   node.connect(f[0]);
   const nb=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate), d=nb.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;      // 타이어: 소음을 좁은 대역으로 걸러 끼익 소리를 만든다
   const ns=ctx.createBufferSource(); ns.buffer=nb; ns.loop=true; const sq=[[820,14,2.6],[1270,16,1.6],[420,1.2,.35]].map(([q,Q,g])=>{ const b=ctx.createBiquadFilter(); b.type='bandpass'; b.frequency.value=q; b.Q.value=Q; const v=ctx.createGain(); v.gain.value=g; ns.connect(b); b.connect(v); return {b,v,q}; });
-  const ty=ctx.createGain(); ty.gain.value=0; sq.forEach(s=>s.v.connect(ty)); ty.connect(master); ns.start(); A={ctx,master,node,dsp,f,ty,sq,nb}; setEngine(); }
-function setEngine(){ if(!A) return; const P=V8[O.eng]; if(A.dsp) A.dsp.set(O.eng); else A.node.port.postMessage({eng:O.eng}); A.f.forEach((b,i)=>{ b.frequency.value=P.formants[i]; b.gain.value=P.fg; }); }
+  const ty=ctx.createGain(); ty.gain.value=0; sq.forEach(s=>s.v.connect(ty)); ty.connect(master); ns.start(); A={ctx,master,eng,node,dsp,f,ty,sq,nb}; setEngine(); }
+function setEngine(){ if(!A) return; const k=(O.car==='v12'?'x':'')+O.eng, P=V8[k]; A.eng.gain.value=.85*(P.vol||1); if(A.dsp) A.dsp.set(k); else A.node.port.postMessage({eng:k}); A.f.forEach((b,i)=>{ b.frequency.value=P.formants[i]; b.gain.value=P.fg; }); }
 function thud(v){ if(!A||demo) return; const s=A.ctx.createBufferSource(), b=A.ctx.createBiquadFilter(), g=A.ctx.createGain(), t=A.ctx.currentTime; s.buffer=A.nb; b.type='lowpass'; b.frequency.value=260; g.gain.setValueAtTime(v*1.6,t); g.gain.exponentialRampToValueAtTime(.001,t+.35); s.connect(b); b.connect(g); g.connect(A.master); s.start(t,Math.random()); s.stop(t+.4); }
-function sound(slip,off){ if(!A) return; const rpm=c.we*9.549, thr=c.cut>0?0:c.thr; if(A.dsp){ A.dsp.rpmT=rpm; A.dsp.thrT=thr; } else A.node.port.postMessage({rpm,thr}); const t=A.ctx.currentTime; A.ty.gain.setTargetAtTime(clamp((slip-1.5)/(O.feel==='sim'?20:12),0,1)*(off?.12:.42),t,.05); const p=1+clamp(c.speed/60,0,.35)-clamp(Math.abs(c.beta)*.15,0,.15); A.sq.forEach(s=>s.b.frequency.setTargetAtTime(s.q*p,t,.08)); }
+function sound(slip,off){ if(!A) return; const rpm=rpmNow(), thr=c.cut>0?0:c.thr; if(A.dsp){ A.dsp.rpmT=rpm; A.dsp.thrT=thr; } else A.node.port.postMessage({rpm,thr}); const t=A.ctx.currentTime; A.ty.gain.setTargetAtTime(clamp((slip-1.5)/(O.feel==='sim'?20:12),0,1)*(off?.12:.42),t,.05); const p=1+clamp(c.speed/60,0,.35)-clamp(Math.abs(c.beta)*.15,0,.15); A.sq.forEach(s=>s.b.frequency.setTargetAtTime(s.q*p,t,.08)); }
 
 /* ---------- 한 장면 ---------- */
 let last=0, acc=0, flameT=0, hudT=0; const DT=1/600;
@@ -977,9 +1034,9 @@ function update(dt){
   // 점수: 각도 × 속도. 끊기지 않으면 배수가 오른다
   const ang=Math.abs(c.beta)*57.3, ok=ang>12&&ang<100&&c.speed>6&&!off&&c.gear!==0; if(!demo){ if(ok){ combo+=ang*c.speed*dt*.6; driftT+=dt; hold=1.1; mult=Math.min(5,1+driftT*.22); } else if(combo>0&&(hold-=dt)<0) bank(); }
   // 바퀴 자국과 연기
-  const S=Math.sin(c.yaw),C=Math.cos(c.yaw), slip=c.slipR; for(let i=0;i<4;i++){ const lx=i%2?-.82:.82, lz=i<2?1.36:-1.36, x=c.x+C*lx+S*lz, z=c.z-S*lx+C*lz, s=i<2?c.slipF*.55:slip, k=clamp((s-2.2)/(O.feel==='sim'?16:11),0,1); skid(i,x,z,off?0:k*.8);
+  const S=Math.sin(c.yaw),C=Math.cos(c.yaw), slip=c.slipR; const zA=O.car==='v12'?1.54:1.36, zB=O.car==='v12'?-1.16:-1.36; for(let i=0;i<4;i++){ const lx=i%2?-.82:.82, lz=i<2?zA:zB, x=c.x+C*lx+S*lz, z=c.z-S*lx+C*lz, s=i<2?c.slipF*.55:slip, k=clamp((s-2.2)/(O.feel==='sim'?16:11),0,1); skid(i,x,z,off?0:k*.8);
     if(i>1||k>.45){ const rate=off?c.speed*.7:k*26; if(Math.random()<rate*dt) puff(x,z,S*c.vx*.25+C*c.vy*.25,C*c.vx*.25-S*c.vy*.25,off?.14:.07+k*.2,off); } }
-  smoke(dt); sound(slip+c.slipF*.4,off); if(c.cut>.03&&Math.random()<.25) flameT=.06; flameT-=dt; }
+  smoke(dt); sound(slip+c.slipF*.4,off); if(c.cut>.03&&Math.random()<.25||O.car==='v12'&&c.thr<.05&&rpmNow()>4500&&Math.random()<dt*7) flameT=.06; flameT-=dt; }
 const v3=new T3.Vector3();
 function draw(dt){
   if(M.built&&(O.map==='la'||O.map==='bay')){ ridges[0].position.set(cam.position.x,O.map==='bay'?gy*.5-20:0,cam.position.z); for(const [x,z,o] of CITY.g.userData.cells) o.visible=Math.hypot(x-c.x,z-c.z)<scene.fog.far+CELL*.6; } const bay=O.map==='bay', up=bay?gy:isCity()&&CITY.walk(c.x,c.z)?.15:0; carY+=camSnap?up-carY:(up-carY)*Math.min(1,dt*(bay?28:16)); const y0=bay?carY:0; car.position.set(c.x,carY,c.z); car.rotation.order='YXZ'; car.rotation.set(bay?-Math.atan(slopeF):0,c.yaw,bay?Math.atan(slopeS):0); const hz=O.feel==='sim';
@@ -1000,12 +1057,12 @@ function draw(dt){
 function size(){ const w=innerWidth,h=innerHeight, pr=Math.min(devicePixelRatio||1,coarse?1.5:2); R.setPixelRatio(pr); R.setSize(w,h,false); cam.aspect=w/h; smM.uniforms.h.value=h*pr*.9; } addEventListener('resize',size); size();
 
 /* ---------- 설정판 ---------- */
-const RNG={oAssist:'assist',oPower:'power',oRear:'rear',oVol:'vol'}, SEL={oFeel:'feel',oMap:'map',oEng:'eng',oGear:'gear'};
+const RNG={oAssist:'assist',oPower:'power',oRear:'rear',oVol:'vol'}, SEL={oCar:'car',oFeel:'feel',oMap:'map',oEng:'eng',oGear:'gear'};
 function show(){ for(const i in RNG){ $(i).value=O[RNG[i]]; $(i).parentNode.querySelector('output').textContent=O[RNG[i]]+'%'; } for(const i in SEL) $(i).value=O[SEL[i]]; }
 const vol=()=>{ if(A) A.master.gain.setTargetAtTime(document.hidden?0:O.vol/100,A.ctx.currentTime,.05); };
 for(const i in RNG){ $(i).addEventListener('input',e=>{ O[RNG[i]]=+e.target.value; show(); vol(); save(); }); $(i).addEventListener('pointerup',e=>e.target.blur()); }
-for(const i in SEL) $(i).addEventListener('change',e=>{ if(i==='oMap') bank(); O[SEL[i]]=e.target.value; save(); if(i==='oMap') restart(); if(i==='oEng') setEngine(); if(i==='oFeel'){ bank(); place(); } e.target.blur(); });
-$('bDef').onclick=()=>{ bank(); const m=O.map; O={...DEF}; show(); vol(); setEngine(); save(); if(m!==O.map) restart(); };
+for(const i in SEL) $(i).addEventListener('change',e=>{ if(i==='oMap') bank(); O[SEL[i]]=e.target.value; save(); if(i==='oMap') restart(); if(i==='oEng') setEngine(); if(i==='oCar'){ bank(); useCar(); dial(); setEngine(); place(); } if(i==='oFeel'){ bank(); place(); } e.target.blur(); });
+$('bDef').onclick=()=>{ bank(); const m=O.map; O={...DEF}; useCar(); dial(); show(); vol(); setEngine(); save(); if(m!==O.map) restart(); };
 $('bSet').onclick=e=>{ const p=$('panel'); p.hidden=!p.hidden; e.currentTarget.setAttribute('aria-expanded',String(!p.hidden)); e.currentTarget.blur(); };
 $('bCam').onclick=e=>{ nextView(); e.currentTarget.blur(); }; $('bReset').onclick=e=>{ reset(); e.currentTarget.blur(); };
 addEventListener('visibilitychange',vol);
@@ -1014,7 +1071,7 @@ const go=$('go'); go.disabled=false; go.textContent='시동 걸고 출발'; if(c
 go.onclick=async()=>{ go.disabled=true; demo=false; $('start').hidden=true; $('hud').hidden=false; $('menu').style.display=''; $('menu').hidden=false; if(coarse) showTouch(); restart(); go.blur(); try{ await buildAudio(); await A.ctx.resume(); vol(); }catch(e){ A=null; } };
 show(); restart(); requestAnimationFrame(t=>{ last=t; frame(t); });
 /* 점검용 */
-window.__drift={O,get gy(){return gy},set gy(v){gy=v},scene,cam,gl:R,get city(){return CITY},get c(){return c},get demo(){return demo},TR,U,get score(){return score},get combo(){return combo},K,A:()=>A,update,draw,pilot,setView:v=>view=v};
+window.__drift={O,SIM,get car(){return car},get gy(){return gy},set gy(v){gy=v},scene,cam,gl:R,get city(){return CITY},get c(){return c},get demo(){return demo},TR,U,get score(){return score},get combo(){return combo},K,A:()=>A,update,draw,pilot,setView:v=>view=v};
 }
 boot();
 </script>
