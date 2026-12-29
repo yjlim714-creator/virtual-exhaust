@@ -16,3 +16,7 @@
 python coffee/tools/kitchen.py 2048 80 /절대/경로/kitchen.exr
 python coffee/tools/bake.py /절대/경로/kitchen.exr coffee/assets.js
 ```
+
+### 미리 렌더링한 시험판
+
+`coffee/film/`은 같은 장면을 고해상도로 미리 계산해 영상으로 만든 시험판입니다(시점과 붓는 위치 고정, 되감기와 속도 조절 가능). `coffee/film/tools/`에 유체 계산(`sim.py`), 배경 렌더링(`plate.py`), 합성(`comp.py`)이 있습니다.

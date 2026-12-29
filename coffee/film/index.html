@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>커피가 퍼지는 순간</title>
+<meta name="claude:search" content="물컵에 떨어진 커피가 퍼져 가라앉는 장면을 실사풍으로 미리 렌더링한 영상입니다. 버튼을 누르면 시간이 거꾸로 흘러 커피가 다시 캡슐로 돌아가고, 속도를 조절하거나 막대를 끌어 원하는 순간을 볼 수 있습니다.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light;--ink:#24140c;--cream:#f3ebe1;--coffee:#5a2a12;--accent:#c4651a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#cfc7bc;color:var(--ink);font:16px/1.5 system-ui,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+main{flex:1;position:relative;overflow:hidden;background:#cfc7bc}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 62%}
+@media(min-aspect-ratio:4/5){main{background:#cfc7bc url(wide.jpg) 50% 50%/auto 100% no-repeat}video{width:auto;aspect-ratio:1080/1560;left:50%;transform:translateX(-50%);-webkit-mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}}
+video[hidden]{display:block;visibility:hidden}
+#wait{position:absolute;inset:auto 16px 16px;margin:0;padding:10px 14px;border-radius:12px;background:var(--cream);width:max-content;max-width:calc(100% - 32px)}
+#wait:empty{display:none}
+form{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:10px 14px;align-items:end;padding:14px 16px max(16px,env(safe-area-inset-bottom));background:var(--cream)}
+#pos{grid-column:1/-1}
+button{min-height:48px;padding:0 20px;border:0;border-radius:14px;font-family:inherit;font-size:16px;font-weight:700;color:#fff;background:var(--accent);cursor:pointer}
+#play{background:var(--ink)}
+label{display:grid;gap:2px;font-size:14px}label span{display:flex;justify-content:space-between;gap:8px}output{font-weight:700;color:#9a4a0c}
+input{width:100%;height:28px;margin:0;accent-color:var(--coffee)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+</style></head><body>
+<main><video id="f" src="forward.mp4" poster="poster.jpg" muted playsinline preload="auto"></video><video id="r" src="reverse.mp4" muted playsinline preload="auto" hidden></video><p id="wait" role="status">영상을 불러오는 중</p></main>
+<form>
+<input id="pos" type="range" min="0" max="1000" value="0" aria-label="시간">
+<button type="button" id="back">되감기</button><button type="button" id="play">멈춤</button>
+<label for="speed"><span>속도 <output id="o">1배</output></span><input id="speed" type="range" min="-2" max="2" step="0.25" value="0"></label>
+</form>
+<script>
+{
+const $=i=>document.getElementById(i),f=$('f'),r=$('r');let dir=1,run=true,drag=false;
+const D=()=>Math.min(f.duration||0,r.duration||0),cur=()=>dir>0?f:r,now=()=>dir>0?f.currentTime:D()-r.currentTime;
+const rate=()=>2**+$('speed').value;
+const ui=()=>{$('back').textContent=dir>0?'되감기':'앞으로';$('play').textContent=run?'멈춤':'재생';$('o').textContent=+rate().toFixed(2)+'배'};
+const go=()=>{const v=cur();v.playbackRate=rate();if(run)v.play().catch(()=>{run=false;ui()});else v.pause();ui()};
+// 앞으로 가는 영상과 거꾸로 가는 영상을 같은 순간에서 바꿔 낀다: 새 영상이 그 장면을 띄운 뒤에 보여 준다
+const turn=(d,t=now())=>{const a=cur();a.pause();dir=d;const b=cur();b.pause();const show=()=>{b.hidden=false;a.hidden=a!==b;go()};b.addEventListener('seeked',show,{once:true});b.currentTime=Math.max(0,Math.min(D()-.02,d>0?t:D()-t))};
+$('back').onclick=()=>{run=true;turn(-dir)};
+$('play').onclick=()=>{const end=cur().ended||cur().currentTime>=D()-.05;run=!run||end;if(end)turn(-dir);else go()};
+$('speed').oninput=()=>{cur().playbackRate=rate();ui()};
+$('pos').oninput=()=>{drag=true;cur().pause();const t=$('pos').value/1000*D();cur().currentTime=dir>0?t:D()-t};
+$('pos').onchange=()=>{drag=false;go()};
+for(const v of[f,r]){v.onended=()=>{if(v===cur()){run=false;ui()}};v.onerror=()=>{$('wait').textContent='영상을 불러오지 못했어요. 새로고침해 주세요.'}}
+(function tick(){if(!drag&&D())$('pos').value=now()/D()*1000;requestAnimationFrame(tick)})();
+const ready=()=>{if(f.readyState>2&&r.readyState>2&&$('wait').textContent){$('wait').textContent='';if(matchMedia('(prefers-reduced-motion:reduce)').matches)run=false;go()}};
+f.oncanplay=r.oncanplay=ready;ready();ui();
+}
+</script></body></html>
