@@ -368,7 +368,7 @@ void main(){
     vec3 A=lin(alb), Nn=normalize(vN); if(dot(Nn,V)<0.) Nn=-Nn; float cc=0.,spk=1.; vec3 F0=vec3(.04); float wet=0.,pd=0.; bool gd=m>=3.&&m<=5.;
     if(m==12.){ metal=1.; F0=A*.9; rough=.16; } else if(m==9.) rough=.55; else if(m==11.){ rough=.3; } else if(m==0.&&!pl) rough=.62;
     if(m==23.){ metal=.55; F0=mix(vec3(.04),A,.6)+.12; } if(m==0.&&!pl&&abs(sd-1.)>.5||m==11.) A=mix(A,vec3(dot(A,vec3(.33))),m==11.?.42:.34)*(m==11.?.66:.80);
-    if(m==1.){ cc=1.; rough=.42; if(pl) A=vec3(.135,.0018,.0025); else A=mix(vec3(dot(A,vec3(.33))),A,.72)*.75; A*=1.+(h21(floor((vW.xy+vW.zz)*420.))-.5)*.2*exp(-vD*.10); }
+    if(m==1.){ cc=1.; rough=.42; if(pl) A=A.r>A.g*3.?vec3(.150,.0042,.0016):A*.55; else A=mix(vec3(dot(A,vec3(.33))),A,.72)*.75; A*=1.+(h21(floor((vW.xy+vW.zz)*420.))-.5)*.2*exp(-vD*.10); }
     if(m==2.){ A=vec3(.006,.008,.010); cc=1.; } if(m==14.||m==7.||m==18.) cc=1.; if(m==14.&&vUv.x>0.) A*=.8;
     if(pl&&(m==1.||m==2.)&&vD<16.){ // 차체에 맺힌 빗방울
       vec3 lp=vW-vec3(uCars[0].x,0.,0.); vec3 an=abs(Nn); vec2 w2=an.y>.55?lp.xz:an.z>an.x?lp.xy:lp.zy; vec3 dn=vec3(0.); float fd=smoothstep(16.,7.,vD)*(an.y>.55?1.:.65);
@@ -504,8 +504,8 @@ vec3 agx(vec3 v){ v=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0
   float l=dot(v,vec3(.2126,.7152,.0722)); v=pow(max(v,0.),vec3(1.62)); l=pow(max(l,0.),1.62); v=l+1.30*(v-l);
   return clamp(mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116)*v,0.,1.); }
 float erfa(float x){ x=clamp(1.2025*x,-5.,5.); float a=exp(x),b=exp(-x); return (a-b)/(a+b); }
-// 배기 불꽃: 관 세 개에서 뒤로 뻗는 축과 시선 사이의 거리로 밝기를 정한다
-vec3 flameAt(vec3 o,vec3 d,float T){ vec3 sum=vec3(0.); float L=.16+.62*uFire.w; for(int i=0;i<3;i++){ vec3 A=uFire.xyz+vec3((float(i)-1.)*.17,0.,0.); float fl=.8+.4*vn(vec2(uTime*31.,float(i)*7.)); float l=L*fl; vec3 q=o-A; float b=d.z,d0=dot(d,q),den=max(1.-b*b,1e-3); float z=clamp((q.z-b*d0)/den,0.,l); vec3 P=A+vec3(0.,0.,z); float t=dot(P-o,d); if(t>T+.05) continue;
+// 배기 불꽃: 관 두 개에서 뒤로 뻗는 축과 시선 사이의 거리로 밝기를 정한다
+vec3 flameAt(vec3 o,vec3 d,float T){ vec3 sum=vec3(0.); float L=.16+.62*uFire.w; for(int i=0;i<2;i++){ vec3 A=uFire.xyz+vec3((float(i)*2.-1.)*.235,0.,0.); float fl=.8+.4*vn(vec2(uTime*31.,float(i)*7.)); float l=L*fl; vec3 q=o-A; float b=d.z,d0=dot(d,q),den=max(1.-b*b,1e-3); float z=clamp((q.z-b*d0)/den,0.,l); vec3 P=A+vec3(0.,0.,z); float t=dot(P-o,d); if(t>T+.05) continue;
     float r=length(o+d*t-P), k=z/l, n=vn(vec2(z*16.-uTime*46.,float(i)*5.+r*18.)); float w=.040*(1.+k*.5)*(.65+.7*n); float f=exp(-r*r/(w*w))*(1.-k)*(.6+.8*n); float c=exp(-r*r/(w*w*.22))*pow(1.-k,2.2)*(.7+.5*sin(z*62.));
     sum+=vec3(2.6,.72,.13)*f+vec3(.55,1.1,3.2)*c*1.3+vec3(1.,.36,.10)*exp(-r*7.)*.10; } return sum*min(uFire.w*3.,1.); }
 // 물보라: 타원체 안개를 시선이 지나는 길이만큼 적분한다
