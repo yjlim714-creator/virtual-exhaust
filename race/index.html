@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>스케치 런</title>
-<meta name="claude:search" content="3인칭 자동차 피하기 게임. 자동으로 가속하는 차를 기울기나 터치, 방향키로 움직여 왕복 4차선에서 최대한 멀리 간다. 연필 낙서로 시작해 속도가 오를수록 색연필, 수채화, 초기 3D, 팝아트, 카툰, 애니, 판타지 일러스트, 크라임 포스터, HD, 실사, 4K, 리얼로 그래픽이 발전하고, 부딪치면 속도와 그래픽이 함께 떨어진다. 무한 러너, 하이웨이 레이서.">
+<meta name="claude:search" content="3인칭 자동차 피하기 게임. 자동으로 가속하는 차를 기울기나 터치, 방향키로 움직여 왕복 4차선에서 최대한 멀리 간다. 연필 낙서로 시작해 속도가 오를수록 색연필, 수채화, 초기 3D, 팝아트, 카툰, 애니, 판타지 일러스트, 크라임 포스터, HD, 실사, 4K, 제로의 영역으로 그래픽이 발전하고, 부딪치면 속도와 그래픽이 함께 떨어진다. 무한 러너, 하이웨이 레이서.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>
@@ -43,6 +43,8 @@ body{color:var(--ink);font-family:var(--f);text-shadow:var(--sh);line-height:1.1
 #banner{position:absolute;inset:24% 0 auto;text-align:center;font-size:calc(clamp(44px,13vw,84px)*var(--k));opacity:0}
 #banner.down{color:#ff6a55}#banner.go{animation:b 1.5s cubic-bezier(.2,1.4,.4,1)}
 @keyframes b{0%{opacity:0;transform:scale(1.7) rotate(-5deg)}18%,65%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-18px)}}
+body[data-zone] :is(#dist,#pause,#ev,#banner,#loss,#bk,#boost,#hint){display:none}
+body[data-zone] #sp{left:0;right:0;text-align:center;font-size:20px;opacity:.92;animation:z 2.6s ease-out}body[data-zone] #kmh{font-size:64px}@keyframes z{0%,45%{opacity:0;letter-spacing:.5em}100%{opacity:.92;letter-spacing:0}}
 #hint{position:absolute;inset:auto 16px 22%;text-align:center;font-size:calc(21px*var(--k))}
 button{font:inherit;color:inherit;text-shadow:inherit;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid #1c7ff0;outline-offset:3px}

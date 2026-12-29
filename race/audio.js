@@ -138,7 +138,8 @@ export class Sound {
   }
   update(rpm, thr, kmh, stage, vol) {
     if (!this.ctx) return; const t = this.ctx.currentTime; if (this.send) this.send(rpm, thr);
-    this.lp.frequency.setTargetAtTime([420, 650, 900, 1200, 1600, 2100, 2800, 3800, 5200, 7000, 9500, 13500, 18000, 20000][stage], t, .15); this.eg.gain.setTargetAtTime(vol * [.45, .49, .53, .56, .6, .64, .68, .73, .78, .83, .88, .94, 1, 1][stage], t, .1);
+    const za = this.zin ? Math.max(0, Math.min(1, (t - this.zin - 1.1) / 1)) : 1; if (this.zin) vol *= .12 + .55 * za; // 제로의 영역: 엔진 소리가 물속처럼 멀어졌다가 낮게 돌아온다
+    this.lp.frequency.setTargetAtTime((.03 + .97 * za) * [420, 650, 900, 1200, 1600, 2100, 2800, 3800, 5200, 7000, 9500, 13500, 18000, 20000][stage], t, za < 1 ? .05 : .15); this.eg.gain.setTargetAtTime(vol * [.45, .49, .53, .56, .6, .64, .68, .73, .78, .83, .88, .94, 1, 1][stage], t, .1);
     this.wf.frequency.setTargetAtTime(300 + kmh * 5, t, .1); this.wg.gain.setTargetAtTime(vol * Math.min(.22, (kmh / 380) ** 2 * .3), t, .1);
   }
   burst(freq, to, dur, gain, pan = 0) {
@@ -147,6 +148,16 @@ export class Sound {
   }
   boost() { this.burst(500, 7000, .9, .55); this.burst(120, 60, .5, .5); }
   level(up, stage, id) { this.burst(up ? 300 : 2500, up ? 5000 : 200, .8, .5); if (!this.ctx || !up) return; const x = this.ctx, t = x.currentTime; [0, 4, 7, 12].forEach((n, k) => { const o = x.createOscillator(), g = x.createGain(); o.type = id === 5 || id === 13 ? 'square' : id > 4 && id < 9 ? 'sawtooth' : 'triangle'; o.frequency.value = 330 * 2 ** ((n + stage) / 12); g.gain.setValueAtTime(0, t + k * .06); g.gain.linearRampToValueAtTime(.07, t + k * .06 + .01); g.gain.exponentialRampToValueAtTime(.0005, t + k * .06 + .5); o.connect(g); g.connect(this.master); o.start(t + k * .06); o.stop(t + k * .06 + .5); }); }
+  rise(sec) { this.burst(180, 5200, sec, .4); } // 마지막 경계선이 다가오는 소리
+  zone(on) { // 제로의 영역: 쿵 하고 가라앉은 뒤 심장 소리와 맑은 울림만 남는다
+    if (!this.ctx) return; const x = this.ctx, t = x.currentTime;
+    if (!on) { this.zin = 0; if (this.pad) { const p = this.pad; this.pad = null; p.g.gain.cancelScheduledValues(t); p.g.gain.setTargetAtTime(0, t, .12); p.o.forEach(o => o.stop(t + 1)); } return; }
+    if (this.pad) return; this.zin = t; this.burst(6000, 90, 1.1, .9);
+    const beat = (at, f, v) => { const o = x.createOscillator(), g = x.createGain(); o.frequency.setValueAtTime(f, at); o.frequency.exponentialRampToValueAtTime(34, at + .22); g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(v, at + .012); g.gain.exponentialRampToValueAtTime(.0001, at + .34); o.connect(g); g.connect(this.master); o.start(at); o.stop(at + .36); };
+    beat(t, 150, 1.1); beat(t + .55, 80, .8); beat(t + .78, 70, .6); beat(t + 1.45, 80, .8); beat(t + 1.68, 70, .6);
+    const g = x.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.13, t + 1); g.gain.setTargetAtTime(.045, t + 2.2, 1.6); g.connect(this.master);
+    this.pad = { g, o: [220, 329.6, 440.7, 659.3, 987.8].map((f, k) => { const o = x.createOscillator(), a = x.createGain(); o.frequency.value = f; a.gain.value = [1, .8, .6, .4, .22][k]; o.connect(a); a.connect(g); o.start(t); return o; }) };
+  }
   bump(g) { this.burst(1400, 120, .35, .5 + g); this.burst(180, 50, .3, .6 + g); }
   pop() { this.burst(420, 110, .13, .8); }
   crash() { this.burst(1800, 90, .9, 1.6); this.burst(200, 50, .5, 2); this.burst(5000, 1500, .5, .6); }

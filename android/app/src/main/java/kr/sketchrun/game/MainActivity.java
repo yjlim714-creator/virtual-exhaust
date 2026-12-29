@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 달리는 중이면 멈추고, 아니면 앱을 뒤로 보낸다. */
+    /** 달리는 중이면 멈추고(제로의 영역에서는 아무 일도 하지 않는다), 아니면 앱을 뒤로 보낸다. */
     private void back() {
         web.evaluateJavascript("window.appBack ? appBack() : false", r -> { if (!"true".equals(r)) moveTaskToBack(true); });
     }
@@ -78,7 +78,7 @@ public class MainActivity extends Activity {
     // 안드로이드 12 이하용. 13부터는 위에서 등록한 콜백이 대신 불린다
     @SuppressLint("GestureBackNavigation") @SuppressWarnings("deprecation") @Override public void onBackPressed() { back(); }
     @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) immersive(); }
-    @Override protected void onPause() { web.evaluateJavascript("window.appBack && appBack()", null); web.onPause(); super.onPause(); }
+    @Override protected void onPause() { web.evaluateJavascript("window.appPause && appPause()", null); web.onPause(); super.onPause(); }
     @Override protected void onResume() { super.onResume(); web.onResume(); }
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
 

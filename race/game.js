@@ -6,7 +6,7 @@ import { Sound } from './audio.js';
 /* ---------- 조정값 ---------- */
 export const STAGES = [ // 이 속도(km/h)를 넘으면 해당 그래픽으로 올라간다. id는 shaders.js의 화풍 번호
   { at: 0, id: 0, name: '낙서' }, { at: 55, id: 1, name: '연필 스케치' }, { at: 66, id: 2, name: '색연필' }, { at: 83, id: 12, name: '수채화' }, { at: 103, id: 5, name: '초기 3D' }, { at: 125, id: 9, name: '팝아트' }, { at: 149, id: 13, name: '카툰' },
-  { at: 175, id: 10, name: '애니' }, { at: 203, id: 14, name: '판타지 일러스트' }, { at: 233, id: 15, name: '크라임 포스터' }, { at: 265, id: 6, name: 'HD 3D' }, { at: 300, id: 7, name: '실사' }, { at: 340, id: 8, name: '4K' }, { at: 385, id: 11, name: '리얼' } ];
+  { at: 175, id: 10, name: '애니' }, { at: 203, id: 14, name: '판타지 일러스트' }, { at: 233, id: 15, name: '크라임 포스터' }, { at: 265, id: 6, name: 'HD 3D' }, { at: 300, id: 7, name: '실사' }, { at: 340, id: 8, name: '4K' }, { at: 385, id: 11, name: '제로의 영역' } ];
 const DROP = 8, LAST = STAGES.length - 1;  // 문턱보다 이만큼 느려지면 그래픽이 한 단계 내려간다
 const ACCEL = [3, 2.9, 2.9, 2.9, 2.9, 2.9, 3, 3, 3.1, 3.1, 3, 2.9, 2.6, 1.4]; // 단계별 자동 가속 (km/h 매초)
 const WAVE = 760; // 화풍이 바뀌는 과정의 길이 (G.wave가 이만큼 차면 끝: 카메라까지 경계선을 다 지났다)
@@ -85,16 +85,24 @@ function ui() {
 const text = (id, v) => { const e = $(id); if (e.val !== v) e.textContent = e.val = v; }; // 글자가 바뀔 때만 고쳐 쓴다
 const fmt = m => m < 1000 ? `${Math.floor(m)} m` : `${(m / 1000).toFixed(2)} km`;
 const stageFor = v => { let s = 0; while (s < LAST && v >= STAGES[s + 1].at) s++; return s; };
-function setStage(n) { const id = STAGES[n].id; if (id === u.uS1.value) return; if (G.wave < WAVE * .7 && u.uS0.value !== u.uS1.value) { if (u.uS0.value === id) u.uS1.value = id; } else u.uS0.value = u.uS1.value; u.uS1.value = id; G.wave = 0; const up = n > G.stage; { const ms = G.v / 3.6, wait = up ? lerp(3.2, 5, clamp((G.v - 60) / 240, 0, 1)) : 1.8; G.lineD = G.line = clamp(ms * wait, 45, SEE - 10); G.lineT = 0; G.crossed = false; } /* 경계선을 세울 지점: 지금 속도로 몇 초 앞의 길 위 */ u.uUp.value = up ? 1 : 0; G.stage = n; if (G.mode === 'play') { G.topStage = Math.max(G.topStage, n); } }
+function setStage(n) { const id = STAGES[n].id; if (id === u.uS1.value) return; if (G.wave < WAVE * .7 && u.uS0.value !== u.uS1.value) { if (u.uS0.value === id) u.uS1.value = id; } else u.uS0.value = u.uS1.value; u.uS1.value = id; G.wave = 0; const up = n > G.stage; { const ms = G.v / 3.6, wait = up ? lerp(3.2, 5, clamp((G.v - 60) / 240, 0, 1)) : 1.8; G.lineD = G.line = clamp(ms * wait, 45, SEE - 10); G.lineT = 0; G.crossed = false; if (n === LAST && G.mode === 'play') snd.rise(wait); if (n < LAST) leaveZone(); } /* 경계선을 세울 지점: 지금 속도로 몇 초 앞의 길 위 */ u.uUp.value = up ? 1 : 0; G.stage = n; if (G.mode === 'play') { G.topStage = Math.max(G.topStage, n); } }
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+// 제로의 영역: 마지막 경계선을 넘으면 속도만 남고, 브레이크와 일시정지가 사라진다. 부딪쳐 밀려나면 풀린다
+function enterZone() {
+  G.zone = true; G.zoneT = 0; G.slow = 1.1; inp.touches.forEach(t => t.drag = true); document.body.dataset.zone = ''; snd.zone(true); navigator.vibrate?.([70, 60, 180]);
+  for (const c of [...pool, ...obst]) if (c.on && c.m.position.z > -150) c.on = c.m.visible = false; // 번쩍이는 동안 억울하게 부딪치지 않게 앞을 비운다
+}
+function leaveZone() { if (!G.zone) return; G.zone = false; delete document.body.dataset.zone; snd.zone(false); }
 function cross() { // 차가 경계선을 넘는 순간: 이름과 소리, 글자 모양이 바뀐다
-  const n = G.stage, up = !!u.uUp.value; G.crossed = true; document.body.dataset.stage = u.uS1.value; if (G.mode === 'play') { snd.level(up, n, STAGES[n].id); { const b = $('banner'); b.textContent = STAGES[n].name; b.classList.toggle('down', !up); b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); } } }
+  const n = G.stage, up = !!u.uUp.value; G.crossed = true; document.body.dataset.stage = u.uS1.value; if (G.mode === 'play' && n === LAST) enterZone(); else if (G.mode === 'play') { snd.level(up, n, STAGES[n].id); { const b = $('banner'); b.textContent = STAGES[n].name; b.classList.toggle('down', !up); b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); } } }
 function clearCars() { for (const c of [...pool, ...obst]) { c.on = false; c.m.visible = false; } }
 function begin() {
-  snd.start(); askTilt(); clearCars(); inp.touches.clear(); Object.assign(G, { mode: 'play', v: START, dist: 0, x: 1.75, vx: 0, steer: 0, next: 60, hit: 0, crashT: 0, top: 0, topStage: 0, inv: 0, wob: 0, kx: 0, hits: 0, slow: 0, glitch: 0, nextOb: 420, clean: 0, bk: 1, on: false, boost: 0, ring: 9 }); $('boost').classList.remove('on'); player.rotation.set(0, 0, 0); player.position.y = 0;
+  leaveZone();  snd.start(); askTilt(); clearCars(); inp.touches.clear(); Object.assign(G, { mode: 'play', v: START, dist: 0, x: 1.75, vx: 0, steer: 0, next: 60, hit: 0, crashT: 0, top: 0, topStage: 0, inv: 0, wob: 0, kx: 0, hits: 0, slow: 0, glitch: 0, nextOb: 420, clean: 0, bk: 1, on: false, boost: 0, ring: 9 }); $('boost').classList.remove('on'); player.rotation.set(0, 0, 0); player.position.y = 0;
   if (G.stage) setStage(0); $('hint').textContent = navigator.maxTouchPoints ? '좌우로 밀거나 기울여 조향, 꾹 누르면 브레이크' : '← → 조향, 스페이스 브레이크'; hint(true); setTimeout(() => hint(), 4500); document.activeElement?.blur(); ui();
 }
 let odo = 0; // odo: 배경용 누적 거리 (재시작해도 끊기지 않는다)
-function pause() { if (G.mode !== 'play') return; G.mode = 'pause'; inp.touches.clear(); keys.clear(); kset(); snd.pause(true); ui(); }
+function pause(force) { if (G.mode !== 'play' || G.zone && force !== true) return; // 제로의 영역에서는 손으로 멈출 수 없다. 전화가 오거나 앱을 벗어나면(force) 멈춘다
+  G.mode = 'pause'; inp.touches.clear(); keys.clear(); kset(); snd.pause(true); ui(); }
 function resume() { if (G.mode !== 'pause') return; G.mode = 'play'; snd.pause(false); ui(); }
 function endBoost() { G.clean = 0; G.on = false; G.bk = 1; $('boost').classList.remove('on'); }
 function startBoost() { G.on = true; G.ring = 0; G.fire = .8; snd.boost(); navigator.vibrate?.(40); $('boost').classList.add('on'); }
@@ -109,7 +117,7 @@ function hit(kind, c) { // 부딪친 만큼 느려지고, 느려진 만큼 그�
   if (stageFor(G.v) < G.stage) setStage(stageFor(G.v));
 }
 function crash(c) {
-  G.mode = 'crash'; G.crashT = 0; G.hit = 1; G.glitch = 1; G.spin = (G.x < c.m.position.x ? 1 : -1) * (2 + G.v / 120); snd.crash(); navigator.vibrate?.(180); c.push = (c.m.position.x - G.x || .5) * 3; c.spin = -G.spin * .6; c.vy = 2; c.sp = Math.abs(c.sp) * .3;
+  leaveZone();  G.mode = 'crash'; G.crashT = 0; G.hit = 1; G.glitch = 1; G.spin = (G.x < c.m.position.x ? 1 : -1) * (2 + G.v / 120); snd.crash(); navigator.vibrate?.(180); c.push = (c.m.position.x - G.x || .5) * 3; c.spin = -G.spin * .6; c.vy = 2; c.sp = Math.abs(c.sp) * .3;
 }
 function over() {
   G.mode = 'over'; G.overAt = G.t; const nb = G.dist > G.best; if (nb) { G.best = G.dist; store.set('sketchrun.best', String(Math.floor(G.best))); }
@@ -135,7 +143,7 @@ function autopilot() { // 자동 주행: 첫 화면 배경과 난이도 점검�
 
 function step(dt) {
   G.t += dt; const live = G.mode === 'play', crashing = G.mode === 'crash', demo = G.mode === 'title' || G.auto;
-  let drag = 0, brake = false; if (live) { let anyDrag = false, held = false; for (const t of inp.touches.values()) { if (t.drag) { anyDrag = true; drag = clamp((t.x - t.x0) / dragLen(), -1, 1); } else held = true; } brake = held || inp.brakeKey; // 누르고만 있으면 브레이크, 옆으로 밀면 조향
+  let drag = 0, brake = false; if (live) { let anyDrag = false, held = false; for (const t of inp.touches.values()) { if (t.drag) { anyDrag = true; drag = clamp((t.x - t.x0) / dragLen(), -1, 1); } else held = true; } brake = !G.zone && (held || inp.brakeKey); // 누르고만 있으면 브레이크, 옆으로 밀면 조향
     if (!anyDrag && inp.tiltOn) drag = inp.tilt; }
   const want = demo && !crashing ? autopilot() : live ? clamp(drag + inp.key, -1, 1) : 0;
   G.steer += (want - G.steer) * (1 - Math.exp(-dt * 11));
@@ -180,18 +188,19 @@ function step(dt) {
   { const w = clamp((ms - 12) / 50, 0, 1), ps = u.uPlume.value, uv = u.uCars.value, bb = u.uBend.value; for (let k = 0; k < 9; k++) { const c = uv[k]; if (!c.z) { ps[k].set(0, 0, 0, 0); continue; } const v = k ? .8 : 1, z = c.y + (k ? c.w : 1) * (c.z + 1.9), d = Math.max(0, -z); ps[k].set(c.x + bb.x * d * d, .42 + bb.y * d * d, z, (k ? .42 : .17) * w * v * (z > 7 ? 0 : 1)); } }
   stepSparks(dt); G.glitch = (G.glitch || 0) * Math.exp(-dt * 4.5); R.fu.uGlitch.value = G.glitch; G.hit *= Math.exp(-dt * 4); R.fu.uHit.value = G.hit; u.uTime.value = G.t % 1000; u.uDist.value = odo % 16384; u.uSpeed.value = G.mode === 'title' || G.mode === 'over' ? 0 : clamp((G.v - 60) / 300, 0, 1);
   // 카메라
-  const por = innerHeight > innerWidth, k = u.uSpeed.value, cam = R.cam; cam.fov = (por ? 64 : 50) + k * 16 + G.boost * 5; cam.position.set(G.x * .82, lerp(por ? 3.7 : 2.7, por ? 2.75 : 2.05, k), lerp(por ? 8.6 : 7.4, por ? 7.3 : 6.3, k)); if (k > .5) { const j = (k - .5) * .03; cam.position.x += Math.sin(G.t * 47) * j; cam.position.y += Math.sin(G.t * 39 + 1) * j; }
+  const por = innerHeight > innerWidth, k = u.uSpeed.value, cam = R.cam; if (G.zone) G.zoneT += dt / (G.slow > 0 ? .4 : 1); G.zk = lerp(G.zk || 0, G.zone ? 1 : 0, G.zone && G.zoneT < .1 ? 1 : 1 - Math.exp(-dt * 6)); R.fu.uZone.value.set(G.zk, G.zone ? G.zoneT : 9, calm ? .35 : 1);
+  cam.fov = (por ? 64 : 50) + k * 16 + G.boost * 5 + G.zk * (3 + (calm || !G.zone ? 0 : 20 * Math.exp(-G.zoneT * 1.7))); cam.position.set(G.x * .82, lerp(por ? 3.7 : 2.7, por ? 2.75 : 2.05, k), lerp(por ? 8.6 : 7.4, por ? 7.3 : 6.3, k)); if (k > .5) { const j = (k - .5) * .03; cam.position.x += Math.sin(G.t * 47) * j; cam.position.y += Math.sin(G.t * 39 + 1) * j; }
   cam.lookAt(G.x * .88, por ? .9 : 1.1, -9); cam.rotation.z -= G.steer * .022; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const vp = new T.Vector3(b * 22500, 1 + u.uBend.value.y * 22500, -150).project(cam); R.fu.uVP.value.set(vp.x * .5 + .5, vp.y * .5 + .5);
   // 소리: 가상 변속
   const gears = [0, 62, 108, 165, 235, 320, 440]; let g = 1; while (g < 6 && G.v > gears[g]) g++; if (live && g > G.gear) { G.fire = .22; snd.pop(); } G.gear = g; G.fire = Math.max(0, (G.fire || 0) - dt); fire.visible = G.fire > 0 || (G.on && live && Math.sin(G.t * 9) > .2); fire.scale.set(1, 1, .5 + Math.random() * 1.1); const f = (G.v - gears[g - 1] * .55) / (gears[g] - gears[g - 1] * .55); if (G.on) { fire.scale.z *= .62; fire.scale.x = fire.scale.y = .8; } { const hd = [6, 7, 8, 11].includes(u.uS1.value), on = fire.visible || (G.on && live), f = R.fu.uFire.value; if (hd) fire.visible = false; player.updateMatrixWorld(); fire.getWorldPosition(tmpF); f.set(tmpF.x, tmpF.y, tmpF.z, on && hd ? Math.min(1, Math.max(.45, fire.scale.z)) : 0); } snd.update(1100 + 5600 * clamp(f, 0, 1), brake ? 0 : crashing ? 0 : 1, G.v, G.stage, live ? 1 : crashing ? .3 : 0);
-  if (live) { text('dist', fmt(G.dist)); text('kmh', String(Math.round(G.v))); const s = G.stage, a = STAGES[s].at, z = s < LAST ? STAGES[s + 1].at : TOP; for (let k = 0; k <= LAST; k++) { const w = k < s ? 1 : k > s ? 0 : clamp((G.v - a) / (z - a), .04, 1).toFixed(2); if (bars[k].w !== w) bars[k].style.transform = `scaleX(${bars[k].w = w})`; } text('nx', s < LAST ? `다음 그래픽까지 ${Math.max(0, Math.ceil(z - G.v))} km/h` : `최고 화질 ${R.main.width}×${R.main.height}${tune.fps ? ` · 초당 ${tune.fps}장` : ''}`); $('bk').classList.toggle('on', brake); $('cl').style.transform = `scaleX(${G.on ? 1 : clamp(G.clean / CLEAN, 0, 1)})`; }
+  if (live) { text('dist', fmt(G.dist)); text('kmh', String(Math.round(G.v))); const s = G.stage, a = STAGES[s].at, z = s < LAST ? STAGES[s + 1].at : TOP; for (let k = 0; k <= LAST; k++) { const w = k < s ? 1 : k > s ? 0 : clamp((G.v - a) / (z - a), .04, 1).toFixed(2); if (bars[k].w !== w) bars[k].style.transform = `scaleX(${bars[k].w = w})`; } text('nx', s < LAST ? `다음 그래픽까지 ${Math.max(0, Math.ceil(z - G.v))} km/h` : '마지막 경계선이 다가옵니다'); $('bk').classList.toggle('on', brake); $('cl').style.transform = `scaleX(${G.on ? 1 : clamp(G.clean / CLEAN, 0, 1)})`; }
 }
 
 /* ---------- 버튼과 반복 ---------- */
 $('go').disabled = false; $('go').textContent = '출발'; $('go').onclick = begin; $('again').onclick = begin; $('pause').onclick = pause; $('resume').onclick = resume;
 $('mute').onclick = () => { snd.mute(snd.on); ui(); }; inp.tiltOn = store.get('sketchrun.tilt') !== '0'; $('tiltb').onclick = () => { inp.tiltOn = !inp.tiltOn; store.set('sketchrun.tilt', inp.tiltOn ? '1' : '0'); ui(); };
 window.appBack = () => { if (G.mode === 'play') { pause(); return true; } if (G.mode === 'crash') return true; return false; }; // 안드로이드 뒤로 가기
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => R.dirty = true, 80); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); }); window.appPause = () => pause(true); let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => R.dirty = true, 80); });
 if (G.best) $('tbest').textContent = `최고 기록 ${fmt(G.best)}`;
 // 거리 소품을 미리 하나씩 그래픽 메모리에 올려 두어, 단계나 동네가 바뀔 때 끊기지 않게 한다
 let tick = 0; function draw() {
