@@ -57,10 +57,10 @@ export class Builder {
       flip ? this.i.push(a, b, d, b, e, d) : this.i.push(a, d, b, b, d, e);
     }
   }
-  rock(x, s, y0, y1, r0, r1, c, m, seed, seg = 14, rings = 12) {
+  rock(x, s, y0, y1, r0, r1, c, m, seed, seg = 26, rings = 30) {
     this.grid(seg, rings, (i, j) => {
       const a = (i % seg) / seg * Math.PI * 2, t = j / rings, y = y0 + (y1 - y0) * Math.min(1, t * 1.06);
-      let r = (r0 + (r1 - r0) * Math.pow(t, 0.7)) * (0.82 + 0.42 * noise(Math.cos(a) * 1.7 + seed, Math.sin(a) * 1.7 + t * 5 + seed) + 0.12 * Math.sin(t * 34 + seed));
+      let r = (r0 + (r1 - r0) * Math.pow(t, 0.7)) * (0.82 + 0.42 * noise(Math.cos(a) * 1.7 + seed, Math.sin(a) * 1.7 + t * 5 + seed) + 0.2 * noise(Math.cos(a) * 5 + seed, Math.sin(a) * 5 + t * 17) + 0.06 * Math.sin(t * 40 + seed) - 0.08);
       if (j === rings) r = 0.01;
       return [x + Math.cos(a) * r, y, s + Math.sin(a) * r];
     }, c, m, true);

@@ -43,7 +43,7 @@ body[data-mode=play] #hud{display:block}
 @keyframes pop{0%{opacity:0;transform:translateX(34px) scale(1.25)}12%{opacity:1;transform:none}70%{opacity:1}100%{opacity:0;transform:translateY(-22px)}}
 #banner{top:19%;left:0;right:0;text-align:center;opacity:0}#bA{font:400 clamp(56px,9vw,112px)/1 var(--big);letter-spacing:-.03em}#bB{font:600 18px/1.4 "IBM Plex Sans KR",sans-serif}
 #banner.show{animation:ban 2.6s both}@keyframes ban{0%{opacity:0;transform:scale(1.5)}10%{opacity:1;transform:none}72%{opacity:1}100%{opacity:0;transform:scale(.94)}}
-#aim{left:0;top:0;width:0;height:0}#aim svg{position:absolute;left:-22px;top:-22px;opacity:.8}
+#cur{left:0;top:0;width:0;height:0}#cur::before{content:"";position:absolute;left:-15px;top:-15px;width:30px;height:30px;border:2px solid #ffc93d;border-radius:50%}#aim{left:0;top:0;width:0;height:0}#aim svg{position:absolute;left:-22px;top:-22px;opacity:.8}
 #hud::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 16vmin rgba(255,90,20,.75);opacity:calc(var(--p,0)*.6)}
 #pbtn{position:fixed;top:calc(14px + var(--t));right:calc(16px + var(--r));width:48px;height:48px;display:none}body[data-mode=play] #pbtn{display:block}
 #over{background:rgba(8,10,14,.5);align-items:center;justify-content:center;flex-direction:column;text-align:center;animation:fade .6s .55s both}@keyframes fade{from{opacity:0}}
@@ -54,6 +54,7 @@ dl{display:grid;grid-template-columns:repeat(4,auto);gap:4px 34px;margin:28px 0 
 #stick{position:fixed;width:0;height:0;pointer-events:none}#stick::before{content:"";position:absolute;left:-60px;top:-60px;width:120px;height:120px;border:2px solid rgba(255,255,255,.4);border-radius:50%}#knob{position:absolute;left:-24px;top:-24px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.45)}
 #load,#nogl{position:fixed;inset:0;display:grid;place-items:center;background:#0b0d10;z-index:9;font:400 40px var(--big);text-align:center;padding:24px}
 @media(max-width:620px){dl{grid-template-columns:auto auto;gap:14px 40px}dt{grid-row:auto}dl div{text-align:center}#score{font-size:36px}#spd{font-size:52px}#menu{background:linear-gradient(0deg,rgba(6,10,16,.78),transparent 72%)}.opts{gap:16px}.bc{bottom:calc(14px + var(--b))}}
+@media(min-width:621px) and (min-height:481px){.bc{left:calc(26px + var(--l));transform:none;width:250px;text-align:left}#spd{font-size:84px}}
 @media(min-width:621px){dl div{display:contents}}
 @media(max-height:480px){h1{font-size:84px}#menu p{margin:8px 0}.zones{margin-bottom:8px}.how{display:none}#rScore{font-size:76px}dl{margin:12px 0}#spd{font-size:50px}#banner{top:10%}#bA{font-size:48px}.bc{width:220px}}
 @media(prefers-reduced-motion:reduce){#banner.show,#pops div{animation-duration:1.6s;animation-name:still}@keyframes still{0%,80%{opacity:1}100%{opacity:0}}}
@@ -65,6 +66,7 @@ dl{display:grid;grid-template-columns:repeat(4,auto);gap:4px 34px;margin:28px 0 
 <div id="hud">
   <div class="tl"><div id="score">0</div><div id="mult">×1</div><div id="dist">0 km</div></div>
   <div id="aim"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#fff" stroke-width="2"><circle cx="22" cy="22" r="6"/><path d="M4 22h12M28 22h12M22 16V9"/></svg></div>
+  <div id="cur" hidden></div>
   <div id="banner"><div id="bA"></div><div id="bB"></div></div><div id="pops"></div>
   <div class="bc"><div id="spd">0</div><div class="unit"><span id="mach"></span><span>km/h</span><span id="alt"></span></div><div class="track"><div id="bar"></div></div></div>
 </div>

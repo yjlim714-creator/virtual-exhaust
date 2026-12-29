@@ -9,7 +9,7 @@ export const path = s => 420 * Math.sin(s / 2100 + route.a) + 150 * Math.sin(s /
 export const pathD = s => 0.2 * Math.cos(s / 2100 + route.a) + 0.1724 * Math.cos(s / 870 + route.b);
 
 // 구간 i의 시작 지점. 속도가 붙는 만큼 구간도 길어진다.
-export const zoneStart = i => i <= 0 ? 0 : 9120 * i + 720 * i * (i - 1);
+export const zoneStart = i => i <= 0 ? 0 : 6240 * i + 720 * i * (i - 1);
 export function zoneAt(s) { let i = 0; while (zoneStart(i + 1) <= s) i++; return i; }
 export const zoneType = i => (i + route.start) % 4;
 export const zoneLoop = i => Math.floor((i + route.start) / 4);

@@ -15,12 +15,12 @@ export class Post {
       vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
       float h(vec2 p){return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5);}
       void main(){vec2 d=v-c;float r=length(d*vec2(asp,1.)),n=fract(52.98*fract(dot(gl_FragCoord.xy+mod(floor(time*60.),8.)*5.59,vec2(.0671,.00584)))),gr=h(gl_FragCoord.xy+fract(time)*61.);float k=blur*smoothstep(.2,1.,r);vec3 s=vec3(0.);
-        for(int i=0;i<${low ? 7 : 14};i++){float q=(float(i)+n)/${low ? 7 : 14}.;vec2 p=v-d*k*q;float e=ca*r*r*.006*(1.+q);s+=vec3(texture2D(t,p-d*e).r,texture2D(t,p).g,texture2D(t,p+d*e).b);}s/=${low ? 7 : 14}.;
+        for(int i=0;i<${low ? 7 : 14};i++){float q=(float(i)+.5+(n-.5)*.7)/${low ? 7 : 14}.;vec2 p=v-d*k*q;float e=ca*r*r*.006*(1.+q);s+=vec3(texture2D(t,p-d*e).r,texture2D(t,p).g,texture2D(t,p+d*e).b);}s/=${low ? 7 : 14}.;
         s+=texture2D(b,v).rgb*.13;
-        if(ray>.01){vec2 e=(sun-v)/14.;vec3 q=vec3(0.);float w=1.;for(int i=0;i<14;i++){q+=texture2D(g,v+e*(float(i)+n)).rgb*w;w*=.9;}s+=q*ray*.016*sunC;}
+        if(ray>.01){vec2 e=(sun-v)/14.;vec3 q=vec3(0.);float w=1.;for(int i=0;i<14;i++){q+=texture2D(g,v+e*(float(i)+n*.3)).rgb*w;w*=.9;}s+=q*ray*.0085*sunC;}
         s*=ex*(1.-.42*smoothstep(.35,1.15,length((v-.5)*vec2(asp*.75,1.))));s+=flash;
-        vec3 o=aces(s);float l=dot(o,vec3(.3,.59,.11));o=mix(vec3(l),o,sat*(1.-dead*.5));o*=mix(tintLo,tintHi,smoothstep(0.,.75,l));o=pow(o,vec3(1./2.2));o=mix(o,o*o*(3.-2.*o),.22);
-        o+=(gr-.5)*.022;gl_FragColor=vec4(o,1.);}`,
+        vec3 o=aces(s);float l=dot(o,vec3(.3,.59,.11));o=mix(vec3(l),o,sat*(1.-dead*.5));o*=mix(tintLo,tintHi,smoothstep(0.,.75,l));o=pow(o,vec3(1./2.2));o=mix(o,o*o*(3.-2.*o),.34);
+        o+=(gr-.5)*.012;gl_FragColor=vec4(o,1.);}`,
       { t: { value: null }, b: { value: null }, g: { value: null }, c: { value: new THREE.Vector2(.5, .5) }, sun: { value: new THREE.Vector2() }, sunC: { value: new THREE.Color() }, tintLo: { value: new THREE.Vector3(.94, .99, 1.07) }, tintHi: { value: new THREE.Vector3(1.04, 1, .95) }, blur: { value: 0 }, ray: { value: 0 }, time: { value: 0 }, ex: { value: 1 }, asp: { value: 1 }, flash: { value: 0 }, dead: { value: 0 }, sat: { value: 1.08 }, ca: { value: 1 } });
   }
   size(w, h) {
@@ -34,6 +34,6 @@ export class Post {
     D.forEach((t, i) => { const u = this.mDown.uniforms; u.t.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); u.first.value = i ? 0 : 1; this.pass(this.mDown, t); src = t; });
     let last = D[D.length - 1];
     for (let i = D.length - 2; i >= 0; i--) { const u = this.mUp.uniforms; u.t.value = last.texture; u.b.value = D[i].texture; u.px.value.set(1 / last.width, 1 / last.height); this.pass(this.mUp, U[i]); last = U[i]; }
-    const f = this.mFin.uniforms; f.t.value = this.main.texture; f.b.value = last.texture; f.g.value = D[1].texture; this.pass(this.mFin, null);
+    const f = this.mFin.uniforms; f.t.value = this.main.texture; f.b.value = last.texture; f.g.value = D[2].texture; this.pass(this.mFin, null);
   }
 }

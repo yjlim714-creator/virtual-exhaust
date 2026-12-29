@@ -7,7 +7,7 @@ const JET_FS = COMMON + /* glsl */`
 varying vec3 vP,vN,vO;varying float vK;uniform float uHeat;
 float ln(float x,float w){float f=abs(fract(x-.5)-.5),e=fwidth(x);return 1.-smoothstep(w,w+e,f)*1.;}
 void main(){
-  vec3 P=vP-cameraPosition,V=-normalize(P),N=normalize(vN);if(dot(N,V)<0.&&vK>5.5)N=-N;int k=int(vK+.5);
+  vec3 P=vP-cameraPosition,V=-normalize(P),N=normalize(vN);if(dot(N,V)<-.25)N=-N;int k=int(vK+.5);
   vec4 n=texture2D(uNoise,vO.xz/9.),n2=texture2D(uNoise,vO.zx/2.3);
   vec3 a=mix(vec3(.05,.056,.064),vec3(.1,.11,.123),smoothstep(.47,.53,texture2D(uNoise,vO.xz/31.+.17).r+.02*(n2.r-.5)));
   float ro=.36+.2*n.r,f0=.09,mt=.35,ao=1.;vec3 em=vec3(0.);
@@ -18,7 +18,7 @@ void main(){
     if(k==0&&vO.z<-8.6)a=vec3(.05,.052,.058);
   }else if(k==2){ // 캐노피
     a=vec3(.025,.02,.012);ro=.05;f0=.32;mt=0.;float fr=1.-smoothstep(.06,.085,abs(vO.z+5.72));a=mix(a,vec3(.07),fr);ro=mix(ro,.5,fr);em=vec3(.05,.032,.008);
-  }else if(k==3){a=vec3(.16,.14,.13)*(.6+.8*n2.r);ro=.33;mt=.9;float r=smoothstep(7.8,9.4,vO.z);em=vec3(1.5,.3,.05)*r*r*uHeat*.45;}
+  }else if(k==3){a=vec3(.16,.14,.13)*(.6+.8*n2.r);ro=.33;mt=.9;float r=smoothstep(8.3,9.7,vO.z);em=vec3(1.5,.3,.05)*r*r*r*uHeat*.4;}
   else if(k==4){a=vec3(.006);ro=.95;f0=.0;mt=0.;}
   else if(k==5){em=mix(vec3(.6,.1,.02),vec3(3.2,1.9,1.2),uHeat)*(.3+uHeat*.8);a=vec3(0.);}
   else if(k==6){a=mix(a,vec3(.62,.05,.025),step(2.75,vO.y)*step(vO.y,3.12));a*=.9+.2*n2.r;}
@@ -47,7 +47,9 @@ class Geo {
     const sec = (l, t, h) => { const m = q => [l[0] + (t[0] - l[0]) * q, l[1] + (t[1] - l[1]) * q, l[2] + (t[2] - l[2]) * q], o = (p, e) => [p[0] + up[0] * e, p[1] + up[1] * e, p[2] + up[2] * e];
       return [l, o(m(.22), h), o(m(.68), h * .85), t, o(m(.68), -h * .6), o(m(.22), -h * .7)]; };
     const A = sec(rl, rt, th0), B = sec(tl, tt, th1);
-    for (let i = 0; i < 6; i++) { const q = (i + 1) % 6; this.quad(A[i], A[q], B[q], B[i], k); }
+    // 판의 넓은 면 노멀에 살짝만 곡률을 섞어 종이접기처럼 각져 보이지 않게 한다
+    const U = new THREE.Vector3(...up).normalize(), F = new THREE.Vector3(rl[0] - rt[0], rl[1] - rt[1], rl[2] - rt[2]).normalize(), nn = [1, .3, -.1, 1, -.1, .3].map((f, i) => { const s = i < 3 ? 1 : -1, v = U.clone().multiplyScalar(i === 3 ? .5 : i === 0 ? .5 : s).addScaledVector(F, i === 0 ? .8 : i === 3 ? -.8 : f * .35).normalize(); return [v.x, v.y, v.z]; });
+    for (let i = 0; i < 6; i++) { const q = (i + 1) % 6; this.tri(A[i], A[q], B[q], k, nn[i], nn[q], nn[q]); this.tri(A[i], B[q], B[i], k, nn[i], nn[q], nn[i]); }
     for (let i = 1; i < 5; i++) { this.tri(B[0], B[i], B[i + 1], k); this.tri(A[0], A[i + 1], A[i], k); }
   }
   done(mat) {

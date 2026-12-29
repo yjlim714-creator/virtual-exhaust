@@ -13,7 +13,7 @@ export class FX {
       fragmentShader: `uniform sampler2D uNoise;varying vec2 v;varying vec4 c;varying float r;void main(){float d=dot(v,v);if(d>1.)discard;float a=(1.-d);a*=a*smoothstep(.12,.72,texture2D(uNoise,v*.11+r).r+.35*(1.-d));gl_FragColor=c*a;}` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; scene.add(this.mesh);
     // 비행운
-    this.TR = 46; const tn = this.TR, tg = new THREE.BufferGeometry(); this.tp = new THREE.BufferAttribute(new Float32Array(tn * 2 * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage); this.ta = new THREE.BufferAttribute(new Float32Array(tn * 2 * 2), 1).setUsage(THREE.DynamicDrawUsage);
+    this.TR = 34; const tn = this.TR, tg = new THREE.BufferGeometry(); this.tp = new THREE.BufferAttribute(new Float32Array(tn * 2 * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage); this.ta = new THREE.BufferAttribute(new Float32Array(tn * 2 * 2), 1).setUsage(THREE.DynamicDrawUsage);
     const ix = []; for (let t = 0; t < 2; t++) for (let i = 0; i < tn - 1; i++) { const a = (t * tn + i) * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     tg.setIndex(ix); tg.setAttribute('position', this.tp); tg.setAttribute('a', this.ta);
     this.tc = { value: new THREE.Color(1, 1, 1) };
@@ -50,7 +50,7 @@ export class FX {
     const P = this.tp.array, K = this.ta.array, n = this.TR;
     for (let t = 0; t < 2; t++) {
       const h = this.th[t]; for (const q of h) q[2] += ds; const e = tips[t]; h.unshift([e.x, e.y, e.z, alpha]); if (h.length > n) h.pop();
-      for (let i = 0; i < n; i++) { const q = h[Math.min(i, h.length - 1)], o = (t * n + i) * 2, w = .05 + i * .012; P.set([q[0] - w, q[1], q[2], q[0] + w, q[1] + w * .5, q[2]], o * 3); K[o] = K[o + 1] = i < h.length ? q[3] * (1 - i / n) * (1 - i / n) : 0; }
+      for (let i = 0; i < n; i++) { const q = h[Math.min(i, h.length - 1)], o = (t * n + i) * 2, w = .035 + i * .006; P.set([q[0] - w, q[1], q[2], q[0] + w, q[1] + w * .5, q[2]], o * 3); K[o] = K[o + 1] = i < h.length ? q[3] * (1 - i / n) * (1 - i / n) : 0; }
     }
     this.tp.needsUpdate = this.ta.needsUpdate = true;
   }
