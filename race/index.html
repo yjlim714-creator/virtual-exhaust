@@ -60,6 +60,8 @@ h1{font-weight:400;font-size:clamp(70px,21vw,132px);line-height:.9;margin:0;tran
 #modes{margin-top:12px}#modes button[aria-pressed="true"]{background:var(--ink);color:#fbf8f0}
 #pickrow{display:flex;align-items:center;gap:6px;margin-top:10px;background:var(--paper);border:2px solid var(--ink);border-radius:14px;text-shadow:none}#pickrow button{width:54px;height:52px;border:0;background:none;font:22px system-ui,sans-serif}#pname{width:7.3em;font-size:27px;white-space:nowrap}
 #ozone{color:#1763c4;font-size:27px}body[data-solo] #track{display:none}
+#pv{background:none;border:0;padding:12px 16px;font:14px system-ui,"Noto Sans KR",sans-serif;text-decoration:underline;opacity:.75}#title .big+#tnote{margin-bottom:0}
+#privacy{position:fixed;inset:0;overflow:auto;touch-action:pan-y;background:#fbf8f0;color:#26262c;font:16px/1.65 system-ui,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;text-shadow:none;padding:calc(28px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom))}#privacy div{max-width:34em;margin:auto}#privacy h2{font-size:22px;margin:0}#privacy p{word-break:keep-all}#pvx{min-height:48px;padding:0 28px;background:#26262c;color:#fff;border:0;border-radius:10px}
 #count{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;font:120px "Black Han Sans",sans-serif;color:#fff;text-shadow:0 0 30px #06122ecc}
 #paused{background:#fbf8f0d9;justify-content:center}#paused .big{margin-top:20px}
 #fail{position:fixed;inset:0;display:grid;place-items:center;background:var(--paper);font-size:26px;padding:30px;text-align:center}
@@ -85,6 +87,7 @@ h1{font-weight:400;font-size:clamp(70px,21vw,132px);line-height:.9;margin:0;tran
   <div id="pickrow" hidden><button id="prev" aria-label="이전 장면">◀</button><span id="pname" aria-live="polite"></span><button id="next" aria-label="다음 장면">▶</button></div>
   <button class="big" id="go" disabled>그리는 중…</button>
   <p id="tnote">부딪치면 느려지고 그래픽도 떨어집니다</p>
+  <button id="pv">개인정보처리방침</button>
 </section>
 <section class="card" id="over" hidden>
   <p>쾅!</p><div id="odist"></div><p id="obest"></p><p id="ozone" hidden></p><p id="otop"></p>
@@ -96,6 +99,14 @@ h1{font-weight:400;font-size:clamp(70px,21vw,132px);line-height:.9;margin:0;tran
   <button class="big" id="resume">계속</button>
   <div class="row"><button id="mute">소리 켜짐</button><button id="qual">화질 자동</button><button id="tiltb" hidden>기울기 켜짐</button><button id="home2">그만하기</button></div>
 </section>
+<section id="privacy" role="dialog" aria-modal="true" aria-labelledby="pvh" hidden><div>
+  <h2 id="pvh">개인정보처리방침</h2><p>시행일: 2026년 12월 25일</p>
+  <p>스케치 런은 개인정보를 수집하거나 외부로 보내지 않습니다. 앱에는 인터넷 사용 권한이 없습니다.</p>
+  <p>최고 기록과 게임 설정(모드, 화질, 소리, 기울기 조작)은 기기 안에만 저장하며, 앱을 지우면 함께 지워집니다.</p>
+  <p>기울기 센서는 차의 방향을 조작할 때만 쓰며 값을 저장하지 않습니다. 진동은 충돌과 부스트를 알릴 때 씁니다.</p>
+  <p>광고, 분석 도구, 결제, 회원가입이 없으며 제3자에게 제공하는 정보도 없습니다.</p>
+  <p>문의: 구글 플레이의 스케치 런 페이지에 적힌 개발자 연락처</p>
+  <button id="pvx">닫기</button></div></section>
 <div id="count" hidden></div>
 <div id="fail" hidden>이 기기에서는 3D 그래픽(WebGL 2)을 쓸 수 없어 게임을 열 수 없습니다.</div>
 <script type="module" src="game.js"></script>

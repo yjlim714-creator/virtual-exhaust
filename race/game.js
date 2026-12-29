@@ -217,9 +217,10 @@ function step(dt) {
 
 /* ---------- 버튼과 반복 ---------- */
 $('m0').onclick = () => { G.solo = -1; menu(); }; $('m1').onclick = () => { G.solo = G.pick; menu(); }; for (const [id, d] of [['prev', -1], ['next', 1]]) $(id).onclick = () => { G.pick = (G.pick + d + STAGES.length) % STAGES.length; menu(); };
+const policy = on => { $('privacy').hidden = !on; $(on ? 'pvx' : 'pv').focus({ preventScroll: true }); }; $('pv').onclick = () => policy(true); $('pvx').onclick = () => policy(false);
 $('home1').onclick = $('home2').onclick = home; $('go').onclick = begin; $('again').onclick = begin; $('pause').onclick = pause; $('resume').onclick = resume;
 snd.on = store.get('sketchrun.mute') !== '1'; $('mute').onclick = () => { snd.mute(snd.on); store.set('sketchrun.mute', snd.on ? '0' : '1'); ui(); }; inp.tiltOn = store.get('sketchrun.tilt') !== '0'; $('tiltb').onclick = () => { inp.tiltOn = !inp.tiltOn; store.set('sketchrun.tilt', inp.tiltOn ? '1' : '0'); ui(); };
-window.appBack = () => { if (G.mode === 'play') { pause(); return true; } if (G.mode === 'crash') return true; if (G.mode === 'over') { home(); return true; } return false; }; // 안드로이드 뒤로 가기
+window.appBack = () => { if (!$('privacy').hidden) { policy(false); return true; } if (G.mode === 'play') { pause(); return true; } if (G.mode === 'crash') return true; if (G.mode === 'over') { home(); return true; } return false; }; // 안드로이드 뒤로 가기
 document.addEventListener('visibilitychange', () => { document.hidden ? pause(true) : back(); }); window.appPause = () => pause(true); window.appResume = back; let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => R.dirty = true, 80); });
 // 거리 소품을 미리 하나씩 그래픽 메모리에 올려 두어, 단계나 동네가 바뀔 때 끊기지 않게 한다
 let tick = 0; function draw() {
