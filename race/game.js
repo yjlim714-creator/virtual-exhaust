@@ -15,6 +15,7 @@ const START = 45, MIN = 30, TOP = 430, BRAKE = 48;
 const CLEAN = 10, BOOST = 1.3; // 이만큼(초) 안 부딪치면 속도가 BOOST배. 부딪치면 사라지고 다시 센다
 // 부딪쳤을 때 잃는 속도 = 기본 + 현재 속도 × 비율. 남은 속도가 DEAD 아래면 끝난다
 const LOSS = { cone: [6, .03], swipe: [12, .07], barrier: [20, .12], rear: [25, .14], head: [45, .2], rail: [6, .03] }, DEAD = 32;
+const ZONE = 385; // 제로의 영역에서는 이 아래로 느려지지 않는다
 const LANES = [-5.25, -1.75, 1.75, 5.25]; // 왼쪽 둘은 마주 오는 차로
 const FAR = 400, HALF_W = .93, HALF_L = 2.18;
 
@@ -25,7 +26,7 @@ const store = { get: k => { try { return localStorage.getItem(k); } catch { retu
 await Promise.race([Promise.allSettled(['"Black Han Sans"', '"Nanum Pen Script"'].map(f => document.fonts.load(`40px ${f}`, '가A1'))), new Promise(r => setTimeout(r, 3000))]);
 let R; try { R = new Renderer($('view')); } catch (e) { console.error(e); $('fail').hidden = false; throw e; }
 const snd = new Sound(), u = R.u;
-const G = { mode: 'title', v: 60, dist: 0, x: 1.75, vx: 0, steer: 0, stage: 0, best: +store.get('sketchrun.best') || 0, t: 0, next: 120, wave: 999, hit: 0, crashT: 0, top: 0, topStage: 0, bend: 0, auto: false };
+const G = { mode: 'title', v: 60, dist: 0, x: 1.75, vx: 0, steer: 0, stage: 0, best: 0, solo: clamp(+(store.get('sketchrun.solo') ?? -1), -1, LAST), pick: clamp(+(store.get('sketchrun.pick') ?? 3), 0, LAST), zoneD: 0, zoneS: 0, t: 0, next: 120, wave: 999, hit: 0, crashT: 0, top: 0, topStage: 0, bend: 0, auto: false };
 
 /* ---------- 장면 ---------- */
 const player = R.player = R.mesh(playerCar(), { cells: [.03, .06], r: 3 }); R.scene.add(player); R.scene.add(R.mesh(ground(), { r: 900 }));
@@ -50,7 +51,7 @@ function stepSparks(dt) { const A = spos.array; sparks.forEach((s, k) => { const
 const bars = STAGES.map(() => { const d = document.createElement('div'), i = document.createElement('i'); d.append(i); $('track').append(d); return i; });
 const inp = { key: 0, brakeKey: false, tilt: 0, tiltOn: false, tiltSeen: false, touches: new Map() };
 const view = $('view');
-view.addEventListener('pointerdown', e => { if (G.mode !== 'play') return; e.preventDefault(); try { view.setPointerCapture(e.pointerId); } catch {} inp.touches.set(e.pointerId, { x0: e.clientX, x: e.clientX, drag: false }); hint(); });
+view.addEventListener('pointerdown', e => { if (G.mode !== 'play') return; e.preventDefault(); try { view.setPointerCapture(e.pointerId); } catch {} inp.touches.set(e.pointerId, { x0: e.clientX, x: e.clientX, drag: false, held: 0 }); hint(); });
 view.addEventListener('pointermove', e => { const t = inp.touches.get(e.pointerId); if (!t) return; t.x = e.clientX; if (Math.abs(t.x - t.x0) > 12) t.drag = true; const lim = dragLen(); if (t.x - t.x0 > lim) t.x0 = t.x - lim; if (t.x0 - t.x > lim) t.x0 = t.x + lim; });
 for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(n, e => inp.touches.delete(e.pointerId));
 view.addEventListener('contextmenu', e => e.preventDefault()); addEventListener('touchmove', e => e.preventDefault(), { passive: false });
@@ -79,7 +80,7 @@ async function askTilt() { // iOS는 첫 터치 때 권한을 물어야 한다
 /* ---------- 진행 ---------- */
 let hintGone = false; function hint(show) { if (show) { hintGone = false; $('hint').hidden = false; } else if (!hintGone) { hintGone = true; setTimeout(() => $('hint').hidden = true, 1200); } }
 function ui() {
-  document.body.dataset.mode = G.mode; $('title').hidden = G.mode !== 'title'; $('over').hidden = G.mode !== 'over'; $('paused').hidden = G.mode !== 'pause'; $('hud').hidden = G.mode !== 'play' && G.mode !== 'crash';
+  document.body.dataset.mode = G.mode; $('title').hidden = G.mode !== 'title'; $('over').hidden = G.mode !== 'over'; $('paused').hidden = G.mode !== 'pause' || !!G.zone; $('hud').hidden = G.mode !== 'play' && G.mode !== 'crash' && !(G.mode === 'pause' && G.zone);
   $('tiltb').hidden = !inp.tiltSeen; $('tiltb').setAttribute('aria-pressed', String(inp.tiltOn)); $('tiltb').textContent = inp.tiltOn ? '기울기 켜짐' : '기울기 꺼짐'; $('mute').textContent = snd.on ? '소리 켜짐' : '소리 꺼짐'; $('mute').setAttribute('aria-pressed', String(snd.on));
 }
 const text = (id, v) => { const e = $(id); if (e.val !== v) e.textContent = e.val = v; }; // 글자가 바뀔 때만 고쳐 쓴다
@@ -89,39 +90,52 @@ function setStage(n) { const id = STAGES[n].id; if (id === u.uS1.value) return; 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 // 제로의 영역: 마지막 경계선을 넘으면 속도만 남고, 브레이크와 일시정지가 사라진다. 부딪쳐 밀려나면 풀린다
 function enterZone() {
-  G.zone = true; G.zoneT = 0; G.slow = 1.1; inp.touches.forEach(t => t.drag = true); document.body.dataset.zone = ''; snd.zone(true); navigator.vibrate?.([70, 60, 180]);
+  G.surge = 0; G.nextSurge = 6; G.zone = true; G.zoneT = 0; G.slow = 1.1; inp.touches.forEach(t => t.drag = true); document.body.dataset.zone = ''; snd.zone(true); navigator.vibrate?.([70, 60, 180]);
   for (const c of [...pool, ...obst]) if (c.on && c.m.position.z > -150) c.on = c.m.visible = false; // 번쩍이는 동안 억울하게 부딪치지 않게 앞을 비운다
 }
 function leaveZone() { if (!G.zone) return; G.zone = false; delete document.body.dataset.zone; snd.zone(false); }
 function cross() { // 차가 경계선을 넘는 순간: 이름과 소리, 글자 모양이 바뀐다
   const n = G.stage, up = !!u.uUp.value; G.crossed = true; document.body.dataset.stage = u.uS1.value; if (G.mode === 'play' && n === LAST) enterZone(); else if (G.mode === 'play') { snd.level(up, n, STAGES[n].id); { const b = $('banner'); b.textContent = STAGES[n].name; b.classList.toggle('down', !up); b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); } } }
+/* 모드: G.solo가 -1이면 속도에 따라 그림이 진화하고, 0 이상이면 그 장면 하나로 끝까지 달린다 */
+const bestKey = () => G.solo < 0 ? 'sketchrun.best' : `sketchrun.best.${STAGES[G.solo].id}`;
+function show(n) { // 경계선 없이 바로 그 장면으로 바꾼다
+  if (n === LAST && !R.skyReady) return; G.stage = n; u.uS0.value = u.uS1.value = STAGES[n].id; G.wave = WAVE + 1; G.crossed = true; document.body.dataset.stage = STAGES[n].id; }
+function menu() { // 첫 화면의 모드와 장면 고르기
+  const one = G.solo >= 0; if (one) G.solo = G.pick; store.set('sketchrun.solo', String(G.solo)); store.set('sketchrun.pick', String(G.pick)); $('m0').setAttribute('aria-pressed', String(!one)); $('m1').setAttribute('aria-pressed', String(one)); $('pickrow').hidden = !one; $('pname').textContent = STAGES[G.pick].name;
+  G.best = +store.get(bestKey()) || 0; $('tbest').textContent = G.best ? `최고 기록 ${fmt(G.best)}` : one ? '이 장면은 아직 기록이 없습니다' : '빨라질수록 세상이 그려집니다'; $('tnote').textContent = !one ? '부딪치면 느려지고 그래픽도 떨어집니다' : G.pick === LAST ? '브레이크도 일시정지도 없습니다. 부딪치면 끝' : '고른 장면 하나로 끝까지 달립니다';
+  const wait = one && G.pick === LAST && !R.skyReady; $('go').disabled = wait; $('go').textContent = wait ? '그리는 중…' : '출발'; show(one ? G.pick : 0); }
+function home() { leaveZone(); clearCars(); endBoost(); player.rotation.set(0, 0, 0); player.position.y = 0; Object.assign(G, { mode: 'title', glitch: 0, hit: 0, inv: 0, kx: 0, wob: 0, next: 60 }); menu(); ui(); }
 function clearCars() { for (const c of [...pool, ...obst]) { c.on = false; c.m.visible = false; } }
 function begin() {
   leaveZone();  snd.start(); askTilt(); clearCars(); inp.touches.clear(); Object.assign(G, { mode: 'play', v: START, dist: 0, x: 1.75, vx: 0, steer: 0, next: 60, hit: 0, crashT: 0, top: 0, topStage: 0, inv: 0, wob: 0, kx: 0, hits: 0, slow: 0, glitch: 0, nextOb: 420, clean: 0, bk: 1, on: false, boost: 0, ring: 9 }); $('boost').classList.remove('on'); player.rotation.set(0, 0, 0); player.position.y = 0;
-  if (G.stage) setStage(0); $('hint').textContent = navigator.maxTouchPoints ? '좌우로 밀거나 기울여 조향, 꾹 누르면 브레이크' : '← → 조향, 스페이스 브레이크'; hint(true); setTimeout(() => hint(), 4500); document.activeElement?.blur(); ui();
+  Object.assign(G, { zoneD: 0, zoneS: 0, best: +store.get(bestKey()) || 0 }); document.body.toggleAttribute('data-solo', G.solo >= 0);
+  if (G.solo >= 0) { show(G.solo); G.topStage = G.solo; if (G.solo === LAST) { G.v = ZONE; enterZone(); } } else if (G.stage) setStage(0); $('hint').textContent = navigator.maxTouchPoints ? '좌우로 밀거나 기울여 조향, 꾹 누르면 브레이크' : '← → 조향, 스페이스 브레이크'; hint(true); setTimeout(() => hint(), 4500); document.activeElement?.blur(); ui();
 }
 let odo = 0; // odo: 배경용 누적 거리 (재시작해도 끊기지 않는다)
 function pause(force) { if (G.mode !== 'play' || G.zone && force !== true) return; // 제로의 영역에서는 손으로 멈출 수 없다. 전화가 오거나 앱을 벗어나면(force) 멈춘다
-  G.mode = 'pause'; inp.touches.clear(); keys.clear(); kset(); snd.pause(true); ui(); }
+  G.mode = 'pause'; clearInterval(cnt); $('count').hidden = true; inp.touches.clear(); keys.clear(); kset(); snd.pause(true); ui(); }
+// 제로의 영역에서 앱을 벗어났다가 돌아오면 멈춤 화면 없이 셋을 세고 바로 이어 달린다
+let cnt = 0; function back() { if (G.mode !== 'pause' || !G.zone || document.hidden) return; clearInterval(cnt); let n = 3; $('count').textContent = n; $('count').hidden = false; cnt = setInterval(() => { if (--n) { $('count').textContent = n; return; } clearInterval(cnt); $('count').hidden = true; resume(); }, 700); }
 function resume() { if (G.mode !== 'pause') return; G.mode = 'play'; snd.pause(false); ui(); }
 function endBoost() { G.clean = 0; G.on = false; G.bk = 1; $('boost').classList.remove('on'); }
 function startBoost() { G.on = true; G.ring = 0; G.fire = .8; snd.boost(); navigator.vibrate?.(40); $('boost').classList.add('on'); }
 function hit(kind, c) { // 부딪친 만큼 느려지고, 느려진 만큼 그래픽이 낮아진다
   const [a, b] = LOSS[kind], before = G.v, keep = G.v / G.bk, loss = before - keep + a + b * keep, bump = a + b * keep, side = Math.sign(G.x - (c ? c.m.position.x : Math.sign(G.x) * 9)) || 1; G.hits++; const boosted = G.on; endBoost();
   if (c) { c.hit = true; const ms = G.v / 3.6; spray((G.x + c.m.position.x) / 2, .6, clamp(c.m.position.z / 2, -2.4, 2), kind === 'cone' ? 4 : 26, 5 + G.v / 40); }
-  if (G.v - loss < DEAD && kind !== 'cone' && kind !== 'rail') { crash(c); return; }
-  G.v = Math.max(MIN, G.v - loss); G.inv = kind === 'cone' ? .15 : 1.2; G.hit = Math.min(1, bump / 60); G.glitch = Math.min(1, bump / 55 + (boosted ? .15 : 0)); G.slow = kind === 'cone' || kind === 'rail' ? 0 : .32; G.br = 1; snd.bump(bump / 60); navigator.vibrate?.(Math.min(160, bump * 2));
+  if ((G.zone || G.v - loss < DEAD) && kind !== 'cone' && kind !== 'rail') { crash(c); return; } // 제로의 영역에서는 한 번의 사고로 끝난다
+  G.v = Math.max(G.zone ? ZONE : MIN, G.v - loss); G.inv = kind === 'cone' ? .15 : 1.2; G.hit = Math.min(1, bump / 60); G.glitch = Math.min(1, bump / 55 + (boosted ? .15 : 0)); G.slow = kind === 'cone' || kind === 'rail' ? 0 : .32; G.br = 1; snd.bump(bump / 60); navigator.vibrate?.(Math.min(160, bump * 2));
   if (c) { const ms = before / 3.6, p = kind === 'cone' ? 6 : kind === 'swipe' ? 3 : 5; c.push = -side * p * (.7 + Math.random() * .6); c.spin = -side * (kind === 'swipe' ? .8 : 2.6 + Math.random() * 2); c.vy = kind === 'cone' ? 5 + ms * .05 : kind === 'swipe' ? 0 : 2.2 + ms * .025; c.sp = kind === 'head' ? -c.sp * .1 : ms * (kind === 'cone' ? 1.25 : kind === 'swipe' ? .55 : 1.02) + 3; }
   G.kx = side * (kind === 'cone' ? 0 : kind === 'rail' ? 0 : 4.5); G.wob = side * Math.min(.5, bump / 130);
   const n = $('loss'); n.textContent = `-${Math.round(before - G.v)} km/h`; n.classList.remove('go'); void n.offsetWidth; n.classList.add('go');
-  if (stageFor(G.v) < G.stage) setStage(stageFor(G.v));
+  if (G.solo < 0 && stageFor(G.v) < G.stage) setStage(stageFor(G.v));
 }
 function crash(c) {
   leaveZone();  G.mode = 'crash'; G.crashT = 0; G.hit = 1; G.glitch = 1; G.spin = (G.x < c.m.position.x ? 1 : -1) * (2 + G.v / 120); snd.crash(); navigator.vibrate?.(180); c.push = (c.m.position.x - G.x || .5) * 3; c.spin = -G.spin * .6; c.vy = 2; c.sp = Math.abs(c.sp) * .3;
 }
 function over() {
-  G.mode = 'over'; G.overAt = G.t; const nb = G.dist > G.best; if (nb) { G.best = G.dist; store.set('sketchrun.best', String(Math.floor(G.best))); }
-  $('odist').textContent = fmt(G.dist); $('obest').textContent = nb ? '최고 기록!' : `최고 ${fmt(G.best)}`; $('otop').textContent = `최고 속도 ${Math.round(G.top)} km/h · ${STAGES[G.topStage].name}까지 발전`; ui(); $('again').focus({ preventScroll: true });
+  G.mode = 'over'; G.overAt = G.t; const nb = G.dist > G.best; if (nb) { G.best = G.dist; store.set(bestKey(), String(Math.floor(G.best))); }
+  $('odist').textContent = fmt(G.dist); $('obest').textContent = nb ? '최고 기록!' : `최고 ${fmt(G.best)}`; $('otop').textContent = `최고 속도 ${Math.round(G.top)} km/h · ${STAGES[G.topStage].name}${G.solo < 0 ? '까지 발전' : ''}`;
+  { const z = G.zoneS > 0, b = +store.get('sketchrun.zbest') || 0, nz = G.zoneD > b; if (z && nz) store.set('sketchrun.zbest', String(Math.floor(G.zoneD))); $('ozone').hidden = !z; $('ozone').textContent = z ? `제로의 영역 ${fmt(G.zoneD)} · ${Math.floor(G.zoneS)}초${nz ? ' 신기록!' : ''}` : ''; } ui(); $('again').focus({ preventScroll: true });
 }
 
 function laneBusy(eta) { const s = new Set(), ms = G.v / 3.6; for (const c of [...pool, ...obst]) if (c.on && !c.hit && c.kind !== 'cone') { const e = -c.m.position.z / Math.max(1, ms - c.sp); if (Math.abs(e - eta) < .75) s.add(c.lane); } return s; }
@@ -143,17 +157,17 @@ function autopilot() { // 자동 주행: 첫 화면 배경과 난이도 점검�
 
 function step(dt) {
   G.t += dt; const live = G.mode === 'play', crashing = G.mode === 'crash', demo = G.mode === 'title' || G.auto;
-  let drag = 0, brake = false; if (live) { let anyDrag = false, held = false; for (const t of inp.touches.values()) { if (t.drag) { anyDrag = true; drag = clamp((t.x - t.x0) / dragLen(), -1, 1); } else held = true; } brake = !G.zone && (held || inp.brakeKey); // 누르고만 있으면 브레이크, 옆으로 밀면 조향
+  let drag = 0, brake = false; if (live) { let anyDrag = false, held = false; for (const t of inp.touches.values()) { if (t.drag) { anyDrag = true; drag = clamp((t.x - t.x0) / dragLen(), -1, 1); } else if ((t.held += dt) > .12) held = true; } brake = !G.zone && (held || inp.brakeKey); // 누르고만 있으면 브레이크, 옆으로 밀면 조향
     if (!anyDrag && inp.tiltOn) drag = inp.tilt; }
   const want = demo && !crashing ? autopilot() : live ? clamp(drag + inp.key, -1, 1) : 0;
   G.steer += (want - G.steer) * (1 - Math.exp(-dt * 11));
   if (live) { G.clean += dt; if (!G.on && G.clean >= CLEAN) startBoost();
     const k0 = G.bk; if (G.on) G.bk = Math.min(BOOST, G.bk + dt * (BOOST - 1) / 1.4); // 1.4초에 걸쳐 1.3배가 된다
-    G.v = clamp(G.v * G.bk / k0 + (brake ? -BRAKE : G.inv > .6 ? 0 : ACCEL[G.stage]) * dt, MIN, TOP); G.top = Math.max(G.top, G.v); }
+    G.v = clamp(G.v * G.bk / k0 + (brake ? -BRAKE : G.inv > .6 ? 0 : ACCEL[G.solo < 0 ? G.stage : stageFor(G.v)]) * dt, G.zone ? ZONE : MIN, TOP); G.top = Math.max(G.top, G.v); }
   else if (crashing) { G.crashT += dt; G.v *= Math.exp(-dt * 2.2); } else if (G.mode === 'over') G.v *= Math.exp(-dt * 2); else G.v = 62;
-  const ms = G.v / 3.6, adv = ms * dt; if (live) G.dist += adv; odo += adv;
+  const ms = G.v / 3.6, adv = ms * dt; if (live) { G.dist += adv; if (G.zone) { G.zoneD += adv; G.zoneS += dt; } } odo += adv;
   const vx = G.steer * (5.2 + ms * .1); if (!crashing && G.mode !== 'over') { G.vx = vx; G.x += (vx + (G.kx || 0)) * dt; G.kx = (G.kx || 0) * Math.exp(-dt * 5); G.inv = Math.max(0, (G.inv || 0) - dt);
-    if (Math.abs(G.x) > 6.75) { const s = Math.sign(G.x); G.x = s * 6.75; if (live && !G.rail) { G.rail = true; if (Math.abs(vx) > 4 && G.v > 50) { hit('rail'); spray(G.x + s, .3, .5, 16, 6); } } if (live && G.v > 50 && Math.abs(want) > .2) { G.v -= 16 * dt; if (Math.random() < dt * 30) spray(G.x + s * .95, .25, 1, 2, 5); } } else if (Math.abs(G.x) < 6.3) G.rail = false; }
+    if (Math.abs(G.x) > 6.75) { const s = Math.sign(G.x); G.x = s * 6.75; if (live && !G.rail) { G.rail = true; if (Math.abs(vx) > 4 && G.v > 50) { hit('rail'); spray(G.x + s, .3, .5, 16, 6); } } if (live && G.v > 50 && Math.abs(want) > .2) { G.v = Math.max(G.zone ? ZONE : MIN, G.v - 16 * dt); if (Math.random() < dt * 30) spray(G.x + s * .95, .25, 1, 2, 5); } } else if (Math.abs(G.x) < 6.3) G.rail = false; }
   // 도로 굽이
   const b = Math.sin(odo * .0031) * .00042 + Math.sin(odo * .0013 + 2) * .0005; u.uBend.value.set(b, -.00012 + Math.sin(odo * .0019) * .00016);
   R.px = G.x; // 플레이어 자세
@@ -182,26 +196,28 @@ function step(dt) {
     G.line -= dt * Math.max(ms, G.lineD / 9, live ? 0 : 130); G.lineT += dt; const W = G.line * (G.line > 0 ? (SEE / G.lineD) ** (1 - Math.min(1, G.lineT / .9)) : 1), end = -(R.cam.position.z + 1.3); // 처음 0.9초는 먼 곳부터 그 지점까지 새 세상이 펼쳐진다
     u.uWave.value = W; G.wave = W < end ? WAVE + 1 : WAVE * clamp(1 - (G.line - end) / (G.lineD - end), 0, 1); if (G.line < 0 && !G.crossed) cross(); if (G.wave > WAVE) u.uS0.value = u.uS1.value;
   } else { u.uS0.value = u.uS1.value; if (!G.crossed) cross(); }
-  if (live && G.wave > WAVE) { const s = G.stage; if (s < LAST && G.v >= STAGES[s + 1].at) { if (STAGES[s + 1].id !== 11 || R.skyReady) setStage(s + 1); } else if (s > 0 && G.v < STAGES[s].at - DROP) setStage(s - 1); }
-  if (crashing && G.crashT > .75 && G.stage > 0) setStage(0); if (crashing && G.crashT > 1.7) over();
+  if (live && G.solo < 0 && G.wave > WAVE) { const s = G.stage; if (s < LAST && G.v >= STAGES[s + 1].at) { if (STAGES[s + 1].id !== 11 || R.skyReady) setStage(s + 1); } else if (s > 0 && G.v < STAGES[s].at - DROP) setStage(s - 1); }
+  if (crashing && G.crashT > .75 && G.stage > 0 && G.solo < 0) setStage(0); if (crashing && G.crashT > 1.7) over();
   G.boost = lerp(G.boost || 0, G.on && live ? 1 : 0, 1 - Math.exp(-dt * 4)); G.ring = (G.ring ?? 9) + dt * 1.5; R.fu.uBoost.value = G.boost; R.fu.uRing.value = G.ring;
   { const w = clamp((ms - 12) / 50, 0, 1), ps = u.uPlume.value, uv = u.uCars.value, bb = u.uBend.value; for (let k = 0; k < 9; k++) { const c = uv[k]; if (!c.z) { ps[k].set(0, 0, 0, 0); continue; } const v = k ? .8 : 1, z = c.y + (k ? c.w : 1) * (c.z + 1.9), d = Math.max(0, -z); ps[k].set(c.x + bb.x * d * d, .42 + bb.y * d * d, z, (k ? .42 : .17) * w * v * (z > 7 ? 0 : 1)); } }
   stepSparks(dt); G.glitch = (G.glitch || 0) * Math.exp(-dt * 4.5); R.fu.uGlitch.value = G.glitch; G.hit *= Math.exp(-dt * 4); R.fu.uHit.value = G.hit; u.uTime.value = G.t % 1000; u.uDist.value = odo % 16384; u.uSpeed.value = G.mode === 'title' || G.mode === 'over' ? 0 : clamp((G.v - 60) / 300, 0, 1);
   // 카메라
-  const por = innerHeight > innerWidth, k = u.uSpeed.value, cam = R.cam; if (G.zone) G.zoneT += dt / (G.slow > 0 ? .4 : 1); G.zk = lerp(G.zk || 0, G.zone ? 1 : 0, G.zone && G.zoneT < .1 ? 1 : 1 - Math.exp(-dt * 6)); R.fu.uZone.value.set(G.zk, G.zone ? G.zoneT : 9, calm ? .35 : 1);
-  cam.fov = (por ? 64 : 50) + k * 16 + G.boost * 5 + G.zk * (3 + (calm || !G.zone ? 0 : 20 * Math.exp(-G.zoneT * 1.7))); cam.position.set(G.x * .82, lerp(por ? 3.7 : 2.7, por ? 2.75 : 2.05, k), lerp(por ? 8.6 : 7.4, por ? 7.3 : 6.3, k)); if (k > .5) { const j = (k - .5) * .03; cam.position.x += Math.sin(G.t * 47) * j; cam.position.y += Math.sin(G.t * 39 + 1) * j; }
-  cam.lookAt(G.x * .88, por ? .9 : 1.1, -9); cam.rotation.z -= G.steer * .022; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const vp = new T.Vector3(b * 22500, 1 + u.uBend.value.y * 22500, -150).project(cam); R.fu.uVP.value.set(vp.x * .5 + .5, vp.y * .5 + .5);
+  const por = innerHeight > innerWidth, k = u.uSpeed.value, cam = R.cam; if (G.zone) G.zoneT += dt / (G.slow > 0 ? .4 : 1); G.zk = lerp(G.zk || 0, G.zone ? 1 : 0, G.zone && G.zoneT < .1 ? 1 : 1 - Math.exp(-dt * 6)); if (G.zone && live && G.zoneT > G.nextSurge) { G.surge = 1; G.nextSurge = G.zoneT + 5.5 + Math.random() * 4; snd.surge(); } G.surge = (G.surge || 0) * Math.exp(-dt * 1.5); // 몇 초마다 한 번 더 확 빨려 든다
+  const pull = G.zk * (calm ? .3 : 1), deep = G.zone ? clamp(G.zoneT / 1.6, 0, 1) * (.78 + .22 * clamp(G.zoneT / 45, 0, 1)) : .8; R.fu.uZone.value.set(G.zk, G.zone ? G.zoneT : 9, calm ? .35 : 1, (calm ? .3 : 1) * (deep + G.surge * .45));
+  cam.fov = (por ? 64 : 50) + k * 16 + G.boost * 5 + pull * (13 * deep + 9 * G.surge + (G.zone ? 20 * Math.exp(-G.zoneT * 1.7) : 0)); cam.position.set(G.x * .82, lerp(por ? 3.7 : 2.7, por ? 2.75 : 2.05, k), lerp(por ? 8.6 : 7.4, por ? 7.3 : 6.3, k)); if (k > .5) { const j = (k - .5) * .03; cam.position.x += Math.sin(G.t * 47) * j; cam.position.y += Math.sin(G.t * 39 + 1) * j; }
+  if (pull > .001) { cam.position.z -= pull * (1.25 * deep - .5 * G.surge); cam.position.y -= pull * .35 * deep; } // 낮고 가깝게 붙는다
+  cam.lookAt(G.x * .88, por ? .9 : 1.1, -9); cam.rotation.z -= G.steer * (.022 + pull * .03) - pull * Math.sin(G.t * .9) * .012; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const vp = new T.Vector3(b * 22500, 1 + u.uBend.value.y * 22500, -150).project(cam); R.fu.uVP.value.set(vp.x * .5 + .5, vp.y * .5 + .5);
   // 소리: 가상 변속
   const gears = [0, 62, 108, 165, 235, 320, 440]; let g = 1; while (g < 6 && G.v > gears[g]) g++; if (live && g > G.gear) { G.fire = .22; snd.pop(); } G.gear = g; G.fire = Math.max(0, (G.fire || 0) - dt); fire.visible = G.fire > 0 || (G.on && live && Math.sin(G.t * 9) > .2); fire.scale.set(1, 1, .5 + Math.random() * 1.1); const f = (G.v - gears[g - 1] * .55) / (gears[g] - gears[g - 1] * .55); if (G.on) { fire.scale.z *= .62; fire.scale.x = fire.scale.y = .8; } { const hd = [6, 7, 8, 11].includes(u.uS1.value), on = fire.visible || (G.on && live), f = R.fu.uFire.value; if (hd) fire.visible = false; player.updateMatrixWorld(); fire.getWorldPosition(tmpF); f.set(tmpF.x, tmpF.y, tmpF.z, on && hd ? Math.min(1, Math.max(.45, fire.scale.z)) : 0); } snd.update(1100 + 5600 * clamp(f, 0, 1), brake ? 0 : crashing ? 0 : 1, G.v, G.stage, live ? 1 : crashing ? .3 : 0);
-  if (live) { text('dist', fmt(G.dist)); text('kmh', String(Math.round(G.v))); const s = G.stage, a = STAGES[s].at, z = s < LAST ? STAGES[s + 1].at : TOP; for (let k = 0; k <= LAST; k++) { const w = k < s ? 1 : k > s ? 0 : clamp((G.v - a) / (z - a), .04, 1).toFixed(2); if (bars[k].w !== w) bars[k].style.transform = `scaleX(${bars[k].w = w})`; } text('nx', s < LAST ? `다음 그래픽까지 ${Math.max(0, Math.ceil(z - G.v))} km/h` : '마지막 경계선이 다가옵니다'); $('bk').classList.toggle('on', brake); $('cl').style.transform = `scaleX(${G.on ? 1 : clamp(G.clean / CLEAN, 0, 1)})`; }
+  if (live) { text('dist', fmt(G.dist)); text('kmh', String(Math.round(G.v))); const s = G.stage, a = STAGES[s].at, z = s < LAST ? STAGES[s + 1].at : TOP; for (let k = 0; k <= LAST; k++) { const w = k < s ? 1 : k > s ? 0 : clamp((G.v - a) / (z - a), .04, 1).toFixed(2); if (bars[k].w !== w) bars[k].style.transform = `scaleX(${bars[k].w = w})`; } text('nx', G.solo >= 0 ? STAGES[s].name : s < LAST ? `다음 그래픽까지 ${Math.max(0, Math.ceil(z - G.v))} km/h` : '마지막 경계선이 다가옵니다'); $('bk').classList.toggle('on', brake); $('cl').style.transform = `scaleX(${G.on ? 1 : clamp(G.clean / CLEAN, 0, 1)})`; }
 }
 
 /* ---------- 버튼과 반복 ---------- */
-$('go').disabled = false; $('go').textContent = '출발'; $('go').onclick = begin; $('again').onclick = begin; $('pause').onclick = pause; $('resume').onclick = resume;
-$('mute').onclick = () => { snd.mute(snd.on); ui(); }; inp.tiltOn = store.get('sketchrun.tilt') !== '0'; $('tiltb').onclick = () => { inp.tiltOn = !inp.tiltOn; store.set('sketchrun.tilt', inp.tiltOn ? '1' : '0'); ui(); };
-window.appBack = () => { if (G.mode === 'play') { pause(); return true; } if (G.mode === 'crash') return true; return false; }; // 안드로이드 뒤로 가기
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); }); window.appPause = () => pause(true); let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => R.dirty = true, 80); });
-if (G.best) $('tbest').textContent = `최고 기록 ${fmt(G.best)}`;
+$('m0').onclick = () => { G.solo = -1; menu(); }; $('m1').onclick = () => { G.solo = G.pick; menu(); }; for (const [id, d] of [['prev', -1], ['next', 1]]) $(id).onclick = () => { G.pick = (G.pick + d + STAGES.length) % STAGES.length; menu(); };
+$('home1').onclick = $('home2').onclick = home; $('go').onclick = begin; $('again').onclick = begin; $('pause').onclick = pause; $('resume').onclick = resume;
+snd.on = store.get('sketchrun.mute') !== '1'; $('mute').onclick = () => { snd.mute(snd.on); store.set('sketchrun.mute', snd.on ? '0' : '1'); ui(); }; inp.tiltOn = store.get('sketchrun.tilt') !== '0'; $('tiltb').onclick = () => { inp.tiltOn = !inp.tiltOn; store.set('sketchrun.tilt', inp.tiltOn ? '1' : '0'); ui(); };
+window.appBack = () => { if (G.mode === 'play') { pause(); return true; } if (G.mode === 'crash') return true; if (G.mode === 'over') { home(); return true; } return false; }; // 안드로이드 뒤로 가기
+document.addEventListener('visibilitychange', () => { document.hidden ? pause(true) : back(); }); window.appPause = () => pause(true); window.appResume = back; let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => R.dirty = true, 80); });
 // 거리 소품을 미리 하나씩 그래픽 메모리에 올려 두어, 단계나 동네가 바뀔 때 끊기지 않게 한다
 let tick = 0; function draw() {
   const m = warmQ.length && G.stage >= 1 && ++tick % 20 === 0 ? warmQ.shift() : null; if (m) { m.visible = true; R.warm = m.children[0]; } R.render(); if (m) { R.warm = null; m.userData.ready = true; if (spare.includes(m)) m.visible = false; }
@@ -234,9 +250,9 @@ $('qual').onclick = () => { tune.mode = (tune.mode + 1) % 3; quality(true); if (
 let last = 0, due = 0; const TICK = 1000 / 30; // 초당 30장. 한 장이 늦어도 다음 장은 원래 박자에 맞춘다
 function frame(now) {
   requestAnimationFrame(frame); if (now < due - 4) return; due = now - due > TICK * 1.5 ? now + TICK : due + TICK; const raw = (now - last) / 1000; last = now; if (G.manual) return;
-  if (G.mode !== 'pause') { let dt = Math.abs(raw - 1 / 30) < .009 ? 1 / 30 : Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); if (!R.skyReady) R.bakeSky(1); draw(); } else if (R.dirty) R.render(); // 멈춘 동안 화질이나 창 크기가 바뀌면 한 번만 다시 그린다. 최고 단계의 하늘은 시작 화면에서부터 조금씩 그려 둔다
+  if (G.mode !== 'pause') { let dt = Math.abs(raw - 1 / 30) < .009 ? 1 / 30 : Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); if (!R.skyReady) { const w = G.mode === 'title' && G.solo === LAST; R.bakeSky(w ? 3 : 1); if (w && R.skyReady) menu(); } draw(); } else if (R.dirty) R.render(); // 멈춘 동안 화질이나 창 크기가 바뀌면 한 번만 다시 그린다. 최고 단계의 하늘은 시작 화면에서부터 조금씩 그려 둔다
   adapt(raw);
 }
-document.body.dataset.stage = 0; ui(); requestAnimationFrame(t => { last = t; frame(t); });
-window.game = { STAGES, obst, G, R, step, begin, setStage, pool, chunks, spare, warmQ, draw, adapt, tune, quality };
+document.body.dataset.stage = 0; menu(); ui(); requestAnimationFrame(t => { last = t; frame(t); });
+window.game = { STAGES, obst, G, R, step, begin, setStage, pool, chunks, spare, warmQ, draw, adapt, tune, quality, home, show };
 R.prepare().catch(e => console.warn(e));

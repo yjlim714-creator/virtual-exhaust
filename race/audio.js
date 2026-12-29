@@ -149,6 +149,7 @@ export class Sound {
   boost() { this.burst(500, 7000, .9, .55); this.burst(120, 60, .5, .5); }
   level(up, stage, id) { this.burst(up ? 300 : 2500, up ? 5000 : 200, .8, .5); if (!this.ctx || !up) return; const x = this.ctx, t = x.currentTime; [0, 4, 7, 12].forEach((n, k) => { const o = x.createOscillator(), g = x.createGain(); o.type = id === 5 || id === 13 ? 'square' : id > 4 && id < 9 ? 'sawtooth' : 'triangle'; o.frequency.value = 330 * 2 ** ((n + stage) / 12); g.gain.setValueAtTime(0, t + k * .06); g.gain.linearRampToValueAtTime(.07, t + k * .06 + .01); g.gain.exponentialRampToValueAtTime(.0005, t + k * .06 + .5); o.connect(g); g.connect(this.master); o.start(t + k * .06); o.stop(t + k * .06 + .5); }); }
   rise(sec) { this.burst(180, 5200, sec, .4); } // 마지막 경계선이 다가오는 소리
+  surge() { this.burst(260, 3600, 1.1, .34); this.burst(90, 46, .9, .5); } // 한 번 더 빨려 드는 순간
   zone(on) { // 제로의 영역: 쿵 하고 가라앉은 뒤 심장 소리와 맑은 울림만 남는다
     if (!this.ctx) return; const x = this.ctx, t = x.currentTime;
     if (!on) { this.zin = 0; if (this.pad) { const p = this.pad; this.pad = null; p.g.gain.cancelScheduledValues(t); p.g.gain.setTargetAtTime(0, t, .12); p.o.forEach(o => o.stop(t + 1)); } return; }

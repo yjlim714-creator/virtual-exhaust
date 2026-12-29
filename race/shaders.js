@@ -510,7 +510,7 @@ void main(){ vec3 c=texture(t,q).rgb*.227; c+=(texture(t,q+d*1.385).rgb+texture(
 
 export const FINAL = /* glsl */`
 precision highp float; in vec2 q; out vec4 o;
-uniform sampler2D tC,tN,tB1,tB2; uniform vec2 uRes,uVP; uniform float uTime,uK,uSpeed,uHit,uGlitch,uBoost,uRing,uShadowOn,uShadowS; uniform vec3 uSunS,uCam,uFwd; uniform mat4 uIPV,uShadowM; uniform sampler2D tShadow; uniform vec4 uPlume[9],uFire; uniform vec3 uZone; // 제로의 영역: x 들어와 있는 정도, y 들어온 뒤 흐른 시간(초), z 번쩍임 세기
+uniform sampler2D tC,tN,tB1,tB2; uniform vec2 uRes,uVP; uniform float uTime,uK,uSpeed,uHit,uGlitch,uBoost,uRing,uShadowOn,uShadowS; uniform vec3 uSunS,uCam,uFwd; uniform mat4 uIPV,uShadowM; uniform sampler2D tShadow; uniform vec4 uPlume[9],uFire; uniform vec4 uZone; // 제로의 영역: x 들어와 있는 정도, y 들어온 뒤 흐른 시간(초), z 번쩍임 세기, w 빨려드는 세기
 ${NOISE}
 vec3 un(vec2 e){ vec3 n=vec3(e,1.-abs(e.x)-abs(e.y)); if(n.z<0.) n.xy=(1.-abs(n.yx))*vec2(n.x<0.?-1.:1.,n.y<0.?-1.:1.); return normalize(n); }
 // 깊이·법선·재질 번호 차이로 외곽선을 찾는다
@@ -549,6 +549,8 @@ void main(){
   vec2 uv=q; if(uHit>0.) uv+=(vec2(vn(vec2(uTime*31.,1.)),vn(vec2(uTime*27.,5.)))-.5)*.03*uHit;
   if(uGlitch>.01){ float bk=h21(vec2(floor(uv.y*26.),floor(uTime*24.))); uv.x+=(bk-.5)*step(.55,bk)*.22*uGlitch; }
   if(uZone.x>.001&&uZone.y<2.5){ vec2 z=uv-uVP; float zr=length(z*vec2(uRes.x/uRes.y,1.)), d=zr-uZone.y*.95; uv-=z*exp(-d*d*90.)*.16*exp(-uZone.y*1.3)*uZone.z; } // 공간이 물결처럼 밀려난다
+  float zk=uZone.x*uZone.w, ze=0.;
+  if(uZone.x>.001){ vec2 z=uv-uVP; ze=length(z*vec2(1.75,1.2)); uv-=z*zk*.20*smoothstep(.42,1.25,ze); } // 가장자리일수록 바깥으로 길게 늘어난다
   vec2 p=uv*uRes; vec4 C=texture(tC,uv); 
 #ifdef FIX
   const float s=FIX;
@@ -622,13 +624,13 @@ void main(){
     k=mix(vec3(dot(k,vec3(.33))),k,.92); col=floor(k*24.+bayer(c)+.5)/24.;
     vec2 f=fract(p/cell); if(cell>2.5){ float gl=max(step(1.-1.01/cell,f.x),step(f.y,1.01/cell)); col*=1.-gl*.08; }
   } else {
-    col=s>5.5?smoothEdge(uv,C.rgb):C.rgb;
-    if(s>6.5&&N.w<90.&&uTime>=0.){ // 틈새 음영: 평면에서는 0이 되는 역깊이 비교
+    float zf=1.-smoothstep(.42,.60,ze*min(zk*1.4,1.)); col=s>5.5&&zf>0.?smoothEdge(uv,C.rgb):C.rgb; // zf: 길게 흐려지는 가장자리는 잔손질을 건너뛴다
+    if(s>6.5&&N.w<90.&&zf>0.){ // 틈새 음영: 평면에서는 0이 되는 역깊이 비교
       float ic=1./N.w, oc=0.; float rr=min(.42/N.w*uRes.y,.09*uRes.y); float ja=h21(p)*3.14;
       for(int i=0;i<NAO;i++){ float t=ja+float(i)*2.4; vec2 d=vec2(cos(t),sin(t))*rr*sqrt((float(i)+.6)/float(NAO))/uRes; float z1=texture(tN,uv+d).w,z2=texture(tN,uv-d).w; float k=((1./z1+1./z2)*.5-ic)*N.w; oc+=clamp(k*26.-.05,0.,1.)*smoothstep(.22,.06,k); }
-      col*=1.-.62*oc/float(NAO); }
+      col*=1.-.62*zf*oc/float(NAO); }
     // 최고 단계의 블러는 실제 카메라처럼 가까운 것만 흐른다
-    if(!pl){ bool tp=s>6.5; float bl=tp?min(uSpeed*.72/N.w,.062)*smoothstep(.0,.12,rad):(s>7.5?.05:s>6.5?.07:.035)*uSpeed*smoothstep(.04,.75,rad); if(tp&&N.z>31.) bl*=.2; int bn=tp?(bl*rad*uRes.y>3.?NBL:0):NBL/2; vec3 sm=col; float ws=1.; float j=h21(p+fract(uTime)*91.);
+    if(!pl){ bool tp=s>6.5; float bl=tp?min(uSpeed*.72/N.w,.062)*smoothstep(.0,.12,rad):(s>7.5?.05:s>6.5?.07:.035)*uSpeed*smoothstep(.04,.75,rad); if(tp&&N.z>31.) bl*=.2; if(s>10.5) bl+=zk*.17*smoothstep(.26,.95,ze); int bn=tp?(bl*rad*uRes.y>3.?NBL:0):NBL/2; vec3 sm=col; float ws=1.; float j=h21(p+fract(uTime)*91.);
       for(int i=0;i<bn;i++){ vec2 u2=uv-vp*bl*(float(i)+j)/float(bn); if(texture(tN,u2).z<35.){ sm+=min(texture(tC,u2).rgb,vec3(20.)); ws+=1.; } } col=sm/ws; }
     if(s>6.5&&s<7.5&&uSunS.z>.5){ // 빛줄기: 해까지 가는 길에 하늘이 얼마나 보이는가
       vec2 sv=uSunS.xy-uv; float g=0.,jj=h21(p+7.); for(int i=0;i<NRY;i++){ vec2 u3=uv+sv*(float(i)+jj)/float(NRY); g+=step(500.,texture(tN,clamp(u3,.001,.999)).w); } g/=float(NRY); float dd=length(vec2(sv.x*asp,sv.y)); col+=vec3(1.5,.72,.28)*g*g*exp(-dd*3.2)*(pl?.08:.36); }
@@ -639,7 +641,7 @@ void main(){
       for(int i=0;i<9;i++){ if(uPlume[i].w<.01) continue; vec3 at; float k=plume(uCam,d,pl&&i==0?min(T,N.w):T,uPlume[i],at); if(k<.004) continue; vec2 q3=vec2(at.x*1.9+at.y*1.3,at.z*.9-uTime*13.); float nz=vn(q3)*.6+vn(q3*2.7+vec2(uTime*5.,at.y*4.))*.4; float dr=smoothstep(.80,.92,vn(vec2(at.x*70.+at.y*52.,at.z*6.-uTime*70.)))*.09; k*=.20+.80*smoothstep(.22,.92,nz)+dr*.8; float op=1.-exp(-k); col=mix(col,vec3(1.15,1.16,1.18),min(op,.62)); }
     }
     if(uFire.w>.01){ vec4 w=uIPV*vec4(uv*2.-1.,1.,1.); vec3 d=normalize(w.xyz/w.w-uCam); col+=flameAt(uCam,d,N.w/max(dot(d,uFwd),.1))*(s>10.5?2.4:s==8.?1.4:2.); }
-    if(s==8.||s==11.){ vec3 nb=(texture(tC,uv+vec2(1.2,0.)/uRes).rgb+texture(tC,uv-vec2(1.2,0.)/uRes).rgb+texture(tC,uv+vec2(0.,1.2)/uRes).rgb+texture(tC,uv-vec2(0.,1.2)/uRes).rgb)*.25; if(rad<.35||pl) col=max(col+clamp(C.rgb-nb,-1.,1.)*(s>10.5?.30:.35),0.); }
+    if(s==8.||s==11.){ vec3 nb=(texture(tC,uv+vec2(1.2,0.)/uRes).rgb+texture(tC,uv-vec2(1.2,0.)/uRes).rgb+texture(tC,uv+vec2(0.,1.2)/uRes).rgb+texture(tC,uv-vec2(0.,1.2)/uRes).rgb)*.25; if((rad<.35&&zf>0.)||pl) col=max(col+clamp(C.rgb-nb,-1.,1.)*(s>10.5?.30:.35),0.); }
     vec3 bm=texture(tB1,uv).rgb*.55+texture(tB2,uv).rgb*.75; col+=bm*(s>10.5?.07:s>7.5?.42:s>6.5?.2:.12);
     if(s>10.5) col=agx(col*1.42); else { col=aces(col*(s>7.5?1.35:s>6.5?.68:.80)); col=spow(col,vec3(1./2.2)); }
     if(s>10.5) col=mix(col,col*col*(3.-2.*col),.15); else if(s<6.5) col=mix(col,col*col*(3.-2.*col),.25); else if(s<7.5) col=mix(col,col*col*(3.-2.*col),.38)*vec3(1.02,1.,.97); else col=mix(col,col*col*(3.-2.*col),.22)*vec3(.99,1.,1.03);
@@ -657,6 +659,13 @@ void main(){
     float gone=1.-smoothstep(-.30,.05,(T-1.0)*.85-rad), l=dot(col,vec3(.3,.59,.11)); vec3 ice=mix(vec3(.02,.05,.12),vec3(.80,.96,1.10),smoothstep(.04,.85,l)); if(!pl) col=mix(col,ice,gone*.94);
     float d=rad-T*.95; col+=vec3(.55,.85,1.)*exp(-d*d*260.)*exp(-T*1.1)*.9*uZone.z; float dd2=rad-T*.95+.16; col+=vec3(.55,.35,1.)*exp(-dd2*dd2*420.)*exp(-T*1.3)*.6*uZone.z;
     float edge2=smoothstep(.22,.75,rad); if(!pl) col+=vec3(.62,.88,1.)*st*(smoothstep(.10,.5,rad)*exp(-T*1.15)*1.1+edge2*.16*uZone.x); 
+    if(!pl&&zk>.01){ // 시공간 터널: 가운데 한 점에서 뻗어 나와 옆으로 스쳐 가는 빛줄기
+      float a01=an*.1591549+.5, dz=.34/max(ze,.04); vec3 lt=vec3(0.);
+      for(int i=0;i<3;i++){ float fi=float(i), n=i==0?46.:i==1?88.:150., c=a01*n, id=floor(c), h=h21(vec2(id,fi*7.+3.)), g=h21(vec2(id+31.,fi*3.+11.)); if(h<.52) continue;
+        float seg=fract(dz*(.35+.5*g)+uTime*(1.1+1.5*g)+h*17.), w=(.10+.34*g)*smoothstep(.05,.7,ze), ln=smoothstep(w,w*.2,abs(fract(c)-.5))*smoothstep(0.,.06,seg)*smoothstep(.62,.08,seg); 
+        lt+=ln*(g<.45?vec3(.45,.85,1.35):g<.8?vec3(1.05,1.08,1.15):vec3(.95,.50,1.40))*(.55+.45*fi*.5); }
+      col=col*mix(vec3(1.),vec3(.50,.66,1.10),zk*smoothstep(.45,1.15,ze)*.75)+lt*zk*smoothstep(.22,.85,ze)*.62; // 바깥은 푸르게 가라앉고
+      col+=vec3(.75,.90,1.)*exp(-rad*rad*95.)*zk*.16; } // 빨려 들어가는 한 점은 빛난다
     col*=1.-edge2*.22*uZone.x; col=mix(col,vec3(.90,.97,1.),clamp(exp(-T*3.4)*1.05,0.,1.)*uZone.z);
   }
   if(uGlitch>.01){ float gb=h21(vec2(floor(q.y*60.),floor(uTime*30.))); col=mix(col,col.gbr,step(1.-.35*uGlitch,gb)); col+=uGlitch*.10*step(.5,fract(q.y*uRes.y*.25)); }

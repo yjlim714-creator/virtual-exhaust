@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
     @SuppressLint("GestureBackNavigation") @SuppressWarnings("deprecation") @Override public void onBackPressed() { back(); }
     @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) immersive(); }
     @Override protected void onPause() { web.evaluateJavascript("window.appPause && appPause()", null); web.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); web.evaluateJavascript("window.appResume && appResume()", null); }
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
 
     private class Client extends WebViewClient {
