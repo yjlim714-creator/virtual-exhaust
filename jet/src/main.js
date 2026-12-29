@@ -3,7 +3,7 @@ import { seedNoise, rng, clamp, lerp, smooth } from './noise.js';
 import { path, pathD, height, weights, route, zoneAt, zoneStart, zoneType, CHUNK } from './terrain.js';
 import { detailTexture } from './textures.js';
 import { World, dist } from './world.js';
-import { GROUND_VS, GROUND_FS, PROP_VS, PROP_FS, WATER_VS, WATER_FS, SKY_VS, SKY_FS, TREE_VS, TREE_FS } from './glsl.js';
+import { GROUND_VS, GROUND_FS, PROP_VS, PROP_FS, WATER_VS, WATER_FS, SKY_VS, SKY_FS, TREE_VS, TREE_FS, BIRD_VS, BIRD_FS } from './glsl.js';
 import { steer, attitude as A, axes, slopeAlong, wrap, DIVE } from './flight.js';
 import { PLANES } from './planes.js';
 import { Cockpit } from './cockpit.js';
@@ -37,7 +37,7 @@ const v3 = () => ({ value: new THREE.Vector3() }), f1 = v => ({ value: v });
 const U = { uSun: v3(), uSunCol: v3(), uZen: v3(), uHor: v3(), uGlow: v3(), uAmbS: v3(), uAmbG: v3(), uFog: f1(.0002), uNight: f1(0), uTime: f1(0), uStars: f1(0), uCloud: f1(.5), uOrg: v3(), uNoise: f1(noiseTexture()), uDet: f1(detailTexture(low ? 512 : 1024, low ? 3 : 8)), uShadow: f1(null), uShadowM: f1(new THREE.Matrix4()) };
 const SH = low ? 1024 : 2048, defines = { SHADOW: SH };
 const mat = (vs, fs, o = {}) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { ...U, ...(o.u || {}) }, defines, side: o.side ?? THREE.FrontSide, ...(o.d ? { defines: { ...defines, ...o.d } } : {}) });
-const mats = { ground: mat(GROUND_VS, GROUND_FS, { side: THREE.DoubleSide }), props: mat(PROP_VS, PROP_FS, { side: THREE.DoubleSide }), tree: mat(TREE_VS, TREE_FS, { side: THREE.DoubleSide }), stone: mat(TREE_VS, TREE_FS, { d: { ROCKY: 1 } }) };
+const mats = { bird: mat(BIRD_VS, BIRD_FS, { side: THREE.DoubleSide }), ground: mat(GROUND_VS, GROUND_FS, { side: THREE.DoubleSide }), props: mat(PROP_VS, PROP_FS, { side: THREE.DoubleSide }), tree: mat(TREE_VS, TREE_FS, { side: THREE.DoubleSide }), stone: mat(TREE_VS, TREE_FS, { d: { ROCKY: 1 } }) };
 const jetU = { value: new THREE.Vector4() }, water = mat(WATER_VS, WATER_FS, { u: { uJet: jetU } });
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(66, 1, 1, 9000);
@@ -93,8 +93,8 @@ function begin(zone, play) {
 // ---- 입력 ----
 const keys = {}, inp = { x: 0, y: 0, z: 0, level: false }, ptr = { on: false, x: 0, y: 0, sx: 0, sy: 0, mouse: false, tap: 0 };
 const KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', KeyQ: 'q', KeyE: 'e', Space: 'v' };
-let levelT = 0, unlockT = 0; const lock = () => { if (!touch && cv.requestPointerLock) try { const p = cv.requestPointerLock(); p && p.catch && p.catch(() => {}); } catch { /* 잠금 불가 환경 */ } }, locked = () => document.pointerLockElement === cv;
-document.addEventListener('pointerlockchange', () => { ptr.x = ptr.y = 0; if (!locked() && mode === 'play' && !paused) { pause(true); unlockT = performance.now(); } });
+let levelT = 0, unlockT = 0, ownUnlock = false; const lock = () => { if (!touch && cv.requestPointerLock) try { const p = cv.requestPointerLock(); p && p.catch && p.catch(() => {}); } catch { /* 잠금 불가 환경 */ } }, locked = () => document.pointerLockElement === cv;
+document.addEventListener('pointerlockchange', () => { ptr.x = ptr.y = 0; const own = ownUnlock; if (!locked()) ownUnlock = false; if (!locked() && own) { setTimeout(() => { if (mode === 'play' && !paused && ptr.mouse && !locked()) lock(); }, 60); return; } if (!locked() && mode === 'play' && !paused) { pause(true); unlockT = performance.now(); } });
 addEventListener('keydown', e => {
   if (e.target.tagName === 'BUTTON' && mode !== 'play') return;
   if (KEY[e.code]) { e.preventDefault(); keys[KEY[e.code]] = 1; if (e.code !== 'Space') ptr.mouse = false; }
@@ -206,7 +206,7 @@ function crash() {
   $('rDist').textContent = (P.s / 1000).toFixed(1) + ' km'; $('rTop').textContent = Math.round(top * 3.6).toLocaleString() + ' km/h'; $('rNear').textContent = stats.near + '회'; $('rGate').textContent = stats.gate + '회';
 }
 function launch() { lock(); snd.start(); snd.set(opt.snd, opt.mus); inp.x = inp.y = 0; ptr.x = ptr.y = 0; ptr.mouse = false; begin(zoneSel, true); snd.zone(); }
-function pause(v) { if (mode !== 'play') v = false; paused = v; if (v && locked()) document.exitPointerLock(); if (!v && mode === 'play' && ptr.mouse) lock(); $('pause').hidden = !v; if (snd.ctx) v ? snd.ctx.suspend() : snd.ctx.resume(); last = 0; }
+function pause(v) { if (mode !== 'play') v = false; paused = v; if (v && locked()) { ownUnlock = true; document.exitPointerLock(); } if (!v && mode === 'play' && ptr.mouse) lock(); $('pause').hidden = !v; if (snd.ctx) v ? snd.ctx.suspend() : snd.ctx.resume(); last = 0; }
 addEventListener('blur', () => mode === 'play' && !Q.has('bot') && pause(true)); document.addEventListener('visibilitychange', () => document.hidden && pause(true));
 
 // ---- 화면 글자 ----
@@ -331,5 +331,5 @@ document.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { zoneSel =
 $('go').onclick = launch; $('again').onclick = launch; $('home').onclick = () => { begin(zoneSel, false); paint(); }; $('resume').onclick = () => pause(false); $('quit').onclick = () => { pause(false); begin(zoneSel, false); paint(); }; $('pbtn').onclick = () => pause(true);
 document.body.classList.toggle('touch', touch);
 zoneSel = clamp(+(Q.get('zone') || 0), 0, 3); resize(); plane = clamp(Q.has('plane') ? +Q.get('plane') : store.get('plane', 0) | 0, 0, 2); usePlane(plane); best = store.get(bestKey(), 0); setView(clamp(Q.has('view') ? +Q.get('view') : store.get('view', 0) | 0, 0, 2)); begin(zoneSel, Q.has('bot') || Q.has('god'));
-$('load').remove(); window.__jet = { get jet() { return jet; }, get pit() { return pit; }, setView, setPlane, camera, A, inp, renderer, cam: view, P, world, step, draw, begin, info: () => ({ mode, s: P.s, y: P.y, alt, u: P.u, speed: P.speed, boost: P.boost, minD, score, run, scale, frameMs, stats, calls: renderer.info.render }), hold() { paused = true; $('pause').hidden = true; }, set: (k, v) => { if (k === 'vapor') vapor = v; } };
+$('load').remove(); window.__jet = { pathAt: path, heightAt: height, get jet() { return jet; }, get pit() { return pit; }, setView, setPlane, camera, A, inp, renderer, cam: view, P, world, step, draw, begin, info: () => ({ mode, s: P.s, y: P.y, alt, u: P.u, speed: P.speed, boost: P.boost, minD, score, run, scale, frameMs, stats, calls: renderer.info.render }), hold() { paused = true; $('pause').hidden = true; }, set: (k, v) => { if (k === 'vapor') vapor = v; } };
 requestAnimationFrame(loop);

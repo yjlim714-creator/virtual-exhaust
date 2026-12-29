@@ -69,6 +69,7 @@ void main(){
     vec3 rock=mix(vec3(.085,.08,.078),vec3(.27,.25,.232),smoothstep(.2,.85,cr));rock*=.78+.5*T(vec2(vW.y/70.+r1.r*.5,.3)).g;rock=mix(rock,rock*vec3(1.12,.95,.78),smoothstep(.45,.7,r1.g));
     vec3 c=mix(grass,rock,st);
     c=mix(c,vec3(.2,.185,.16)*(.5+cr),smoothstep(5.5,1.8,vW.y));
+    float fl=texture2D(uDet,g/2.7+.2).g,fz=smoothstep(.52,.66,n1.b+.3*(n2.r-.5))*(1.-st)*smoothstep(90.,30.,vW.y)*exp(-d/190.);c=mix(c,mix(vec3(.6,.46,.05),mix(vec3(.5,.1,.28),vec3(.62,.6,.66),step(.5,n3.r)),step(.5,n2.g)),fz*smoothstep(.62,.75,fl)*.85);
     float sn=smoothstep(245.,400.,vW.y+170.*(n1.g-.5)+80.*(rA.r-.5))*smoothstep(.6,.36,slope+.35*(rB.r-.5));
     c=mix(c,vec3(.8,.85,.92),sn);ao=mix(ao,vL.y,sn*.7);a+=vZ.x*c;ro=mix(ro,.5,sn*vZ.x);
   }
@@ -107,6 +108,7 @@ void main(){
     Nd=normalize(mix(Nd,normalize(N+vec3(0.,0.,(rp-.5)*.55*fade)+vec3(gn.x,0.,gn.y)*.25),vZ.w*(1.-st)));
     float b=vW.y/13.+2.2*(r1.r-.5)+n1.g;vec3 rk=mix(vec3(.42,.17,.075),vec3(.66,.36,.18),T(vec2(b*.11,.37)).g);
     rk=mix(rk,vec3(.72,.5,.33),smoothstep(.7,.95,sin(b*2.1)*.5+.5)*.55);rk*=.38+1.05*cr;
+    sand=mix(sand,mix(vec3(.05,.09,.02),vec3(.14,.16,.045),gr),smoothstep(7.6,4.2,vW.y+2.2*(n2.r-.5)));
     a+=vZ.w*mix(sand,rk,smoothstep(.15,.3,slope+.16*(rA.r-.5)));
   }
   float wet=smoothstep(2.6,.4,vW.y);a*=1.-.5*wet;ro=mix(ro,.3,wet);
@@ -145,6 +147,8 @@ void main(){
       float cr=smoothstep(.0,.4,sin(vM.z*.085+sd*60.)-.965);em+=cr*uNight*vec3(.4,1.3,1.8)*step(.8,sd);
     }else{a=vec3(.14)*(.6+.8*texture2D(uNoise,vM.yz/40.).r);}
   }else if(m==2){a*=.82+.3*texture2D(uNoise,(abs(N.y)>.5?vW.xz:vec2(vW.x+vW.z,vW.y))/38.).r;ro=.5;f0=.05;}
+  else if(m==7){float w=abs(vM.y),fo=texture2D(uNoise,vec2(vM.y*.11+vW.z*.004,vM.z/62.+uTime*-.42)).r,f2=texture2D(uNoise,vec2(vM.y*.31,vM.z/17.-uTime*.9)).r;if(fo*.6+f2*.4<.1+w*w*.62)discard;a=mix(vec3(.32,.46,.52),vec3(.9,.94,.97),smoothstep(.35,.6,fo*.5+f2*.5));ro=.45;N=normalize(N+vec3(0.,.4,0.));ao=.9;}
+  else if(m==8){vec2 q=abs(fract(vW.xz/vec2(1.75,1.8))-.5);a=mix(a,vec3(.3),step(.47,max(q.x,q.y))*exp(-d/160.));ro=.08;f0=.09;}
   else if(m==4){a*=.6+.9*texture2D(uNoise,vW.xz/9.+vW.y/7.).r;ro=.95;N=normalize(N+vec3(0.,.35,0.));}
   float sh=shadow(vP,N);vec3 c;
   if(m==3||m==5){float k=m==5?smoothstep(.55,.9,sin(uTime*3.4+vW.x*.13)*.5+.5):1.;float bar=vM.w>0.?.55+.75*step(.35,fract(vM.z*.32+uTime*.35))*step(.25,hash(floor(vec2(vM.y*.7,vM.z*.32+uTime*.35)))):1.;c=vC*k*bar*(.35+.75*uNight);}
@@ -167,6 +171,7 @@ void main(){
   vec3 refl=sky(R);refl*=1.-.35*smoothstep(.5,.7,texture2D(uNoise,R.xz/(R.y+.25)*.12+.2).r)*uCloud;
   float sh=shadow(vP,vec3(0.,1.,0.));
   vec3 deep=mix(vec3(.004,.022,.034),vec3(.01,.07,.075),sat(a.r*1.1-.2))*(uAmbS*2.2+uSunCol*.28*max(uSun.y,.1)*sh);
+  float sho=smoothstep(.56,.72,texture2D(uNoise,g/1700.+.13).r+.12*(a.r-.5));deep+=sho*vec3(.012,.15,.15)*(uAmbS*1.1+uSunCol*.22*max(uSun.y,.1)*sh)*(.7+.6*b.r);
   deep+=vec3(.02,.12,.11)*uSunCol*.12*smoothstep(.45,.8,b.r)*max(dot(-V,uSun),0.)*sh;
   vec3 H=normalize(uSun+V);float nh=sat(dot(N,H)),ro=mix(.09,.2,1.-f),r4=ro*ro;r4*=r4*4.;float dn=nh*nh*(r4-1.)+1.;float sp=min(r4/(3.14*dn*dn),160.)*(.04+.5*pow(1.-sat(dot(V,H)),5.));
   vec3 col=mix(deep,refl,F)+uSunCol*sp*sh*.35;
@@ -215,3 +220,7 @@ void main(){
   float sh=min(shadow(vP,vec3(0.,1.,0.)),vT.a);
   gl_FragColor=vec4(fog(light(a,N,V,.95,.02,0.,sh,ao),P),1.);
 }`;
+
+// 새 떼: 제자리 둘레를 돌며 날갯짓한다. aT = 위상, 반경, 밝기
+export const BIRD_VS = `attribute vec4 aT;varying vec3 vP;varying float vK;uniform float uTime;void main(){vec3 p=position;float w=uTime*(.5+.2*sin(aT.x*7.))+aT.x;p.y+=abs(p.x)*sin(uTime*(8.+3.*sin(aT.x*5.))+aT.x*9.)*.55;float h=instanceMatrix[1][1],c=cos(w),s=sin(w);p*=h;p=vec3(c*p.x-s*p.z,p.y,s*p.x+c*p.z);vec4 q=modelMatrix*vec4(p+instanceMatrix[3].xyz+vec3(c*aT.y,sin(w*2.)*2.,s*aT.y),1.);vP=q.xyz;vK=aT.z;gl_Position=projectionMatrix*viewMatrix*q;}`;
+export const BIRD_FS = COMMON + `varying vec3 vP;varying float vK;void main(){gl_FragColor=vec4(fog(vec3(vK)*(uAmbS*1.2+uSunCol*.3),vP-cameraPosition),1.);}`;

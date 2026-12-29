@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { noise } from './noise.js';
 // 구간 하나의 장애물 전부를 메시 하나로 합치는 도구 (그리기 호출을 아끼기 위해)
-export const M = { ROCK: 0, FACADE: 1, SOLID: 2, GLOW: 3, LEAF: 4, BLINK: 5, SAND: 6 };
+export const M = { ROCK: 0, FACADE: 1, SOLID: 2, GLOW: 3, LEAF: 4, BLINK: 5, SAND: 6, FALL: 7, PANEL: 8 };
 export class Builder {
   constructor(s0) { this.s0 = s0; this.p = []; this.n = []; this.c = []; this.a = []; this.i = []; }
   v(x, y, s, nx, ny, ns, c, m, U = 0, V = 0, seed = 0) {

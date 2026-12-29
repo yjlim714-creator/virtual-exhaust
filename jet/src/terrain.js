@@ -54,6 +54,8 @@ function hCity(x, u, s) {
   if (au < 1700) return 5;
   return 5 + smooth(au, 1700, 3600) * 620 * ridged(x / 1400 + 3, s / 1400, 4);
 }
+const OA = 1900;
+export const oasisAt = s => { const i = Math.floor(s / OA); return { s: i * OA + 1300, u: i & 1 ? 88 : -88 }; };
 function hDesert(x, u, s) {
   const au = Math.abs(u), side = smooth(au, 110, 520);
   const wx = x + 90 * noise(x / 400, s / 400), ws = s + 160 * noise(x / 330 + 7, s / 330);
@@ -71,6 +73,7 @@ function hDesert(x, u, s) {
     const d = au - w;
     if (d > 0) h += ck * (smooth(d, 0, 26) * 62 + smooth(d, 34, 62) * 58 + smooth(d, 80, 120) * 60 + smooth(d, 100, 900) * 110 * fbm(x / 300, s / 300, 3));
   }
+  if (au < 240 && ck < 1) { const o = oasisAt(s), d = Math.hypot(u - o.u, (s - o.s) * .8) + 14 * noise(x / 26, s / 26); if (d < 104) h += (-4 - h) * (1 - smooth(d, 34, 104)) * (1 - ck); }
   return h;
 }
 const FN = [hMountain, hSea, hCity, hDesert], TW = [0, 0, 0, 0];

@@ -4,6 +4,7 @@ import { CHUNK, path, pathD, weights, height, zoneAt, zoneStart, zoneType, zoneF
 import { Builder, M } from './builder.js';
 import { dist, finish } from './colliders.js';
 import { sunAt } from './sky.js';
+import * as D from './decor.js';
 
 const RED = [.62, .05, .03], WHITE = [.8, .8, .78], STEEL = [.2, .22, .25], CONC = [.36, .35, .33], ORANGE = [.75, .22, .03];
 const CARGO = [[.45, .07, .05], [.05, .16, .34], [.07, .26, .2], [.55, .3, .06], [.4, .4, .4], [.5, .17, .04]];
@@ -23,7 +24,7 @@ export class World {
       (i + j) & 1 ? idx.push(a, b, c, b, d, c) : idx.push(a, b, d, a, d, c);
     }
     this.index = new THREE.BufferAttribute(new Uint32Array(idx), 1);
-    this.rotorGeo = this.makeRotor(); this.pine = this.makePine(4, 14); this.pineFar = this.makePine(2, 5); this.stone = this.makeStone();
+    this.rotorGeo = this.makeRotor(); this.pine = this.makePine(4, 14); this.pineFar = this.makePine(2, 5); this.stone = this.makeStone(); this.plants = D.plants();
     this.fxTime = 0;
   }
   // 높이 1로 정규화한 침엽수: 층마다 들쭉날쭉한 가지 끝
@@ -131,7 +132,7 @@ export class World {
     const group = new THREE.Group(), ground = new THREE.Mesh(g, this.mats.ground);
     ground.layers.enable(1); group.add(ground);
     yield;
-    const C = { k, group, ground, props: null, inst: [], lit, col: [], gates: [], rotors: [] };
+    const C = { k, group, ground, props: null, inst: [], lit, col: [], gates: [], rotors: [], parks: [], marks: [] };
     const b = new Builder(s0), r = rng(this.seed * 7919 + k * 104729);
     yield* this.populate(C, b, r, s0);
     if (b.i.length) {
@@ -151,7 +152,8 @@ export class World {
     let z = 0; for (let i = 1; i < 4; i++) if (w[i] > w[z]) z = i;
     const pure = w[z] > 0.93, early = s0 < 700;
     if (w[MOUNTAIN] > .3) yield* this.trees(C, r, s0, w[MOUNTAIN]); if (w[DESERT] > .6) this.scrub(C, r, s0);
-    if (z === CITY) yield* this.city(C, b, r, s0, w[CITY]);
+    if (w[MOUNTAIN] > .3) yield* D.mountain(this, C, b, r, s0, w[MOUNTAIN], early); if (w[SEA] > .8) yield* D.sea(this, C, b, r, s0, early); if (w[DESERT] > .85) yield* D.desert(this, C, b, r, s0, early);
+    if (z === CITY) { yield* this.city(C, b, r, s0, w[CITY]); if (w[CITY] > .55) yield* D.city(this, C, b, r, s0); }
     if (z === SEA && w[SEA] > .8 && r() < .5) this.farShips(C, b, r, s0);
     yield;
     if (early) return;
@@ -170,30 +172,32 @@ export class World {
     const c = path(s), pick = r(), side = r() < .5 ? -1 : 1;
     if (z === MOUNTAIN) {
       const w = valleyW(s), col = [.3, .28, .27];
-      if (pick < .42) for (let i = 0, n = 1 + (r() * 2.4 | 0); i < n; i++) this.spire(C, b, r, s + i * 34, c + (r() * 1.7 - .85) * w * .8, 15 + r() * 14, 80 + r() * 170, col, M.ROCK);
-      else if (pick < .64) this.arch(C, b, r, s, c + side * r() * w * .3, 44 + r() * 26, 70 + r() * 45, 12 + r() * 6, col, M.ROCK);
-      else if (pick < .84) this.railBridge(C, b, r, s, 38 + r() * 55);
+      if (pick < .34) for (let i = 0, n = 1 + (r() * 2.4 | 0); i < n; i++) this.spire(C, b, r, s + i * 34, c + (r() * 1.7 - .85) * w * .8, 15 + r() * 14, 80 + r() * 170, col, M.ROCK);
+      else if (pick < .52) this.arch(C, b, r, s, c + side * r() * w * .3, 44 + r() * 26, 70 + r() * 45, 12 + r() * 6, col, M.ROCK);
+      else if (pick < .63) D.cableCar(this, C, b, r, s); else if (pick < .73) D.castle(this, C, b, r, s, side);
+      else if (pick < .88) this.railBridge(C, b, r, s, 38 + r() * 55);
       else for (let i = 0; i < 4; i++) this.balloon(C, b, r, s + r() * 90, c + (r() * 2 - 1) * w, 45 + r() * 130);
     } else if (z === SEA) {
       if (pick < .28) this.ship(C, b, r, s, c + side * r() * 90, (r() - .5) * 1.1 + (r() < .4 ? 1.57 : 0));
       else if (pick < .5) { for (let i = -2; i <= 2; i++) if (r() < .8) this.turbine(C, b, r, s + r() * 60, c + i * 118 + r() * 24); }
-      else if (pick < .68) this.rig(C, b, r, s, c + (r() * 2 - 1) * 60);
+      else if (pick < .62) this.rig(C, b, r, s, c + (r() * 2 - 1) * 60); else if (pick < .75) D.lighthouse(this, C, b, r, s, c + side * (45 + r() * 90));
       else if (pick < .88) for (let i = 0; i < 3; i++) this.spire(C, b, r, s + r() * 80, c + (r() * 2 - 1) * 170, 16 + r() * 20, 60 + r() * 110, [.2, .19, .18], M.ROCK);
       else this.arch(C, b, r, s, c + side * r() * 60, 50 + r() * 20, 75 + r() * 30, 15, [.22, .2, .19], M.ROCK);
     } else if (z === CITY) {
       if (pick < .34) this.skybridge(C, b, r, s, 55 + r() * 95);
       else if (pick < .54) this.crane(C, b, r, s, side);
-      else if (pick < .8) this.midTower(C, b, r, s, c + (r() * 2 - 1) * 24);
+      else if (pick < .66) D.blimp(this, C, b, r, s, c + (r() * 2 - 1) * 22, 75 + r() * 70);
+      else if (pick < .84) this.midTower(C, b, r, s, c + (r() * 2 - 1) * 24);
       else this.overpass(C, b, s, 24 + r() * 8);
     } else {
       const ck = canyonK(s), col = [.56, .27, .13];
       if (ck > .5) {
-        if (pick < .5) this.arch(C, b, r, s, c + side * r() * 25, 46 + r() * 16, 62 + r() * 45, 12 + r() * 8, col, M.SAND);
+        if (pick < .2) D.temple(this, C, b, r, s); else if (pick < .55) this.arch(C, b, r, s, c + side * r() * 25, 46 + r() * 16, 62 + r() * 45, 12 + r() * 8, col, M.SAND);
         else for (let i = 0; i < 2; i++) this.spire(C, b, r, s + i * 50, c + (r() * 2 - 1) * 62, 10 + r() * 9, 70 + r() * 120, col, M.SAND);
       } else if (pick < .3) for (let i = 0; i < 4; i++) this.spire(C, b, r, s + r() * 110, c + (r() * 2 - 1) * 180, 11 + r() * 15, 50 + r() * 110, col, M.SAND);
-      else if (pick < .5) this.arch(C, b, r, s, c + side * r() * 60, 48 + r() * 30, 70 + r() * 40, 13 + r() * 6, col, M.SAND);
-      else if (pick < .7) this.powerline(C, b, r, s);
-      else if (pick < .84) this.pyramid(C, b, r, s, c + side * (95 + r() * 90), 85 + r() * 60);
+      else if (pick < .42) this.arch(C, b, r, s, c + side * r() * 60, 48 + r() * 30, 70 + r() * 40, 13 + r() * 6, col, M.SAND);
+      else if (pick < .6) D.temple(this, C, b, r, s); else if (pick < .74) this.powerline(C, b, r, s);
+      else if (pick < .87) this.pyramid(C, b, r, s, c + side * (95 + r() * 90), 85 + r() * 60);
       else for (let i = 0; i < 5; i++) this.balloon(C, b, r, s + r() * 120, c + (r() * 2 - 1) * 190, 40 + r() * 140);
     }
   }
@@ -354,13 +358,14 @@ export class World {
       const core = smooth(f, .04, .3) * (1 - smooth(f, .85, .98));
       for (const side of [-1, 1]) for (let i = 0; i < cols; i++) {
         const ui = 52 + i * 110, rowH = (.35 + .65 * core) * (.35 + noise(i * .6 + side * 9, s / 420) * 1.0);
+        if (i === 0 && r() < .13) { const U = side * 94; D.park(this, C, b, r, c + U * k, s - U * n, k, n, yaw); continue; }
         const parts = i < 3 ? 2 : 1, hw = 42 / parts;
         for (let a = 0; a < parts; a++) for (let d = 0; d < parts; d++) {
           if (r() < (i === 0 ? .06 : .1)) continue;
           const U = side * (ui + hw * (2 * a + 1)), ds = (d - (parts - 1) / 2) * 35, x = c + U * k + ds * n, S = s - U * n + ds * k;
           if (height(x, S) < 1.5) continue;
           const v = r(), hx = hw * (.72 + r() * .24), hs = (35 / parts) * (.75 + r() * .22), H = 16 + Math.pow(v, 2.1) * 300 * rowH + 45 * rowH * r(), sd = r();
-          this.building(C, b, r, x, S, hx, hs, H, yaw, sd, i < 3);
+          if (H > 70 && r() < .16) D.roundTower(C, b, r, x, S, Math.min(hx, hs), H, sd, i < 3); else this.building(C, b, r, x, S, hx, hs, H, yaw, sd, i < 3, i === 0 && a === 0 ? side : 0);
         }
       }
       yield;
@@ -371,11 +376,11 @@ export class World {
       b.tube(x, 4, s, x, 14, s, .22, .14, STEEL, M.SOLID, 4); b.tube(x, 14, s, x - Math.sign(e) * 5, 14.8, s, .14, .1, STEEL, M.SOLID, 3); b.box(x - Math.sign(e) * 5, 14.6, s, .9, .15, .4, 0, [5, 3.4, 1.7], M.GLOW, 0, 1, true);
     }
   }
-  building(C, b, r, x, s, hx, hs, H, yaw, sd, near) {
+  building(C, b, r, x, s, hx, hs, H, yaw, sd, near, front) {
     const g = [.32 + r() * .2, .32 + r() * .16, .3 + r() * .16], y0 = 2, add = (y, h, a, d) => { b.box(x, y + h / 2, s, a, h / 2, d, yaw, g, M.FACADE, sd); if (near) C.col.push({ t: 'box', x, y: y + h / 2, s, hx: a, hy: h / 2, hs: d, yaw }); };
     let top = y0 + H;
     if (H > 120 && r() < .6) { const h1 = H * (.5 + r() * .2), h2 = H * .84; add(y0, h1, hx, hs); add(y0 + h1, h2 - h1, hx * .78, hs * .78); add(y0 + h2, H - h2, hx * .5, hs * .5); } else add(y0, H, hx, hs);
-    if (!near) return;
+    if (!near) return; const st = b.p.length && H > 120; D.roofs(b, r, x, s, st ? hx * .5 : hx, st ? hs * .5 : hs, top, yaw, H, st ? 0 : front);
     b.box(x + hx * .2, top + 1.6, s, hx * .3, 1.6, hs * .3, yaw, CONC);
     if (H > 150) { b.tube(x, top, s, x, top + 24, s, .7, .15, STEEL, M.SOLID, 4); this.cap(C, x, top, s, x, top + 24, s, .6); b.box(x, top + 24, s, .8, .8, .8, 0, [7, .3, .2], M.BLINK); }
     else if (r() < .3) { const c = [[.4, 3.2, 4.6], [4.4, .5, 2.4], [4.2, 2.3, .4], [.6, 1.2, 5]][r() * 4 | 0], k = Math.cos(yaw), n = Math.sin(yaw), e = x > path(s) ? -1 : 1, X = x + e * (hx + .5) * k, S = s - e * (hx + .5) * n; b.box(X, y0 + H * .62, S, .4, Math.min(20, H * .25), hs * .32, yaw, c, M.GLOW, r()); }
