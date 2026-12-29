@@ -2,7 +2,7 @@
 // 0 낙서 · 1 연필 스케치 · 2 색연필 · 3 8비트 · 4 16비트 · 5 초기 3D · 6 HD 3D · 7 실사 · 8 4K 밤거리 · 9 팝아트 · 10 애니 · 11 리얼(비 갠 아침)
 // 9~11은 모델과 재질을 각각 4, 6, 9(=8 + 전용 모델)에서 빌려 온다.
 // 재질 계산은 비슷한 단계끼리 묶은 s(0,1,2,3=단색 음영,4=햇빛,6=밤)를 쓴다.
-// 단계가 바뀌면 플레이어를 중심으로 파도(uWave)가 퍼지며 세상이 새로 그려진다.
+// 단계가 바뀌면 길 저 끝에서 경계(uWave, 미터)가 다가오며, 그 너머는 새 화풍, 안쪽은 이전 화풍으로 함께 보인다.
 
 const NOISE = /* glsl */`
 float h11(float p){ p=fract(p*.1031); p*=p+33.33; return fract(p*(p+p)); }
@@ -116,12 +116,16 @@ ${GEO}
 void main(){
   vec4 w=modelMatrix*vec4(position,1.);
   vW=w.xyz; vN=mat3(modelMatrix)*normal; vC=aC; vM=aM; vUv=uv;
+#ifdef FIX
+  bool a=vis(FIX,aM), b=a;
+#else
   bool a=vis(uS0,aM), b=vis(uS1,aM);
+#endif
   bool gnd=aM.x>2.5&&aM.x<5.5;
   if(uMirror>.5) w.y=-w.y;
   float d=max(0.,-w.z); w.x+=uBend.x*d*d; w.y+=uBend.y*d*d;
   vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v;
-  if((length(vW.xz)<uWave?uS1:uS0)==5.&&gl_Position.w>.5){ vec2 g=vec2(130.,170.); gl_Position.xy=floor(gl_Position.xy/gl_Position.w*g+.5)/g*gl_Position.w; }
+  if((-vW.z>uWave?uS1:uS0)==5.&&gl_Position.w>.5){ vec2 g=vec2(130.,170.); gl_Position.xy=floor(gl_Position.xy/gl_Position.w*g+.5)/g*gl_Position.w; }
   if(!(a||b)||(uMirror>.5&&gnd)) gl_Position=vec4(0.,0.,2.,1.);
 }`;
 
@@ -205,12 +209,12 @@ vec3 env(vec3 r,float s,vec3 p,float a){ // s: 실제 단계
 
 void main(){
   float a=uDist-vW.z; // 도로를 따라 잰 절대 거리
-  float r=length(vW.xz)+(vn(vW.xz*vec2(.9,.35)+vW.y*.8)-.5)*7.;
+  float r=-vW.z; r+=(vn(vW.xz*vec2(.9,.35)+vW.y*.8)-.5)*min(7.,1.5+max(r,0.)*.12);
   
 #ifdef FIX
   const float G=FIX;
 #else
-  float G=r<uWave?uS1:uS0; if(!vis(G,vM)) KILL;
+  float G=r>uWave?uS1:uS0; if(!vis(G,vM)) KILL;
 #endif
  
   bool pop=G==9.,ani=G==10.,top=G==11.; float S=pop?4.:ani?6.:top?7.:G; float s=S<2.5?S:S<5.5?3.:S<7.5?4.:6.; bool ul=S>6.5;
@@ -219,7 +223,7 @@ void main(){
 #ifdef FIX
   const float rim=0.;
 #else
-  float rim=(uS0!=uS1)?exp(-abs(r-uWave)*1.1):0.;
+  float rim=(uS0!=uS1)?exp(-abs(r-uWave)*4./(1.+max(uWave,0.)*.06)):0.;
 #endif
  
   float m=floor(vM.x+.5), sd=vM.w; bool pl=sd>252.5&&m!=6., ug=sd>252.5&&sd<253.5;
@@ -450,7 +454,7 @@ void main(){
       col+=em; float fg=1.-exp(-vD*.0040); col=mix(col,vec3(.075,.050,.062),fg*.6); if(uMirror<.5&&uEnvOn>.5) col+=halo(cameraPosition,normalize(vW-cameraPosition),vD)*.38;
     }
   }
-  if(rim>.02){ if(S<2.5) { if(rim>.55) id+=9.; } if(uUp>.5) col+=vec3(1.,.55,.15)*rim*(S>5.5?3.:S>2.5?.8:0.); }
+  if(rim>.02){ if(S<2.5) { if(rim>.55) id+=9.; } if(uUp>.5&&!pl) col+=vec3(1.,.62,.28)*rim*(S>5.5?.7:S>2.5?.4:0.); }
   if(ul&&abs(sd-1.)<.1) id=32.; oC=vec4(min(col,vec3(60.)),G); oN=vec4(oct(n),id,vD);
 }`;
 
@@ -461,7 +465,7 @@ export const SKY_FRAG = COMMON + /* glsl */`
 #define uCam0 cameraPosition
 in vec3 vDir; uniform float uEnvOn; layout(location=0) out vec4 oC; layout(location=1) out vec4 oN;
 void main(){ vec3 d=normalize(vDir); if(uMirror>.5) d.y=-d.y;
-  float r=300.+max(d.y,0.)*420.+vn(d.xy*22.)*50.; float s=r<uWave?uS1:uS0; float e;
+  float r=400.-max(d.y,0.)*380.+(vn(d.xy*vec2(9.,16.))-.5)*40.; float s=r>uWave?uS1:uS0; float e; // 하늘은 지평선부터 위로
   vec3 c=sky(vec3(d.x,max(d.y,.001),d.z),s,e); if(d.y<.001&&uMirror<.5) e=4.;
   if(s==8.&&uMirror<.5&&uEnvOn>.5) c+=halo(uCam0,d,900.)*.55;
   oC=vec4(c,s); oN=vec4(0.,0.,20.+e,900.); }`;

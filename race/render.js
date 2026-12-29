@@ -27,7 +27,7 @@ export class Renderer {
     const mk = (v, f, o) => new T.ShaderMaterial({ glslVersion: T.GLSL3, vertexShader: v, fragmentShader: f, uniforms: this.u, side: T.DoubleSide, ...o });
     this.mat = mk(S.VERT, S.FRAG); this.solid = mk(S.VERT, S.FRAG, { defines: { SOLID: 1 } }); this.depthO = mk(S.DEPTH_VERT, 'precision highp float; out vec4 o; void main(){ o=vec4(1.); }'); this.depthMat = mk(S.DEPTH_VERT, S.DEPTH_FRAG);
     this.mats = [this.mat, this.mat]; this.fix = {}; for (const n of TOP) this.fix[n] = { o: mk(S.VERT, S.FRAG, { defines: { SOLID: 1, FIX: n + '.' } }), c: mk(S.VERT, S.FRAG, { defines: { FIX: n + '.' } }), ready: false };
-    this.tri = new T.BufferGeometry(); this.tri.setAttribute('position', new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0], 3));
+    this.sets = { mix: [this.mat, this.mat] }; for (const n of TOP) this.sets[n] = [this.fix[n].o, this.fix[n].c]; this.tri = new T.BufferGeometry(); this.tri.setAttribute('position', new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0], 3));
     this.skyMesh = new T.Mesh(this.tri, mk(S.SKY_VERT, S.SKY_FRAG, { depthWrite: false, depthFunc: T.LessEqualDepth })); this.skyMesh.frustumCulled = false; this.skyMesh.renderOrder = 9; this.scene.add(this.skyMesh);
     const pm = (f, u) => new T.ShaderMaterial({ glslVersion: T.GLSL3, vertexShader: S.QUAD_VERT, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false });
     this.bright = pm(S.BRIGHT, { t:{value:null}, d:{value:new T.Vector2()} }); this.blur = pm(S.BLUR, { t:{value:null}, d:{value:new T.Vector2()} });
@@ -41,14 +41,17 @@ export class Renderer {
     m.material = this.mats; m.userData.lod = { L: levels(geo, o.cells || []), r: 5, z: 0, near: [30, 75], ...o }; m.geometry = m.userData.lod.L.lo; this.items.push(m); return m;
   }
   // 이번에 그릴 모델 고르기. mode: main 본 장면, shadow, cube 주변 풍경, refl 바닥 반사
+  // 화풍이 바뀌는 동안에는 경계 너머(새 화풍), 안쪽(이전 화풍), 걸친 것을 따로 골라 무거운 모델과 셰이더를 겹쳐 쓰지 않는다
   pick(mode, cam) {
+    const S0 = this.u.uS0.value, S1 = this.u.uS1.value, W = mode !== 'shadow' && S0 !== S1 ? this.u.uWave.value : null, set = n => this.fix[n]?.ready ? this.sets[n] : this.sets.mix;
     const g = n => n < 9 ? n : n === 9 ? 4 : n === 10 ? 6 : 9, a = g(this.u.uS0.value), b = g(this.u.uS1.value), hi = mode === 'shadow' ? this.u.uShadowS.value !== 6 && this.u.uShadowS.value !== 10 : a > 6 && b > 6, lo = mode === 'shadow' ? !hi : a <= 6 && b <= 6;
     const cull = mode !== 'main' && mode !== 'refl'; if (cull) this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const cz = this.cam.position.z, eco = this.eco;
     for (const m of this.items) {
       const { L, r, z, near, extra } = m.userData.lod, p = (extra ? m.parent : m).position, front = -p.z - (z ? 0 : r); // front: 가장 가까운 면까지의 거리
-      let G = lo ? L.lo : L.all, k = front > near[1] ? 2 : front > near[0] ? 1 : 0; if (mode !== 'main') k = Math.max(k, front < 40 ? 1 : 2); else if (eco && front > 8) k = Math.min(2, k + 1);
-      if (hi || extra) G = L.hi[k];
-      if (!cull && p.z - 2 * z - (z ? 0 : r) > cz || extra && (lo || mode === 'cube' || front > (mode === 'refl' ? 110 : eco ? 230 : 999))) G = EMPTY;
+      let only = null; if (W !== null) { const nr = -p.z - (z ? 0 : r) - 4, fr = -p.z + (z ? 2 * z : r) + 4; only = nr > W ? S1 : fr < W ? S0 : null; } m.material = W === null ? this.mats : only === null ? this.sets.mix : set(only);
+      const H = only === null ? hi : g(only) > 6, Q = only === null ? lo : !H; let G = Q ? L.lo : L.all, k = front > near[1] ? 2 : front > near[0] ? 1 : 0; if (mode !== 'main') k = Math.max(k, front < 40 ? 1 : 2); else if (eco && front > 8) k = Math.min(2, k + 1);
+      if (H || extra) G = L.hi[k];
+      if (!cull && p.z - 2 * z - (z ? 0 : r) > cz || extra && (Q || mode === 'cube' || front > (mode === 'refl' ? 110 : eco ? 230 : 999))) G = EMPTY;
       if (G !== EMPTY && cull) { this.sp.center.set(p.x, 1, p.z - z); this.sp.radius = r; if (!this.fr.intersectsSphere(this.sp)) G = EMPTY; }
       if (this.warm === m && mode === 'main') G = L.hi[0];
       m.geometry = G;
@@ -62,7 +65,7 @@ export class Renderer {
     for (const n of TOP) { const f = this.fix[n]; await go(f.o, this.main); await go(f.c, this.main); await go(f.f, null); f.ready = true; }
   }
   resize() {
-    this.dirty = false; const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2); const base = Math.min(dpr, Math.sqrt(1.5e6 / (w * h))) * this.q; let s = base;
+    this.dirty = false; const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2); const base = Math.min(dpr, Math.sqrt((this.coarse ? 1.2e6 : 1.5e6) / (w * h))) * this.q; let s = base;
     if (this.ultra) { // 4K 단계: PC는 긴 변 3840픽셀, 휴대폰은 화면 원래 해상도까지. 가볍게 시작해서 여유가 있으면 qU를 올린다
       const long = Math.min(3840, this.gl.capabilities.maxTextureSize) / Math.max(w, h), want = matchMedia('(pointer:coarse)').matches ? Math.min(long, devicePixelRatio || 1) : long;
       s = Math.min(want, Math.sqrt(8.3e6 / (w * h))) * this.qU;
@@ -89,7 +92,7 @@ export class Renderer {
     const want = [8, 11].some(n => this.u.uS0.value === n || this.u.uS1.value === n); const tier = want ? 2 : this.u.uS1.value === 7 ? 1 : 0; if (tier !== this.tier) { this.tier = tier; this.ultra = want; this.resize(); }
     const { u, gl } = this, real = [u.uS0.value, u.uS1.value].some(n => n > 5 && n < 9 || n === 11), has = n => u.uS0.value === n || u.uS1.value === n, still = u.uS0.value === u.uS1.value, F = still ? this.fix[u.uS1.value] : null, fx = F && F.ready ? F : null, O = fx ? fx.o : still ? this.solid : this.mat, C = fx ? fx.c : this.mat;
     this.cam.updateMatrixWorld(); this.cam.getWorldDirection(u.uFwd.value); if (has(11)) this.bakeSky(this.skyN);
-    const sh = [u.uS1.value, u.uS0.value].find(n => n === 6 || n === 7 || n === 10 || n === 11); u.uShadowOn.value = sh ? 1 : 0;
+    const near = u.uWave.value > 25; const sh = (near ? [u.uS0.value, u.uS1.value] : [u.uS1.value, u.uS0.value]).find(n => n === 6 || n === 7 || n === 10 || n === 11); u.uShadowOn.value = sh ? 1 : 0;
     const sp = this.sun.clone().multiplyScalar(500).add(this.cam.position).project(this.cam); this.fu.uSunS.value.set(sp.x * .5 + .5, sp.y * .5 + .5, 1);
     if (sh) {
       const big = sh === 11, W = big ? 55 : 34, cz = big ? -40 : -24, dir = big ? this.sun11 : sh === 7 ? this.sun : this.noon; if (big && !this.shadowB) { this.shadowB = new T.WebGLRenderTarget(this.shadowN, this.shadowN); this.shadowB.depthTexture = new T.DepthTexture(this.shadowN, this.shadowN, T.UnsignedIntType); }

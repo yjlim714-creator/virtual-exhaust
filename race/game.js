@@ -9,6 +9,7 @@ export const STAGES = [ // 이 속도(km/h)를 넘으면 해당 그래픽으로 
   { at: 188, id: 5, name: '초기 3D' }, { at: 224, id: 10, name: '애니' }, { at: 262, id: 6, name: 'HD 3D' }, { at: 300, id: 7, name: '실사' }, { at: 340, id: 8, name: '4K' }, { at: 385, id: 11, name: '리얼' } ];
 const DROP = 8, LAST = STAGES.length - 1;  // 문턱보다 이만큼 느려지면 그래픽이 한 단계 내려간다
 const ACCEL = [3, 2.9, 2.9, 2.9, 3, 3.1, 3.1, 3.1, 3, 2.9, 2.6, 1.4]; // 단계별 자동 가속 (km/h 매초)
+const WAVE = 760; // 화풍이 바뀌는 과정의 길이 (G.wave가 이만큼 차면 끝)
 const START = 45, MIN = 30, TOP = 430, BRAKE = 48;
 const CLEAN = 10, BOOST = 1.3; // 이만큼(초) 안 부딪치면 속도가 BOOST배. 부딪치면 사라지고 다시 센다
 // 부딪쳤을 때 잃는 속도 = 기본 + 현재 속도 × 비율. 남은 속도가 DEAD 아래면 끝난다
@@ -82,7 +83,7 @@ function ui() {
 }
 const fmt = m => m < 1000 ? `${Math.floor(m)} m` : `${(m / 1000).toFixed(2)} km`;
 const stageFor = v => { let s = 0; while (s < LAST && v >= STAGES[s + 1].at) s++; return s; };
-function setStage(n) { const id = STAGES[n].id; if (id === u.uS1.value) return; u.uS0.value = u.uS1.value; u.uS1.value = id; G.wave = 0; const up = n > G.stage; u.uUp.value = up ? 1 : 0; G.stage = n; document.body.dataset.stage = id; if (G.mode === 'play') { G.topStage = Math.max(G.topStage, n); snd.level(up, n, id); { const b = $('banner'); b.textContent = STAGES[n].name; b.classList.toggle('down', !up); b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); } } }
+function setStage(n) { const id = STAGES[n].id; if (id === u.uS1.value) return; if (G.wave < WAVE * .7 && u.uS0.value !== u.uS1.value) { if (u.uS0.value === id) u.uS1.value = id; } else u.uS0.value = u.uS1.value; u.uS1.value = id; G.wave = 0; const up = n > G.stage; u.uUp.value = up ? 1 : 0; G.stage = n; if (G.mode === 'play') { G.topStage = Math.max(G.topStage, n); snd.level(up, n, id); { const b = $('banner'); b.textContent = STAGES[n].name; b.classList.toggle('down', !up); b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); } } }
 function clearCars() { for (const c of [...pool, ...obst]) { c.on = false; c.m.visible = false; } }
 function begin() {
   snd.start(); askTilt(); clearCars(); inp.touches.clear(); Object.assign(G, { mode: 'play', v: START, dist: 0, x: 1.75, vx: 0, steer: 0, next: 60, hit: 0, crashT: 0, top: 0, topStage: 0, inv: 0, wob: 0, kx: 0, hits: 0, slow: 0, glitch: 0, nextOb: 420, clean: 0, bk: 1, on: false, boost: 0, ring: 9 }); $('boost').classList.remove('on'); player.rotation.set(0, 0, 0); player.position.y = 0;
@@ -164,9 +165,10 @@ function step(dt) {
     if (c.kind !== 'cone') near.push(c); }
   near.sort((a, b) => Math.abs(a.m.position.z) - Math.abs(b.m.position.z)); const uc = u.uCars.value; uc[0].set(G.x, 0, HALF_L, 1); for (let k = 0; k < 8; k++) { const c = near[k]; c ? uc[k + 1].set(c.m.position.x, c.m.position.z, c.hl, c.dir) : uc[k + 1].set(0, 0, 0, 1); }
   // 그래픽 단계
-  G.wave += dt * (120 + G.wave * 3.2); u.uWave.value = G.wave; if (G.wave > 760) u.uS0.value = u.uS1.value;
-  if (live && G.wave > 760) { const s = G.stage; if (s < LAST && G.v >= STAGES[s + 1].at) { if (STAGES[s + 1].id !== 11 || R.skyReady) setStage(s + 1); } else if (s > 0 && G.v < STAGES[s].at - DROP) setStage(s - 1); }
-  if (crashing && G.crashT > .75 && G.stage > 0 && G.wave > 760) setStage(0); if (crashing && G.crashT > 1.7) over();
+  { const s = G.stage, late = !live || G.wob > .02 || !u.uUp.value || s < LAST && G.v >= STAGES[s + 1].at; G.wave += dt * WAVE / (late ? 2.6 : 5.6); // 저 끝에서 다가오는 시간(초). 밀린 단계가 있으면 서두른다
+    const p = Math.min(1, G.wave / WAVE); u.uWave.value = 440 * Math.exp(-5 * p) - 8.6; /* 카메라에서 잰 거리가 일정한 비율로 줄어 화면에서는 고르게 다가온다 */ if (G.wave > WAVE) u.uS0.value = u.uS1.value; if (p > .3 && document.body.dataset.stage !== String(u.uS1.value)) document.body.dataset.stage = u.uS1.value; }
+  if (live && G.wave > WAVE) { const s = G.stage; if (s < LAST && G.v >= STAGES[s + 1].at) { if (STAGES[s + 1].id !== 11 || R.skyReady) setStage(s + 1); } else if (s > 0 && G.v < STAGES[s].at - DROP) setStage(s - 1); }
+  if (crashing && G.crashT > .75 && G.stage > 0) setStage(0); if (crashing && G.crashT > 1.7) over();
   G.boost = lerp(G.boost || 0, G.on && live ? 1 : 0, 1 - Math.exp(-dt * 4)); G.ring = (G.ring ?? 9) + dt * 1.5; R.fu.uBoost.value = G.boost; R.fu.uRing.value = G.ring;
   { const w = clamp((ms - 12) / 50, 0, 1), ps = u.uPlume.value, uv = u.uCars.value, bb = u.uBend.value; for (let k = 0; k < 9; k++) { const c = uv[k]; if (!c.z) { ps[k].set(0, 0, 0, 0); continue; } const v = k ? .8 : 1, z = c.y + (k ? c.w : 1) * (c.z + 1.9), d = Math.max(0, -z); ps[k].set(c.x + bb.x * d * d, .42 + bb.y * d * d, z, (k ? .42 : .17) * w * v * (z > 7 ? 0 : 1)); } }
   stepSparks(dt); G.glitch = (G.glitch || 0) * Math.exp(-dt * 4.5); R.fu.uGlitch.value = G.glitch; G.hit *= Math.exp(-dt * 4); R.fu.uHit.value = G.hit; u.uTime.value = G.t % 1000; u.uDist.value = odo % 16384; u.uSpeed.value = G.mode === 'title' || G.mode === 'over' ? 0 : clamp((G.v - 60) / 300, 0, 1);
@@ -192,28 +194,28 @@ let tick = 0; function draw() {
 // 가볍게 시작해서, 여유가 있으면 해상도를 올리고 버거우면 내린다. 찾아낸 값은 저장해 두고 다음에 그대로 시작한다
 const QM = ['자동', '부드럽게', '최고'], tune = { mode: clamp(+store.get('sketchrun.qm') || 0, 0, 2), t: [], sum: 0, good: 0, upAt: -9, ceil: [9, 9], lock: [false, false], from: [1, 0], bad: 0, dud: 0, was: 0, fps: 0 };
 function quality(save) {
-  if (tune.mode === 1) { R.q = .72; R.qU = .33; R.eco = 1; } else if (tune.mode === 2) { R.q = R.qU = 1; R.eco = 0; } else if (!save) { const [a, b, e] = (store.get('sketchrun.q2') || '').split(',').map(Number); R.q = a >= .45 && a <= 1 ? a : 1; R.qU = b >= .26 && b <= 1 ? b : R.coarse ? .5 : .55; R.eco = e > 0 && e < 3 ? e : 0; }
+  if (tune.mode === 1) { R.q = .72; R.qU = .33; R.eco = 1; } else if (tune.mode === 2) { R.q = R.qU = 1; R.eco = 0; } else if (!save) { const [a, b, e] = (store.get('sketchrun.q3') || '').split(',').map(Number); R.q = a >= .45 && a <= 1 ? a : 1; R.qU = b >= .26 && b <= 1 ? b : R.coarse ? .45 : .55; R.eco = e > 0 && e < 3 ? e : R.coarse ? 1 : 0; }
   Object.assign(tune, { good: 0, bad: 0, dud: 0, was: 0, ceil: [9, 9], lock: [false, false] }); if (save) store.set('sketchrun.qm', String(tune.mode)); R.dirty = true; $('qual').textContent = `화질 ${QM[tune.mode]}`;
 }
 function adapt(raw) {
-  if (raw > .5 || G.mode !== 'play' || G.wave < 760) { tune.t.length = tune.sum = 0; return; } // 멈췄다 돌아온 순간과 단계가 바뀌는 순간은 재지 않는다
-  tune.t.push(raw); tune.sum += raw; if (tune.sum < .5 || tune.t.length < 5) return;
+  if (raw > .5 || G.mode !== 'play' || G.wave < 120) { tune.t.length = tune.sum = 0; return; } // 멈췄다 돌아온 순간과 단계가 바뀌는 순간은 재지 않는다
+  tune.t.push(raw); tune.sum += raw; if (tune.sum < .8 || tune.t.length < 8) return;
   const a = tune.t.sort((x, y) => x - y), n = Math.max(3, Math.floor(a.length * .88)); let avg = 0; for (let k = 0; k < n; k++) avg += a[k] / n; tune.fps = Math.round(a.length / tune.sum); tune.t = []; tune.sum = 0; if (tune.mode) return;
   const U = R.ultra ? 1 : 0, key = U ? 'qU' : 'q', q = R[key], min = U ? .26 : .45, now = G.t; let ch = false;
-  if (avg > .0192) { tune.good = 0; if (++tune.bad < 2 && avg < .028) return; tune.bad = 0;
+  if (avg > .0365) { tune.good = 0; if (++tune.bad < 2 && avg < .045) return; tune.bad = 0;
     if (tune.lock[U]) return; if (tune.was && avg > tune.was * .93) tune.dud++; else { tune.dud = 0; tune.from = [q, R.eco]; } tune.was = avg;
     if (tune.dud > 1) { tune.lock[U] = true; R[key] = tune.from[0] * .9; R.eco = Math.min(1, tune.from[1]); R.dirty = true; return; } // 줄여도 빨라지지 않는 기기(절전 모드 등)는 흐리게 만들지 않고 되돌린다
     if (now - tune.upAt < 6) tune.ceil[U] = q * .95;
-    const cut = clamp(Math.sqrt(.0158 / avg), .62, .93);
-    if (R.eco < 1 && (q < (U ? .5 : .85) || avg > .03)) { R.eco = 1; ch = true; } else if (R.eco < 2 && q <= (U ? .34 : .62)) { R.eco = 2; ch = true; }
+    const cut = clamp(Math.sqrt(.031 / avg), .62, .93);
+    if (R.eco < 1 && (q < (U ? .5 : .85) || avg > .05)) { R.eco = 1; ch = true; } else if (R.eco < 2 && q <= (U ? .34 : .62)) { R.eco = 2; ch = true; }
     if (q > min) { R[key] = Math.max(min, q * cut); ch = true; }
-  } else { tune.bad = 0; tune.was = 0; if (avg < .0174 && ++tune.good >= 8 && q < 1 && q * 1.12 < tune.ceil[U]) { tune.good = 0; tune.upAt = now; R[key] = Math.min(1, q * 1.12); ch = true; } }
-  if (ch) { R.dirty = true; store.set('sketchrun.q2', [R.q.toFixed(3), R.qU.toFixed(3), R.eco].join()); }
+  } else { tune.bad = 0; tune.was = 0; if (G.wave > WAVE && avg < .0345 && ++tune.good >= 8 && q < (U && R.coarse ? .7 : 1) && q * 1.12 < tune.ceil[U]) { tune.good = 0; tune.upAt = now; R[key] = Math.min(U && R.coarse ? .7 : 1, q * 1.12) /* 휴대폰은 뜨거워지지 않게 여유를 남긴다 */; ch = true; } }
+  if (ch) { R.dirty = true; store.set('sketchrun.q3', [R.q.toFixed(3), R.qU.toFixed(3), R.eco].join()); }
 }
 $('qual').onclick = () => { tune.mode = (tune.mode + 1) % 3; quality(true); if (!tune.mode) quality(); }; quality();
 let last = 0;
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (G.manual) return;
+  requestAnimationFrame(frame); if (now - last < 31) return; /* 초당 30장 고정 */ const raw = (now - last) / 1000; last = now; if (G.manual) return;
   if (G.mode !== 'pause') { let dt = Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); if (!R.skyReady) R.bakeSky(1); draw(); } else if (R.dirty) R.render(); // 멈춘 동안 화질이나 창 크기가 바뀌면 한 번만 다시 그린다. 최고 단계의 하늘은 시작 화면에서부터 조금씩 그려 둔다
   adapt(raw);
 }
