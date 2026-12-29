@@ -128,16 +128,36 @@ let voice=null;const synth=window.speechSynthesis;
 function findVoice(){if(!synth)return;const v=synth.getVoices().filter(v=>/^en/i.test(v.lang));
   voice=v.find(x=>/samantha|google us|aria|jenny|ava/i.test(x.name))||v.find(x=>/en[-_]US/i.test(x.lang))||v[0]||null}
 findVoice();if(synth&&synth.addEventListener)synth.addEventListener('voiceschanged',findVoice);
-const hear=()=>!!(voice||claudeTts);
+// 미리 녹음한 음성: audio/index.json = {소문자 문장: [단원, 시작 바이트, 길이]}, audio/u단원.mp3 = 조각을 이어 붙인 것
+let clips=null;const packs={},urls={},player=new Audio();player.preload='auto';
+const akey=t=>t.toLowerCase().replace(/[’‘`]/g,"'");
+const pack=u=>packs[u]=packs[u]||fetch(`audio/u${u}.mp3`).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).catch(e=>{delete packs[u];throw e});
+const loadClips=fetch('audio/index.json').then(r=>r.ok?r.json():null).then(j=>{clips=j;if(j){const c=current();pack(c?c[0]:0).catch(()=>{})}}).catch(()=>{});
+// 휴대폰은 첫 터치 안에서 한 번 재생해야 그다음부터 자동 재생을 허락한다
+addEventListener('click',()=>{if(player.src)return;player.src='data:audio/wav;base64,UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';player.play().catch(()=>{})},{capture:true,once:true});
+let turn=0;
+async function playClip(t,slow){
+  const id=++turn,k=akey(t),[u,at,n]=clips[k];
+  if(!urls[k]){const buf=await pack(u);urls[k]=URL.createObjectURL(new Blob([buf.slice(at,at+n)],{type:'audio/mpeg'}))}
+  if(id!==turn)return;
+  player.src=urls[k];player.preservesPitch=player.webkitPreservesPitch=true;player.defaultPlaybackRate=player.playbackRate=slow?.7:1;
+  try{await player.play()}catch(e){if(id===turn&&e.name!=='AbortError')throw e}
+}
+const hear=()=>!!(clips||voice||claudeTts);
 const canListen=()=>S.set.listen&&hear()&&Date.now()>S.offL;
 let canMic=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
 const canSpeak=()=>S.set.speak&&canMic&&Date.now()>S.offS;
-function say(t,slow){
+function say(t,slow,tell){
   slow=slow||S.set.slow;
-  if(voice){synth.cancel();const u=new SpeechSynthesisUtterance(t);u.voice=voice;u.lang=voice.lang;u.rate=slow?.6:.92;synth.speak(u)}
-  else if(claudeTts)claudeTts.speak(t,{language:'en',rate:slow?.7:1}).catch(e=>{if(e&&e.code==='rate_limited')toast('음성을 잠시 쉬고 있어요. 조금 뒤에 다시 눌러 주세요.')});
+  if(clips&&clips[akey(t)])return playClip(t,slow).catch(()=>{if(tell)device(t,slow)});
+  device(t,slow);
 }
-function hush(){if(synth)synth.cancel();if(claudeTts)try{claudeTts.stop()}catch{}}
+function device(t,slow){
+  if(claudeTts)claudeTts.speak(t,{language:'en',rate:slow?.7:1}).catch(e=>{if(e&&e.code==='rate_limited')toast('음성을 잠시 쉬고 있어요. 조금 뒤에 다시 눌러 주세요.')});
+  else if(voice){synth.cancel();const u=device.u=new SpeechSynthesisUtterance(t);u.voice=voice;u.lang=voice.lang;u.rate=slow?.6:.92;setTimeout(()=>synth.speak(u),0)}
+  else toast('소리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
+}
+function hush(){turn++;player.pause();if(synth)synth.cancel();if(claudeTts)try{claudeTts.stop()}catch{}}
 
 /* ---------- 채점 ---------- */
 const CON=[[/\bcan't\b|\bcannot\b/g,'can not'],[/\bwon't\b/g,'will not'],[/n't\b/g,' not'],[/\blet's\b/g,'let us'],[/\bi'm\b/g,'i am'],[/'re\b/g,' are'],[/'ll\b/g,' will'],[/'ve\b/g,' have'],[/\bi'd\b/g,'i would'],[/\b(it|that|what|where|he|she|how|there|who|here)'s\b/g,'$1 is']];
@@ -245,11 +265,12 @@ const VIEW={
     <div class="card"><h2>${m+1}월</h2><div class="cal" style="margin-top:14px">${['월','화','수','목','금','토','일'].map(d=>`<span class="dim">${d}</span>`).join('')}${'<span></span>'.repeat(pad)}${Array.from({length:len},(_,i)=>{const k=dkey(new Date(y,m,i+1));return `<i class="${S.days[k]?'hit':S.ice.includes(k)?'ice':''} ${k===dkey()?'td':''}">${i+1}</i>`}).join('')}</div></div>
     <div class="card"><h2>업적</h2><div class="list" style="margin-top:14px">${A.map(a=>`<div class="row"><svg width="48" viewBox="0 0 92 92" style="${a[2]?'':'filter:grayscale(1);opacity:.45'}">${bloom(46,46,42)}</svg><div class="g"><h3>${a[0]}</h3><p class="dim">${a[1]}</p></div>${a[2]?'<b>달성</b>':''}</div>`).join('')}</div></div>
     <div class="card"><h2>설정</h2><label class="set" for="goal">하루 목표<select id="goal">${[[10,'가볍게'],[30,'보통'],[60,'열심히'],[100,'아주 열심히']].map(([v,t])=>`<option value="${v}" ${v===S.goal?'selected':''}>${t} (${v} XP)</option>`).join('')}</select></label>
-    ${sw('inf','하트 무제한',S.set.inf)}${sw('sfx','효과음',S.set.sfx)}${sw('slow','영어를 천천히 읽기',S.set.slow)}${sw('listen','듣기 문제',S.set.listen)}${sw('speak','말하기 문제',S.set.speak)}<button class="link" id="reset">학습 기록 지우고 처음부터</button></div></div>`}
+    ${sw('inf','하트 무제한',S.set.inf)}${sw('sfx','효과음',S.set.sfx)}${sw('slow','영어를 천천히 읽기',S.set.slow)}${sw('listen','듣기 문제',S.set.listen)}${sw('speak','말하기 문제',S.set.speak)}<div class="set"><span>소리 확인</span><button class="btn line" id="snd">들어 보기</button></div><button class="link" id="reset">학습 기록 지우고 처음부터</button></div></div>`}
 };
 function bindMe(){
   $('#goal').onchange=e=>{S.goal=+e.target.value;save();render()};
   for(const k of['inf','sfx','slow','listen','speak'])$('#'+k).onchange=e=>{S.set[k]=e.target.checked;if(k==='listen')S.offL=0;if(k==='speak')S.offS=0;save();top()};
+  $('#snd').onclick=()=>{say('Nice to meet you.',false,true);toast('안 들리면 기기 음량과 무음 모드, 블루투스 연결을 확인해 주세요.')};
   $('#reset').onclick=()=>sheet(`${pal('sad')}<h2>기록을 모두 지울까요?</h2><p>XP, 연속 기록, 단어장이 사라지고 되돌릴 수 없어요.</p><button class="btn wide" data-a="n">그대로 두기</button><button class="btn red wide" data-a="y">모두 지우기</button>`,{y(){const set=S.set;S=fresh();S.set=set;S.epoch=Date.now();save();go('learn')}});
 }
 function heartSheet(){const f=S.set.inf||hearts()>4,m=Math.ceil((S.hAt+HEART_MS-Date.now())/6e4);
@@ -264,7 +285,7 @@ $('#app').addEventListener('click',e=>{
   else if(d.n){const [u,l]=LAST(d.n);if(l===4)return sheet(`${pal('cheer',5)}<h2>${COURSE[u].t} 단원 시험</h2><p>17문제이고 3번까지 틀려도 돼요. 하트는 줄지 않아요.</p><button class="btn wide" data-a="y">시험 보기, 20 XP</button>`,{y:()=>start({m:'test',u,l},test(u))});
     const n=S.done[d.n]||0,L0=COURSE[u].l[l];sheet(`<h2>${L0.n}</h2><p>${n===0?'새 단어를 만나는 첫 번째 판이에요.':n===1?'두 번째 판은 직접 쓰고 듣는 문제가 많아요. 끝내면 꽃이 활짝 펴요.':'활짝 핀 꽃이에요. 다시 풀면 XP를 받아요.'}</p><p class="en">${L0.w.map(w=>w.split('=')[0]).join(', ')}</p><button class="btn wide" data-a="y">${n?'한 판 더':'시작'}, 10 XP</button>`,{y:()=>{if(!S.set.inf&&hearts()<1)return heartSheet();start({m:'lesson',u,l},build(u,l,n>0))}})}
   else if(d.p)startPractice(d.p);
-  else if(d.say)hear()?say(d.say):toast('이 기기에서 영어 음성을 찾지 못했어요.');
+  else if(d.say)say(d.say,false,true);
   else if(d.q){const q=QUESTS().find(x=>x.id===d.q);if(q&&q.v>=q.n&&!S.quest.got.includes(q.id)){S.quest.got.push(q.id);S.seeds+=q.r;SFX.end();save();render()}}
   else if(d.buy==='heart'&&S.seeds>=40){S.seeds-=40;S.hearts=5;save();render()}
   else if(d.buy==='ice'&&S.seeds>=60&&S.freeze<2){S.seeds-=60;S.freeze++;save();render()}
@@ -275,7 +296,7 @@ function startPractice(k){const q=practice(k);if(q.length)start({m:'practice'},q
 /* ---------- 레슨 진행 ---------- */
 let L=null; // {m,u,l,q:[문제],i,total,right,combo,max,wrong,miss,t0,st:답 상태}
 const keep=()=>{try{L?localStorage.setItem(LKEY,JSON.stringify({...L,at:Date.now()})):localStorage.removeItem(LKEY)}catch{}};
-function start(meta,q){L={...meta,q,i:0,total:q.length,right:0,combo:0,max:0,wrong:0,t0:Date.now(),lis:0};show()}
+function start(meta,q){for(const u of new Set(q.flatMap(x=>x.w||[]).map(k=>LAST(k)[0])))if(clips)pack(u).catch(()=>{});L={...meta,q,i:0,total:q.length,right:0,combo:0,max:0,wrong:0,t0:Date.now(),lis:0};show()}
 function show(){
   const box=$('#lesson');box.hidden=false;$('#app').inert=true;
   L.st=L.st||{};
@@ -382,7 +403,7 @@ function mic(){
 }
 $('#lesson').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||!L)return;const d=b.dataset,s=L.st,q=L.q[L.i];
-  if(d.say)return say(d.say);if(d.slow)return say(d.slow,true);
+  if(d.say)return say(d.say,false,true);if(d.slow)return say(d.slow,true,true);
   if(b.id==='mic')return mic();
   if(d.f==='next')return next();
   if(d.f==='mine'){L.wrong--;L.right++;L.combo=(s.prev||0)+1;L.max=Math.max(L.max,L.combo);if(s.paid)S.hearts=Math.min(5,S.hearts+1);if(s.added)S.miss=S.miss.filter(k=>k!==q.s);if(L.m!=='test')L.q.pop();grade(q.w,true);s.res='ok';save();return next()}
@@ -416,5 +437,6 @@ setInterval(()=>{if(!L&&!$('#sheet').open)top()},60e3);
 /* ---------- 시작 ---------- */
 go(location.hash.slice(1));
 try{const o=JSON.parse(localStorage.getItem(LKEY));if(o&&o.q&&o.i<o.q.length&&Date.now()-o.at<36e5){L=o;show()}else localStorage.removeItem(LKEY)}catch{L=null}
-connect();
+if(!S.aud){S.aud=1;S.offL=0;store()} // 음성이 안 나오던 때 꺼 둔 듣기 문제를 되살린다
+connect();loadClips.then(()=>{if(!L&&tab==='practice')render()});
 }
