@@ -409,7 +409,7 @@ $('#lesson').addEventListener('click',e=>{
   if(d.f==='mine'){L.wrong--;L.right++;L.combo=(s.prev||0)+1;L.max=Math.max(L.max,L.combo);if(s.paid)S.hearts=Math.min(5,S.hearts+1);if(s.added)S.miss=S.miss.filter(k=>k!==q.s);if(L.m!=='test')L.q.pop();grade(q.w,true);s.res='ok';save();return next()}
   if(s.res)return;
   if(d.o!=null){s.sel=+d.o;$$('.opts .opt').forEach(x=>x.classList.toggle('sel',x===b));if(q.talk&&hear())say(q.opts[s.sel]);keep();foot()}
-  else if(d.t!=null){s.pick.push(+d.t);if(q.lang==='en'&&!q.listen&&hear())say(q.bank[+d.t]);sync();foot()}
+  else if(d.t!=null){s.pick.push(+d.t);if(q.lang==='en'&&!q.listen&&(!clips||clips[akey(q.bank[+d.t])]))say(q.bank[+d.t]);sync();foot()}
   else if(d.u!=null){s.pick.splice(+d.u,1);sync();foot()}
   else if(d.s!=null){
     if(q.pairs.some(p=>p[0]===d.v)&&d.s==='0'&&hear())say(d.v);
