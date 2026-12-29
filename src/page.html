@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>코요테 5.0 V8 가상 엔진</title>
+<meta name="claude:search" content="포드 코요테 5.0 V8 엔진을 화면 전체의 3D 공간에 띄워 놓고 돌려 보는 가상 엔진입니다. 공간 안에 떠 있는 설정 창에서 시동, 내부 보기(엔진 바깥쪽 반이 사라져 피스톤·밸브·폭발·배기 흐름이 보임), 움직임 속도(슬로모션 또는 실제 속도), 스로틀 밸브, 배기(순정, 볼라 어택, 코르사 익스트림), 고동감을 조절하고, ECU 모양 창에서 감속 맵 4단계(순정, 팝 엔 뱅, 팝콘 튜닝, 대포 팝콘)를 고릅니다. 팝콘 소리는 맵대로 점화를 끊거나 늦췄을 때 배기관 안에서 혼합기가 타며 생기는 압력을 계산해서 냅니다. 차량 연결: 블루투스 OBD 동글(ELM327)로 실제 차의 회전수와 페달 값을 읽어 그대로 소리를 내며, 안드로이드 크롬에서 일반 웹 주소로 열었을 때만 동작합니다. 엔진 시뮬레이터, 배기음 시뮬레이터입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: the 3D space fills the whole screen; an ECU window (left) and a settings window (right) float inside it and can be dragged or folded; on narrow screens they become one sheet at the bottom with tabs */
+  color-scheme: dark;
+  --bg: #0a0d12; --panel: #131822; --raise: #1b2230; --line: #2b3546; --text: #e9edf3; --muted: #93a0b4;
+  --exhaust: #ff7a2f; --air: #4db6ff; --fire: #ffd166; --go: #48d17a; --stop: #ff5252;
+  --lcd: #b9f26e; --lcd-bg: #0f170b;
+  --display: 'Chakra Petch', 'IBM Plex Sans KR', system-ui, sans-serif;
+  --body: 'IBM Plex Sans KR', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --free-bottom: 0px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { background: var(--bg); color: var(--text); font-family: var(--body); font-size: 14px; line-height: 1.45; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--air); outline-offset: 2px; }
+h1, h2, p { margin: 0; }
+
+#app { position: fixed; inset: 0; overflow: hidden; }
+#stage { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 40%, #1a2332 0%, #0d1118 55%, #07090d 100%); }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#gl.drag { cursor: grabbing; }
+#noGl { position: absolute; inset: 0; display: none; place-items: center; text-align: center; padding: 24px; color: var(--muted); }
+
+/* ----- readouts drawn over the 3D space ----- */
+.hud { position: absolute; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+#hudRpm { left: 50%; top: 12px; transform: translateX(-50%); text-align: center; min-width: 220px; }
+#hudRpm h1 { font-family: var(--display); font-weight: 600; font-size: 12px; letter-spacing: .22em; color: var(--muted); }
+#rpm { font-family: var(--display); font-weight: 700; font-size: 46px; line-height: 1.05; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+#rpm small { font-size: 13px; color: var(--muted); font-weight: 500; margin-left: 6px; letter-spacing: .08em; }
+#rpmBar { position: relative; height: 6px; margin-top: 6px; border-radius: 3px; background: rgba(255,255,255,.09); overflow: hidden; }
+#rpmFill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, var(--air), var(--fire) 60%, var(--exhaust)); }
+#rpmRed { position: absolute; right: 0; top: 0; bottom: 0; width: 6.25%; background: rgba(255,82,82,.55); }
+#hudStat { margin-top: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#hudDock { left: 50%; bottom: calc(var(--free-bottom) + 12px); transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; width: max-content; max-width: calc(100% - 16px); }
+#hudViews { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.chip { background: rgba(19,24,34,.82); border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; font-size: 12px; min-height: 28px; }
+.chip:hover { border-color: var(--muted); }
+.chip[data-zoom] { font-size: 15px; line-height: 1; font-weight: 600; }
+
+/* ----- windows floating in the space ----- */
+.win { position: absolute; top: 14px; width: 296px; max-height: calc(100% - 28px); display: flex; flex-direction: column; border-radius: 14px; overflow: hidden;
+  border: 1px solid var(--line); background: rgba(17,22,31,.86); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 14px 40px rgba(0,0,0,.45); }
+#winEcu { left: 14px; } #winSet { right: 14px; }
+.winbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; cursor: move; user-select: none; touch-action: none; border-bottom: 1px solid var(--line); }
+.winbar b { font-family: var(--display); font-size: 13px; letter-spacing: .14em; font-weight: 700; }
+.winbar span { font-family: var(--display); font-size: 10.5px; letter-spacing: .1em; color: var(--muted); margin-right: auto; }
+#winSet .winbar b { margin-right: auto; }
+.wmin { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--raise); line-height: 1; font-size: 15px; }
+.wmin:hover { border-color: var(--muted); }
+.winbody { min-height: 0; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+.win.min .winbody { display: none; } .win.min .winbar { border-bottom: 0; }
+#tabs { display: none; }
+
+/* settings window */
+#winSet h2 { font-family: var(--display); font-size: 12px; font-weight: 600; letter-spacing: .14em; color: var(--muted); }
+.group { display: flex; flex-direction: column; gap: 8px; }
+.big { border: 0; border-radius: 10px; padding: 12px; font-weight: 600; font-size: 15px; background: var(--go); color: #06170c; }
+.big.on { background: var(--stop); color: #fff; }
+.ghost { border: 1px solid var(--line); background: var(--raise); border-radius: 10px; padding: 10px 12px; font-weight: 500; text-align: left; display: flex; align-items: center; gap: 10px; }
+.ghost:hover { border-color: var(--muted); }
+.ghost[aria-pressed="true"], .ghost[aria-checked="true"] { border-color: var(--exhaust); background: rgba(255,122,47,.12); }
+.ghost small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
+.ghost .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--muted); }
+.ghost[aria-pressed="true"] .dot, .ghost[aria-checked="true"] .dot { border-color: var(--exhaust); background: var(--exhaust); }
+#cutLegend { display: none; gap: 3px 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+#cutLegend.on { display: flex; }
+#cutLegend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+.thrRow { display: flex; align-items: center; gap: 12px; }
+#thrIcon { flex: none; width: 52px; height: 52px; }
+#thrV { font-family: var(--display); font-weight: 700; font-size: 26px; font-variant-numeric: tabular-nums; line-height: 1; }
+#thrNote, .note { color: var(--muted); font-size: 12px; }
+input[type=range] { width: 100%; accent-color: var(--exhaust); margin: 0; height: 24px; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.row output { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
+#blip { justify-content: center; text-align: center; user-select: none; touch-action: none; }
+#blip.down { border-color: var(--exhaust); background: rgba(255,122,47,.25); }
+kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; color: var(--muted); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.seg .ghost { justify-content: center; text-align: center; padding: 8px; }
+#msg { color: var(--fire); font-size: 12.5px; }
+#msg:empty { display: none; }
+#foot { color: var(--muted); font-size: 11px; line-height: 1.5; }
+#foot a { color: inherit; }
+
+/* ECU window: a metal case */
+#winEcu { background: linear-gradient(180deg, rgba(43,49,59,.93), rgba(29,33,41,.93) 30%, rgba(24,27,34,.93)); border-color: #3b4350; }
+#winEcu .winbar { background: repeating-linear-gradient(90deg, rgba(65,73,87,.55) 0 5px, rgba(28,32,39,.2) 5px 9px); border-bottom-color: #12151a; }
+#winEcu .winbar b, #winEcu .winbar span { background: #1d2129; padding: 1px 6px; border-radius: 4px; }
+#winEcu .winbody { gap: 12px; }
+.lcd { background: var(--lcd-bg); border: 1px solid #2d3b21; border-radius: 6px; padding: 10px 12px; font-family: var(--mono); color: var(--lcd);
+  text-shadow: 0 0 6px rgba(185,242,110,.3); display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+.lcd div span { display: block; font-size: 10px; letter-spacing: .12em; opacity: .7; }
+.lcd div b { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lamps { display: flex; gap: 14px; font-family: var(--display); font-size: 11.5px; letter-spacing: .1em; color: var(--muted); }
+.lamps span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #343b46; vertical-align: -1px; }
+.lamps span.on { color: var(--text); } .lamps #lampOver.on::before { background: var(--fire); box-shadow: 0 0 8px var(--fire); }
+.lamps #lampPop.on::before { background: var(--exhaust); box-shadow: 0 0 10px var(--exhaust); }
+.heat { font-size: 11.5px; color: var(--muted); display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
+.heat i { display: block; height: 5px; border-radius: 3px; background: #2a303a; overflow: hidden; }
+.heat i::after { content: ""; display: block; height: 100%; width: var(--w, 0%); background: linear-gradient(90deg, var(--fire), var(--exhaust)); }
+#winEcu h2 { font-family: var(--display); font-size: 12px; letter-spacing: .14em; color: var(--muted); font-weight: 600; }
+#maps { display: grid; gap: 7px; }
+.map { text-align: left; border: 1px solid #39414e; background: #1a1e26; border-radius: 8px; padding: 8px 10px; display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; align-items: center; }
+.map:hover { border-color: var(--muted); }
+.map .slot { grid-row: 1 / 3; font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid #39414e; border-radius: 4px; padding: 6px 5px; line-height: 1; }
+.map b { font-weight: 600; } .map small { color: var(--muted); font-size: 12px; }
+.map[aria-checked="true"] { border-color: var(--c); background: color-mix(in srgb, var(--c) 13%, #1a1e26); }
+.map[aria-checked="true"] .slot { color: #0b0d10; background: var(--c); border-color: var(--c); }
+/* car link */
+#carLive[hidden], #carTools[hidden], #carLogBox[hidden], #carNoBt[hidden], #carTools [hidden] { display: none; }
+#carStill[aria-pressed="true"] { border-color: var(--exhaust); }
+#carLive { grid-template-columns: 1fr 1fr 1fr 1fr; padding: 8px 10px; gap: 6px 8px; }
+#carLive div b { font-size: 15px; }
+#carTools { display: flex; flex-wrap: wrap; gap: 6px; }
+#carNoBt a { color: var(--text); overflow-wrap: anywhere; }
+#carLogBox summary { font-size: 12px; color: var(--muted); cursor: pointer; padding: 4px 0; }
+#carLog { font-family: var(--mono); font-size: 10.5px; line-height: 1.45; color: var(--muted); background: #0b0e13; border: 1px solid var(--line); border-radius: 6px; padding: 8px; max-height: 190px;
+  overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+body.car #startBtn, body.car .manual { opacity: .38; pointer-events: none; }
+#mapInfo { font-family: var(--mono); font-size: 11px; line-height: 1.35; color: var(--lcd); background: var(--lcd-bg); border: 1px solid #2d3b21; border-radius: 6px; padding: 8px 10px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+#mapInfo span { opacity: .7; }
+.trim { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.conn { flex: none; height: 26px; background: #0b0d11; border: 1px solid #2c323c; border-radius: 4px; display: grid; grid-template-columns: repeat(18, 1fr); gap: 3px; padding: 5px 10px; }
+.conn i { background: linear-gradient(180deg, #d8b25a, #8f7030); border-radius: 1px; }
+
+/* narrow screens: one sheet at the bottom, tabs choose which window it shows */
+@media (max-width: 999px) {
+  .win { top: auto !important; left: 50% !important; right: auto !important; bottom: 54px; transform: translateX(-50%); width: min(calc(100% - 16px), 460px); max-height: 40% !important; display: none; }
+  .win.show { display: flex; }
+  .winbar { cursor: default; } .wmin { display: none; }
+  .win.min .winbody { display: flex; }
+  #tabs { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: min(calc(100% - 16px), 460px); }
+  #tabs button { border: 1px solid var(--line); background: rgba(19,24,34,.9); border-radius: 10px; padding: 9px 6px; font-weight: 500; }
+  #tabs button[aria-pressed="true"] { border-color: var(--exhaust); background: rgba(255,122,47,.16); }
+  #hudRpm { left: 14px; top: 10px; transform: none; text-align: left; min-width: 150px; }
+  #rpm { font-size: 34px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <main id="stage">
+    <canvas id="gl" tabindex="0" aria-label="3D 엔진. 드래그하거나 화살표 키로 돌리고, 휠이나 더하기·빼기 키로 확대합니다."></canvas>
+    <div id="noGl">이 기기에서는 3D 화면을 그릴 수 없습니다. 소리와 조작은 그대로 됩니다.</div>
+    <div class="hud" id="hudRpm">
+      <h1>COYOTE 5.0 V8</h1>
+      <div id="rpm"><span id="rpmV">0</span><small>RPM</small></div>
+      <div id="rpmBar"><div id="rpmFill"></div><div id="rpmRed"></div></div>
+      <div id="hudStat"><span id="tqV">0</span> N·m · <span id="hpV">0</span> hp · <span id="slowNote">정지</span></div>
+    </div>
+    <div class="hud" id="hudDock">
+      <div id="hudViews">
+        <button class="chip" data-zoom="0.8" aria-label="확대">+</button><button class="chip" data-zoom="1.25" aria-label="축소">−</button><button class="chip" id="fsBtn" hidden>전체화면</button>
+      </div>
+    </div>
+  </main>
+
+  <section id="winEcu" class="win" aria-label="ECU 팝콘 튜닝">
+    <header class="winbar"><b>ECU</b><span>POP MAP</span><button class="wmin" aria-label="ECU 창 접기" aria-expanded="true">–</button></header>
+    <div class="winbody">
+      <div class="lcd" aria-live="off">
+        <div><span>RPM</span><b id="eRpm">0</b></div>
+        <div><span>TPS 스로틀</span><b id="eTps">0%</b></div>
+        <div><span>MAP 흡기압</span><b id="eMap">101</b></div>
+        <div><span>IGN 점화</span><b id="eIgn">18°</b></div>
+      </div>
+      <div class="lamps"><span id="lampOver">감속 중</span><span id="lampPop">POP <b id="popCount">0</b></span></div>
+      <div class="heat"><span>배기관 온도</span><i id="heatBar"></i><span id="heatV">—</span></div>
+      <h2>팝콘 맵</h2>
+      <div id="maps" role="radiogroup" aria-label="팝콘 맵"></div>
+      <div id="mapInfo"></div>
+      <div class="trim">
+        <div class="row"><label for="popTrim">팝콘 세기</label><output id="popTrimV">100%</output></div>
+        <input type="range" id="popTrim" min="50" max="200" step="5" value="100">
+        <div class="note">감속 때 엔진으로 흘려보내는 공기·연료 양입니다.</div>
+      </div>
+      <p class="note">팝콘은 덧붙인 소리가 아닙니다. 이 맵대로 감속 때 점화를 끊거나 늦추면 타지 않은 혼합기가 배기관으로 나가고, 그 안에서 불이 붙어 생기는 압력을 엔진 계산이 그대로 소리로 냅니다.</p>
+      <div class="conn" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </section>
+
+  <section id="winSet" class="win show" aria-label="설정">
+    <header class="winbar"><b>설정</b><button class="wmin" aria-label="설정 창 접기" aria-expanded="true">–</button></header>
+    <div class="winbody">
+      <button id="startBtn" class="big">시동 걸기</button>
+      <div class="group" id="carBox">
+        <h2>차량 연결</h2>
+        <button id="carBtn" class="ghost" aria-pressed="false"><span class="dot"></span><span><span id="carBtnT">동글 연결</span><small id="carBtnS">실제 차의 회전수와 페달을 따라 소리를 냅니다</small></span></button>
+        <div id="carLive" class="lcd" hidden>
+          <div><span>차 RPM</span><b id="cRpm">0</b></div>
+          <div><span>페달</span><b id="cPed">0%</b></div>
+          <div><span>읽기/초</span><b id="cRate">0</b></div>
+          <div><span>응답 ms</span><b id="cLag">0</b></div>
+        </div>
+        <div id="carStat" class="note" role="status"></div>
+        <div id="carNoBt" class="note" hidden>이 화면에서는 블루투스를 쓸 수 없습니다. 안드로이드 폰의 크롬에서 차량용 주소를 열어 주세요: <a href="https://yjlim714-creator.github.io/virtual-exhaust/" target="_blank" rel="noopener">yjlim714-creator.github.io/virtual-exhaust</a></div>
+        <div id="carTools" hidden>
+          <button id="carAll" class="chip">목록에 동글이 없으면: 모든 기기 보기</button>
+          <button id="carStill" class="chip" aria-pressed="false" hidden>3D 멈추기</button>
+          <button id="carCopy" class="chip">연결 기록 복사</button>
+        </div>
+        <details id="carLogBox" hidden><summary>연결 기록 보기</summary><pre id="carLog" tabindex="0"></pre></details>
+      </div>
+      <div class="group">
+        <button id="cutBtn" class="ghost" aria-pressed="false"><span class="dot"></span><span>내부 보기<small>엔진 바깥쪽 반을 걷어 냅니다</small></span></button>
+        <div id="cutLegend"><span><i style="background:#4db6ff"></i>흡기</span><span><i style="background:#ffd166"></i>폭발</span><span><i style="background:#ff5a2a"></i>배기 가스</span></div>
+      </div>
+      <div class="group">
+        <h2>움직임 속도</h2>
+        <div class="seg" role="radiogroup" aria-label="움직임 속도">
+          <button class="ghost" id="spdSlow" role="radio" aria-checked="true">슬로모션</button>
+          <button class="ghost" id="spdReal" role="radio" aria-checked="false">실제 속도</button>
+        </div>
+        <div id="spdNote" class="note"></div>
+      </div>
+      <div class="group manual">
+        <h2>스로틀 밸브</h2>
+        <div class="thrRow">
+          <svg id="thrIcon" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="25" fill="#0e1218" stroke="#3a4658" stroke-width="2"/><line id="thrPlate" x1="28" y1="5" x2="28" y2="51" stroke="#d8dee8" stroke-width="4" stroke-linecap="round"/><circle cx="28" cy="28" r="3" fill="#93a0b4"/></svg>
+          <div><div id="thrV">0%</div><div id="thrNote">닫힘 (공회전)</div></div>
+        </div>
+        <input type="range" id="thr" min="0" max="100" step="1" value="0" aria-label="스로틀 밸브 열림">
+        <button id="blip" class="ghost">누르고 있으면 끝까지 열림 <kbd>Space</kbd></button>
+      </div>
+      <div class="group">
+        <h2>배기</h2>
+        <div id="exh" role="radiogroup" aria-label="배기" class="group"></div>
+      </div>
+      <div class="group">
+        <div class="row"><h2><label for="lump">고동감</label></h2><output id="lumpV">60%</output></div>
+        <input type="range" id="lump" min="0" max="100" step="5" value="60">
+        <div class="note">좌우 뱅크 소리 크기 차이입니다. 올릴수록 V8 특유의 "도로로롱" 박자가 세집니다.</div>
+      </div>
+      <div class="group manual">
+        <h2>부하</h2>
+        <div class="seg" role="radiogroup" aria-label="부하">
+          <button class="ghost" id="modeLoad" role="radio" aria-checked="true">주행 (부하)</button>
+          <button class="ghost" id="modeFree" role="radio" aria-checked="false">중립</button>
+        </div>
+        <div id="modeNote" class="note">스로틀을 연 만큼 회전수가 따라 올라가 머뭅니다.</div>
+      </div>
+      <div class="group">
+        <h2><label for="vol">음량</label></h2>
+        <input type="range" id="vol" min="0" max="100" value="70">
+      </div>
+      <p id="msg" role="status"></p>
+      <p id="foot">엔진 계산과 소리 가공은 <a href="https://github.com/ange-yaghi/engine-sim">Engine Simulator</a>(MIT, © 2022 AngeTheGreat)를 옮긴 것이고, 3D는 three.js(MIT)로 그립니다. 배기 이름은 알려진 성격을 흉내 낸 설정이며 해당 제품의 녹음이 아닙니다. 배기관 안 연소의 속도·착화 온도 같은 상수는 추정값입니다.</p>
+    </div>
+  </section>
+
+  <nav id="tabs" aria-label="창 고르기">
+    <button data-tab="set" aria-pressed="true">설정</button><button data-tab="ecu" aria-pressed="false">ECU</button><button data-tab="none" aria-pressed="false">창 숨기기</button>
+  </nav>
+</div>
+
+<script id="core">
+/*CORE*/
+</script>
+<script src="three.min.js"></script>
+<script>
+'use strict';
+const IRS = /*IRS*/;
+const $ = id => document.getElementById(id);
+const EXH = exhaustPresets(), MAPS = popMaps();
+const EXH_UI = {
+  stock: ['순정', 'H파이프 + 큰 머플러. 조용하고 낮은 소리'],
+  borla: ['볼라 어택', 'X파이프 + 직관형 머플러. 크고 거친 소리'],
+  corsa: ['코르사 익스트림', 'X파이프 + 공명 상쇄 머플러. 깊고 깨끗한 소리']
+};
+const MAP_UI = [
+  ['순정', '감속 때 팝콘 없음', '#8fd19e'],
+  ['팝 엔 뱅', '파방, 파바바박. 몇 발씩 끊어서', '#ffd166'],
+  ['팝콘 튜닝', '타다다닥. 촘촘하게 이어짐', '#ff9a3c'],
+  ['대포 팝콘', '빵! 빠 빵! 크게 몇 발', '#ff5252']
+];
+const state = { exhaust: 'borla', pop: 1, popTrim: 100, vol: 70, cut: false, mode: 1, lump: 60, real: false, tab: 'set', win: { winEcu: {}, winSet: {} } };
+try { const s = JSON.parse(localStorage.getItem('coyote-v2') || 'null'); if (s) Object.assign(state, s); } catch (e) {}
+try { const d = window.claude && window.claude.hot && window.claude.hot.data; if (d && d.exhaust) Object.assign(state, d); } catch (e) {}
+if (!EXH[state.exhaust]) state.exhaust = 'borla';
+if (!(state.pop >= 0 && state.pop <= 3)) state.pop = 1;
+if (!(state.lump >= 0 && state.lump <= 100)) state.lump = 60;
+if (!(state.popTrim >= 50 && state.popTrim <= 200)) state.popTrim = 100;
+state.real = !!state.real; delete state.borlaOld;
+if (!state.win || !state.win.winEcu || !state.win.winSet) state.win = { winEcu: {}, winSet: {} };
+if (!['set', 'ecu', 'none'].includes(state.tab)) state.tab = 'set';
+function save() { try { localStorage.setItem('coyote-v2', JSON.stringify(state)); } catch (e) {} }
+try { window.claude && window.claude.hot && window.claude.hot.snapshot(() => state); } catch (e) {}
+
+/* ---------- audio ---------- */
+let ctx = null, engNode = null, lvlNode = null, convs = [], master = null, analyser = null, host = null, lvlHost = null, useWorklet = false, running = false;
+let tele = { rpm: 0, tq: 0, map: 101325, thr: 0.006, cpu: 0, ign: false, lim: false, starter: false, adv: 18, heat: 0, over: 0, lifted: true, popCount: 0, exT: 300 }, lvlTele = { gain: 1, dyn: 1, peak: 0, over: 0 };
+let snap = null;
+const popEvents = [];
+function post(m) { if (!ctx) return; if (useWorklet) engNode.port.postMessage(m); else host.message(m); }
+function postLevel() {
+  if (!ctx) return;
+  // the volume is applied here, before the output stage's soft limit, so a loud pop can never overdrive the output
+  const pr = EXH[state.exhaust], on = state.pop > 0;
+  const m = { level: pr.level * volGain(), ref: pr.ref, hold: on ? 0.3 : 0, dynMax: on ? 1.7 : 1, duck: quiet ? 0.12 : 1 };
+  if (useWorklet) lvlNode.port.postMessage(m); else lvlHost.message(m);
+}
+const irCache = {};
+function irFloat(key) {
+  if (irCache[key]) return irCache[key];
+  const ir = IRS[key], bin = atob(ir.b64), n = bin.length / 2, out = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v > 32767) v -= 65536; out[i] = ir.vol * v / 32767; }
+  return (irCache[key] = out);
+}
+function toBuffer(src) {
+  const n = src.length, ratio = ctx.sampleRate / 44100, m = Math.max(1, Math.round(n * ratio));
+  const buf = ctx.createBuffer(1, m, ctx.sampleRate), d = buf.getChannelData(0);
+  if (ratio === 1) d.set(src);
+  else for (let i = 0; i < m; i++) { const x = i / ratio, j = Math.floor(x), f = x - j; d[i] = ((src[j] || 0) * (1 - f) + (src[j + 1] || 0) * f) / ratio; }
+  return buf;
+}
+function applyExhaust() {
+  const pr = EXH[state.exhaust];
+  post({ t: 'exhaust', xmix: pr.xmix, synth: pr.synth });
+  if (ctx) { const body = toBuffer(irFloat(pr.ir)); convs[0].buffer = body; convs[1].buffer = body; }
+  postLevel();
+}
+const WORKLET_GLUE = `
+class EngineProc extends AudioWorkletProcessor {
+  constructor(o) { super(); const p = o.processorOptions; this.h = new EngineHost(sampleRate, p.engine, p.synth); this.n = 0;
+    this.port.onmessage = e => this.h.message(e.data); }
+  process(i, o) { const c = o[0]; this.h.render(c[0], c[1], c[0].length); this.n += c[0].length;
+    if (this.n >= sampleRate / 30) { this.n = 0; const t = this.h.telemetry(); this.port.postMessage(t, t.snap ? [t.snap.buffer] : []); } return true; }
+}
+class LevelProc extends AudioWorkletProcessor {
+  constructor() { super(); this.h = new LevelHost(sampleRate); this.n = 0; this.z = new Float32Array(128); this.port.onmessage = e => this.h.message(e.data); }
+  process(i, o) { const a = i[0], c = o[0]; if (!a || !a.length) return true; const z = this.z;
+    this.h.process(a[0], a[1] || z, c[0], c[1] || c[0], c[0].length);
+    this.n += c[0].length; if (this.n >= sampleRate / 20) { this.n = 0; this.port.postMessage(this.h.telemetry()); } return true; }
+}
+registerProcessor('engine-proc', EngineProc); registerProcessor('level-proc', LevelProc);`;
+async function initAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  try { ctx = new AC({ sampleRate: 44100, latencyHint: 'interactive' }); } catch (e) { ctx = new AC(); }
+  const coreSrc = $('core').textContent;
+  try {
+    const url = URL.createObjectURL(new Blob([coreSrc + WORKLET_GLUE], { type: 'application/javascript' }));
+    await ctx.audioWorklet.addModule(url);
+    engNode = new AudioWorkletNode(ctx, 'engine-proc', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { engine: {}, synth: {} } });
+    lvlNode = new AudioWorkletNode(ctx, 'level-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'discrete' });
+    engNode.port.onmessage = e => onTele(e.data);
+    lvlNode.port.onmessage = e => { lvlTele = e.data; };
+    useWorklet = true;
+  } catch (err) {
+    // no worklet here (for example a page opened straight from a file): run the same code on the main thread
+    host = new EngineHost(ctx.sampleRate, {}, {}); lvlHost = new LevelHost(ctx.sampleRate);
+    engNode = ctx.createScriptProcessor(2048, 0, 2);
+    let acc = 0;
+    engNode.onaudioprocess = e => { const b = e.outputBuffer; host.render(b.getChannelData(0), b.getChannelData(1), b.length); acc += b.length; if (acc >= ctx.sampleRate / 30) { acc = 0; onTele(host.telemetry()); } };
+    lvlNode = ctx.createScriptProcessor(2048, 2, 2);
+    lvlNode.onaudioprocess = e => { const i = e.inputBuffer, o = e.outputBuffer; lvlHost.process(i.getChannelData(0), i.getChannelData(1), o.getChannelData(0), o.getChannelData(1), o.length); lvlTele = lvlHost.telemetry(); };
+    useWorklet = false;
+  }
+  const split = ctx.createChannelSplitter(2), merge = ctx.createChannelMerger(2);
+  engNode.connect(split);
+  for (let i = 0; i < 2; i++) { const c = ctx.createConvolver(); c.normalize = false; split.connect(c, i); c.connect(merge, 0, i); convs.push(c); }
+  merge.connect(lvlNode);
+  master = ctx.createGain(); master.gain.value = 1;
+  analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
+  lvlNode.connect(master); master.connect(analyser); analyser.connect(ctx.destination);
+  applyExhaust(); post({ t: 'pop', v: state.pop }); post({ t: 'mode', v: state.mode }); post({ t: 'lump', v: lumpRatio() }); post({ t: 'popAir', v: state.popTrim / 100 });
+}
+let quiet = true;                                             // starter turning the engine, or ignition off: output turned down
+function onTele(t) {
+  tele = t; if (t.snap) snap = t.snap; if (t.pops && t.pops.length) for (const p of t.pops) popEvents.push(p);
+  const q = t.starter || !t.ign; if (q !== quiet) { quiet = q; postLevel(); }
+}
+const volGain = () => Math.pow($('vol').value / 100, 2) * 1.4;
+const lumpRatio = () => Math.pow(0.354, state.lump / 50);     // far bank against near bank; 50% is the original program's V8
+
+/* ---------- car link: an OBD dongle over Bluetooth LE, spoken to with ELM327 commands ----------
+   The dongle is asked for the engine speed (and the pedal) over and over; each answer goes straight to the engine, which then
+   turns at the car's speed with the car's pedal. Everything that happens is written to a record the driver can copy and send. */
+const CAR = { on: false, busy: false, dev: null, hooked: null, rx: null, tx: null, wnr: false, buf: '', waiter: null, lock: null, log: [], t0: performance.now(), gen: 0,
+  still: false, pid: '', multi: false, one: true, cal: false, min: 15, max: 70, lowRun: 0, lowMax: 0, raw: 0, rpm: 0, ped: 0, rate: 0, lag: 0, fail: 0 };
+// channels the common dongles use; a dongle with another one cannot be reached until its value is added here
+const BLE_SERVICES = [0x18f0, 0xfff0, 0xffe0, 0xffb0, 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '6e400001-b5a3-f393-e0a9-e50e24dcca9e', '49535343-fe7d-4ae5-8fa9-9fafd205e455'];
+const BLE_NAMES = ['vLinker', 'VLinker', 'VLINKER', 'Vgate', 'VGATE', 'OBD', 'IOS-Vlink', 'Android-Vlink', 'V-LINK', 'ELM'];
+const PID_LEN = { '0C': 2, '0D': 1, '04': 1, '11': 1, '45': 1, '49': 1, '5A': 1 };
+const PID_NAME = { '49': '가속 페달 위치', '5A': '가속 페달 위치(상대)', '11': '스로틀 위치', '45': '스로틀 위치(상대)', '04': '엔진 부하' };
+// shown up front where Bluetooth is known to be shut off (a page inside a frame without permission); pressing the button always tries anyway
+let BT_SHUT = !navigator.bluetooth;
+try { const fp = document.featurePolicy; if (fp && fp.features().includes('bluetooth') && !fp.allowsFeature('bluetooth')) BT_SHUT = true; } catch (e) {}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hex2 = v => (v < 16 ? '0' : '') + v.toString(16).toUpperCase();
+const shortId = u => (/^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/.exec(u) || [0, u.slice(0, 8)])[1];
+function carStat(t) { $('carStat').textContent = t || ''; }
+function carLog(t) {
+  CAR.log.push(((performance.now() - CAR.t0) / 1000).toFixed(1) + 's ' + t);
+  if (CAR.log.length > 500) CAR.log.splice(60, 1);             // the set-up lines at the top stay
+  $('carLog').textContent = CAR.log.slice(-70).join('\n'); $('carLog').scrollTop = 1e6;
+}
+function carUI() {
+  document.body.classList.toggle('car', CAR.on);
+  for (const el of document.querySelectorAll('.manual')) el.inert = CAR.on;
+  $('startBtn').disabled = CAR.on;
+  $('carBtn').setAttribute('aria-pressed', CAR.on);
+  $('carBtnT').textContent = CAR.on ? '연결 끊기' : CAR.busy ? '연결 중… (누르면 취소)' : '동글 연결';
+  $('carBtnS').textContent = CAR.on ? '지금은 차의 회전수와 페달이 엔진을 움직입니다' : '실제 차의 회전수와 페달을 따라 소리를 냅니다';
+  $('carLive').hidden = !CAR.on; $('carAll').hidden = CAR.on; $('carStill').hidden = !CAR.on;
+  $('carStill').setAttribute('aria-pressed', CAR.still); $('carStill').textContent = CAR.still ? '3D 다시 켜기' : '3D 멈추기 (읽기가 느릴 때)';
+}
+function carShow() {
+  $('cRpm').textContent = Math.round(CAR.rpm); $('cPed').textContent = CAR.pid ? Math.round(CAR.ped * 100) + '%' : '—';
+  $('cRate').textContent = CAR.rate.toFixed(CAR.rate < 10 ? 1 : 0); $('cLag').textContent = Math.round(CAR.lag);
+}
+function carRx(e) {
+  const v = e.target.value; let t = '';
+  for (let i = 0; i < v.byteLength; i++) t += String.fromCharCode(v.getUint8(i));
+  CAR.buf += t;
+  const k = CAR.buf.indexOf('>');                               // the dongle ends every answer with this sign
+  if (k >= 0) { const r = CAR.buf.slice(0, k); CAR.buf = CAR.buf.slice(k + 1); const w = CAR.waiter; if (w) { CAR.waiter = null; w(r); } }
+}
+function carCmd(cmd, ms) {                                      // one command → the lines of its answer, spaces removed
+  return new Promise((res, rej) => {
+    CAR.buf = '';
+    const to = setTimeout(() => { CAR.waiter = null; rej(new Error('응답 없음 (' + cmd + ')')); }, ms || 1000);
+    CAR.waiter = r => { clearTimeout(to); res(r.replace(/[ \t\0]/g, '').toUpperCase().split(/[\r\n]+/).filter(Boolean)); };
+    const data = new TextEncoder().encode(cmd + '\r'), tx = CAR.tx;
+    let w;
+    try { w = CAR.wnr ? tx.writeValueWithoutResponse(data) : tx.writeValueWithResponse ? tx.writeValueWithResponse(data) : tx.writeValue(data); } catch (e) { w = Promise.reject(e); }
+    w.catch(e => { clearTimeout(to); CAR.waiter = null; rej(e); });
+  });
+}
+function carParse(lines) {                                      // answer to a reading request → Map of item → value
+  const out = new Map();
+  for (const l of lines) {
+    if (!l.startsWith('41')) continue;
+    let i = 2;
+    while (i + 2 <= l.length) {
+      const pid = l.substr(i, 2), n = PID_LEN[pid];
+      if (!n || i + 2 + 2 * n > l.length) break;
+      if (!out.has(pid)) out.set(pid, parseInt(l.substr(i + 2, 2 * n), 16));
+      i += 2 + 2 * n;
+    }
+  }
+  return out;
+}
+function carPedal(raw) {                                        // 0..255 → 0..1 between the released value and the largest value seen
+  const pc = raw * 100 / 255;
+  if (!CAR.cal) { CAR.cal = true; CAR.min = pc < 40 ? pc : 15; CAR.max = CAR.min + 55; CAR.lowRun = 0; CAR.lowMax = 0; }
+  if (pc < CAR.min - 0.3 && CAR.pid !== '04') {                 // a lower released value counts once it is seen three times running
+    CAR.lowRun++; CAR.lowMax = Math.max(CAR.lowMax, pc);
+    if (CAR.lowRun >= 3) { CAR.min = CAR.lowMax; CAR.lowRun = 0; CAR.lowMax = 0; }
+  } else { CAR.lowRun = 0; CAR.lowMax = 0; }
+  if (pc > CAR.max) CAR.max = pc;
+  const dead = 1.2;
+  return Math.min(1, Math.max(0, (pc - CAR.min - dead) / (CAR.max - CAR.min - dead)));
+}
+async function carOpen(dev) {                                   // find the pair of channels that answers commands
+  const gatt = await dev.gatt.connect(), svcs = await gatt.getPrimaryServices(), cands = [];
+  for (const sv of svcs) {
+    let chars = []; try { chars = await sv.getCharacteristics(); } catch (e) {}
+    let rx = null, tx = null;
+    for (const c of chars) {
+      const p = c.properties;
+      if (!rx && (p.notify || p.indicate)) rx = c;
+      if (!tx && (p.writeWithoutResponse || p.write)) tx = c;
+    }
+    carLog('채널 묶음 ' + shortId(sv.uuid) + ': ' + chars.map(c => shortId(c.uuid) + '[' + ['notify', 'indicate', 'write', 'writeWithoutResponse'].filter(k => c.properties[k]).map(k => k[0] + (k.length > 6 ? k[5] : '')).join('') + ']').join(' '));
+    if (rx && tx) cands.push({ rx, tx });
+  }
+  if (!cands.length) throw new Error('동글의 통신 채널을 찾지 못했습니다');
+  for (const c of cands) {
+    if (CAR.rx) { try { CAR.rx.removeEventListener('characteristicvaluechanged', carRx); } catch (e) {} }
+    CAR.rx = c.rx; CAR.tx = c.tx; CAR.wnr = !!c.tx.properties.writeWithoutResponse && !!c.tx.writeValueWithoutResponse;
+    c.rx.addEventListener('characteristicvaluechanged', carRx);
+    await c.rx.startNotifications();
+    try { const r = await carCmd('ATI', 2500); carLog('ATI → ' + r.join(' | ') + '  (채널 ' + shortId(c.tx.uuid) + ')'); return; }
+    catch (e) { carLog('채널 ' + shortId(c.tx.uuid) + ': ' + e.message); try { await c.rx.stopNotifications(); } catch (x) {} }
+  }
+  throw new Error('동글이 명령에 답하지 않습니다');
+}
+async function carSetup() {
+  await carCmd('ATZ', 4000).then(r => carLog('ATZ → ' + r.join(' | ')), e => carLog('ATZ: ' + e.message));
+  for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATAT2', 'ATSP0']) carLog(c + ' → ' + (await carCmd(c, 1500).catch(e => [e.message])).join(' | '));
+  await carCmd('ATRV', 1500).then(r => carLog('배터리 전압 ' + r.join(' ')), () => {});
+  carStat('차의 응답을 기다리는 중입니다. 시동이 걸려 있거나 키가 ON이어야 합니다.');
+  let r = [];
+  for (let i = 0; i < 2 && !r.some(l => l.startsWith('4100')); i++) { r = await carCmd('0100', 15000); carLog('0100 → ' + r.join(' | ')); }
+  if (!r.some(l => l.startsWith('4100'))) throw new Error('차가 응답하지 않습니다. 시동을 걸거나 키를 ON으로 둔 뒤 다시 연결하세요');
+  await carCmd('ATDPN', 1500).then(a => carLog('통신 방식 ' + a.join(' ')), () => {});
+  const sup = new Set();
+  const bits = (lines, base) => { for (const l of lines) { const m = new RegExp('^41' + hex2(base) + '([0-9A-F]{8})').exec(l); if (m) { const v = parseInt(m[1], 16); for (let i = 0; i < 32; i++) if (Math.floor(v / 2 ** (31 - i)) % 2) sup.add(base + i + 1); } } };
+  bits(r, 0);
+  if (sup.has(0x20)) bits(await carCmd('0120', 3000).catch(() => []), 0x20);
+  if (sup.has(0x40)) bits(await carCmd('0140', 3000).catch(() => []), 0x40);
+  carLog('읽을 수 있는 항목: ' + [...sup].sort((a, b) => a - b).map(hex2).join(' '));
+  const pid = [0x49, 0x5A, 0x11, 0x45, 0x04].find(p => sup.has(p));
+  CAR.pid = pid ? hex2(pid) : ''; CAR.cal = false; CAR.ped = 0;
+  // two things make reading faster: "answer as soon as one reply has come" (the trailing 1), and both values in one request
+  CAR.one = true; CAR.multi = false;
+  let t = await carCmd('010C1', 1500).catch(() => []);
+  if (!carParse(t).has('0C')) { CAR.one = false; carLog('빠른 응답 방식 안 됨 (' + t.join(' | ') + ')'); t = await carCmd('010C', 1500).catch(e => [e.message]); }
+  carLog('회전수 → ' + t.join(' | '));
+  if (!carParse(t).has('0C')) throw new Error('차에서 회전수를 읽지 못했습니다');
+  if (CAR.pid) {
+    const q = await carCmd('010C' + CAR.pid + (CAR.one ? '1' : ''), 1500).catch(e => [e.message]), m = carParse(q);
+    CAR.multi = m.has('0C') && m.has(CAR.pid);
+    carLog('페달 값: ' + PID_NAME[CAR.pid] + ' (' + CAR.pid + ') · 한 번에 두 값 읽기 ' + (CAR.multi ? '됨' : '안 됨') + ' (' + q.join(' | ') + ')');
+  } else carLog('페달·스로틀 항목이 없습니다. 회전수만 따라갑니다');
+}
+async function carLoop(gen) {
+  let cnt = 0, lagSum = 0, t1 = performance.now(), t5 = t1, n5 = 0, lag5 = 0, lo = 1e9, hi = 0, errs = 0, k = 0;
+  const live = () => CAR.on && gen === CAR.gen;
+  while (live()) {
+    const tA = performance.now();
+    try {
+      const ped = CAR.pid && !CAR.multi && k++ % 3 === 2;      // without the two-in-one request: two speed readings, then one pedal reading
+      const r = await carCmd('01' + (CAR.multi ? '0C' + CAR.pid : ped ? CAR.pid : '0C') + (CAR.one ? '1' : ''), 700);
+      if (!live()) break;
+      const m = carParse(r), now = performance.now(), msg = { t: 'car' };
+      if (m.has('0C')) { CAR.rpm = m.get('0C') / 4; msg.rpm = CAR.rpm; cnt++; n5++; lagSum += now - tA; lag5 += now - tA; if (CAR.rpm < lo) lo = CAR.rpm; if (CAR.rpm > hi) hi = CAR.rpm; }
+      if (CAR.pid && m.has(CAR.pid)) { CAR.raw = m.get(CAR.pid); CAR.ped = carPedal(CAR.raw); msg.pedal = CAR.ped; }
+      if (msg.rpm !== undefined || msg.pedal !== undefined) {
+        post(msg);
+        if (CAR.fail >= 3) { carStat('연결됨. 차의 회전수와 페달을 따라 소리를 냅니다.'); carLog('읽기가 다시 됩니다'); }
+        CAR.fail = 0;
+      } else {
+        CAR.fail++; errs++;
+        if (CAR.fail === 3) { post({ t: 'car', rpm: 0, pedal: 0 }); CAR.rpm = 0; carStat('차가 답하지 않습니다(키 OFF일 수 있습니다). 답이 돌아오면 이어집니다.'); carLog('답 없음: ' + r.join(' | ')); }
+        if (CAR.fail >= 3) await sleep(500);
+      }
+    } catch (e) {
+      if (!live()) break;
+      CAR.fail++; errs++;
+      if (CAR.fail === 3) { post({ t: 'car', rpm: 0, pedal: 0 }); CAR.rpm = 0; carStat('동글이 답하지 않습니다. 답이 돌아오면 이어집니다.'); carLog('읽기 실패: ' + (e && e.message || e)); }
+      if (!CAR.dev.gatt.connected) break;                       // the disconnect handler takes over
+      if (CAR.fail >= 3) await sleep(300);
+    }
+    const now = performance.now();
+    if (now - t1 >= 1000) { CAR.rate = cnt * 1000 / (now - t1); CAR.lag = cnt ? lagSum / cnt : 0; cnt = 0; lagSum = 0; t1 = now; carShow(); }
+    if (now - t5 >= 5000) {
+      carLog('읽기 초당 ' + (n5 * 1000 / (now - t5)).toFixed(1) + '회 · 응답 ' + (n5 ? Math.round(lag5 / n5) : 0) + 'ms · rpm ' + (n5 ? Math.round(lo) + '~' + Math.round(hi) : '—') +
+        (CAR.pid ? ' · 페달 값 ' + (CAR.raw * 100 / 255).toFixed(1) + ' (뗀 값 ' + CAR.min.toFixed(1) + ', 최대 ' + CAR.max.toFixed(1) + ') → ' + Math.round(CAR.ped * 100) + '%' : '') +
+        ' · 실패 ' + errs + ' · 계산 부하 ' + Math.round(tele.cpu * 100) + '%' + (CAR.still ? ' · 3D 멈춤' : ' · 화면 ' + Math.round(fpsShown) + '장/초'));
+      t5 = now; n5 = 0; lag5 = 0; lo = 1e9; hi = 0; errs = 0;
+    }
+  }
+}
+async function carLost() {                                      // the dongle dropped the link: try to get it back a few times
+  if (!CAR.on) return;
+  const gen = ++CAR.gen;
+  post({ t: 'car', rpm: 0, pedal: 0 }); CAR.rpm = 0; carShow(); carLog('연결이 끊어졌습니다');
+  for (let i = 1; i <= 5; i++) {
+    carStat('동글과 연결이 끊어져 다시 연결하는 중입니다 (' + i + '/5)');
+    await sleep(1500);
+    if (!CAR.on || gen !== CAR.gen) return;
+    try {
+      await carOpen(CAR.dev); await carSetup();
+      if (!CAR.on || gen !== CAR.gen) return;
+      CAR.fail = 0; carStat('다시 연결됨. 차의 회전수와 페달을 따라 소리를 냅니다.'); carLog('다시 연결됨');
+      carLoop(gen); return;
+    } catch (e) { carLog('다시 연결 실패 ' + i + ': ' + (e && e.message || e)); }
+  }
+  if (CAR.on && gen === CAR.gen) carStop('동글과 연결이 끊어졌습니다. 동글의 전원을 확인하고 다시 연결하세요.');
+}
+function carStop(msg) {
+  const was = CAR.on || CAR.busy;
+  CAR.on = false; CAR.busy = false; CAR.gen++;
+  post({ t: 'car', off: true });
+  try { if (CAR.dev && CAR.dev.gatt.connected) CAR.dev.gatt.disconnect(); } catch (e) {}
+  try { if (CAR.lock) CAR.lock.release(); } catch (e) {}
+  CAR.lock = null;
+  carUI(); carStat(msg || (was ? '연결을 끊었습니다.' : ''));
+  if (was) carLog(msg || '연결을 끊었습니다');
+}
+async function carConnect(all) {
+  if (CAR.on || CAR.busy) return;
+  if (!navigator.bluetooth) { $('carNoBt').hidden = false; return; }
+  CAR.busy = true; const gen = ++CAR.gen; CAR.t0 = performance.now(); CAR.log = [];
+  $('carLogBox').hidden = false; $('carTools').hidden = false; carUI();
+  carLog(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC · ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, ''));
+  const gone = () => !CAR.busy || gen !== CAR.gen;              // the driver pressed cancel meanwhile
+  try {
+    carStat('목록에서 동글을 고르세요.');
+    const dev = await navigator.bluetooth.requestDevice(all ? { acceptAllDevices: true, optionalServices: BLE_SERVICES }
+      : { filters: BLE_NAMES.map(n => ({ namePrefix: n })).concat([{ services: [0x18f0] }]), optionalServices: BLE_SERVICES });
+    if (gone()) return;
+    CAR.dev = dev; $('carNoBt').hidden = true; carLog('고른 기기: ' + (dev.name || '(이름 없음)'));
+    if (!ctx) await initAudio();
+    if (ctx.state !== 'running') await ctx.resume();
+    if (running) { running = false; post({ t: 'stop' }); $('startBtn').textContent = '시동 걸기'; $('startBtn').classList.remove('on'); }
+    carStat('동글에 연결하는 중입니다.');
+    await carOpen(dev);
+    if (gone()) return;
+    if (CAR.hooked !== dev) { CAR.hooked = dev; dev.addEventListener('gattserverdisconnected', carLost); }
+    carStat('동글을 준비하는 중입니다.');
+    await carSetup();
+    if (gone()) return;
+    CAR.busy = false; CAR.on = true; CAR.fail = 0; CAR.rate = 0; CAR.lag = 0;
+    post({ t: 'car', rpm: 0, pedal: 0 });
+    try { CAR.lock = await navigator.wakeLock.request('screen'); } catch (e) {}
+    carUI(); carShow(); carStat('연결됨. 차의 회전수와 페달을 따라 소리를 냅니다.');
+    carLog('연결 완료 · 소리 ' + ctx.sampleRate + 'Hz · 출력 지연 ' + Math.round(((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000) + 'ms · ' + (useWorklet ? '오디오 스레드' : '메인 스레드'));
+    carLoop(gen);
+  } catch (e) {
+    if (gone()) return;
+    const name = e && e.name, text = e && e.message || String(e);
+    if (name === 'SecurityError') { carStop(''); $('carNoBt').hidden = false; return; }
+    carLog('오류: ' + (name || '') + ' ' + text);
+    carStop(name === 'NotFoundError' ? (all ? '기기를 고르지 않았습니다.' : '기기를 고르지 않았습니다. 목록에 동글이 없었다면 아래 "모든 기기 보기"로 찾아보세요.') : '연결 실패: ' + text);
+  }
+}
+$('carBtn').onclick = () => { if (CAR.on || CAR.busy) carStop(); else carConnect(false); };
+$('carAll').onclick = () => { if (CAR.on || CAR.busy) carStop(); carConnect(true); };
+$('carStill').onclick = () => { CAR.still = !CAR.still; carUI(); };
+$('carCopy').onclick = async () => {
+  const text = CAR.log.join('\n');
+  try { await navigator.clipboard.writeText(text); carStat('연결 기록을 복사했습니다. 대화창에 붙여 넣어 보내 주세요.'); }
+  catch (e) {
+    $('carLogBox').open = true; $('carLog').textContent = text;
+    const r = document.createRange(); r.selectNodeContents($('carLog')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    carStat('자동 복사가 막혀 있습니다. 아래 기록을 길게 눌러 복사하세요.');
+  }
+};
+document.addEventListener('visibilitychange', () => { if (CAR.on && !document.hidden && navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { CAR.lock = l; }, () => {}); });
+if (BT_SHUT) $('carNoBt').hidden = false;
+
+/* ---------- controls ---------- */
+let hold = false;
+const thrPos = () => (hold ? 1 : $('thr').value / 100);       // slider position; the valve opens with its square
+function setThrottle() {
+  if (CAR.on) return;
+  const p = thrPos(), open = p * p;
+  $('thrV').textContent = Math.round(open * 100) + '%';
+  $('thrNote').textContent = open === 0 ? '닫힘 (공회전)' : open >= 0.995 ? '끝까지 열림' : '열림';
+  $('thrPlate').setAttribute('transform', 'rotate(' + (open * 90).toFixed(1) + ' 28 28)');
+  post({ t: 'pedal', v: p });
+}
+$('startBtn').onclick = async () => {
+  if (CAR.on || CAR.busy) return;
+  try {
+    if (!ctx) await initAudio();
+    if (ctx.state !== 'running') await ctx.resume();
+    running = !running;
+    post({ t: running ? 'start' : 'stop' }); setThrottle();
+    $('startBtn').textContent = running ? '시동 끄기' : '시동 걸기';
+    $('startBtn').classList.toggle('on', running);
+    $('msg').textContent = '';
+  } catch (e) { $('msg').textContent = '소리를 시작하지 못했습니다: ' + e.message; }
+};
+const bb = $('blip');
+const down = () => { hold = true; bb.classList.add('down'); setThrottle(); };
+const up = () => { if (!hold) return; hold = false; bb.classList.remove('down'); setThrottle(); };
+bb.addEventListener('pointerdown', e => { e.preventDefault(); try { bb.setPointerCapture(e.pointerId); } catch (x) {} down(); });
+bb.addEventListener('pointerup', up); bb.addEventListener('pointercancel', up); bb.addEventListener('lostpointercapture', up);
+bb.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) down(); });
+bb.addEventListener('keyup', e => { if (e.key === 'Enter') up(); });
+window.addEventListener('keydown', e => { if (e.code === 'Space' && !(e.target && e.target.tagName === 'BUTTON' && e.target !== bb)) { e.preventDefault(); if (!e.repeat) down(); } });
+window.addEventListener('keyup', e => { if (e.code === 'Space') { e.preventDefault(); up(); } });
+window.addEventListener('blur', up);
+$('thr').oninput = setThrottle;
+$('vol').value = state.vol;
+$('vol').oninput = () => { state.vol = +$('vol').value; postLevel(); save(); };
+$('popTrim').value = state.popTrim;
+$('popTrim').oninput = () => { state.popTrim = +$('popTrim').value; $('popTrimV').textContent = state.popTrim + '%'; post({ t: 'popAir', v: state.popTrim / 100 }); save(); };
+$('popTrimV').textContent = state.popTrim + '%';
+$('lump').value = state.lump; $('lumpV').textContent = state.lump + '%';
+$('lump').oninput = () => { state.lump = +$('lump').value; $('lumpV').textContent = state.lump + '%'; post({ t: 'lump', v: lumpRatio() }); save(); };
+function setMode(m) {
+  state.mode = m; $('modeLoad').setAttribute('aria-checked', m === 1); $('modeFree').setAttribute('aria-checked', m === 0);
+  $('modeNote').textContent = m === 1 ? '스로틀을 연 만큼 회전수가 따라 올라가 머뭅니다.' : '부하가 없어 조금만 열어도 회전수가 끝까지 오릅니다.';
+  post({ t: 'mode', v: m }); save();
+}
+$('modeLoad').onclick = () => setMode(1); $('modeFree').onclick = () => setMode(0);
+function setExhaust(k) {
+  state.exhaust = k;
+  for (const b of $('exh').children) b.setAttribute('aria-checked', b.dataset.k === k);
+  applyExhaust(); if (view) view.setExhaust(k); save();
+}
+function setPop(s) {
+  state.pop = s;
+  for (const b of $('maps').children) b.setAttribute('aria-checked', +b.dataset.s === s);
+  // what this map tells the engine to do after the pedal is released (the same numbers the calculation uses)
+  const M = MAPS[s], pc = x => Math.round(x * 100) + '%', row = (a, b) => '<span>' + a + '</span><b>' + b + '</b>';
+  $('mapInfo').innerHTML = !M ? row('감속 연료', '평소대로') + row('감속 점화', '평소대로') + row('배기관 연소', '없음')
+    : M.kind === 3 ? row('스로틀', '감속 때 ' + (Math.asin(M.air) * 2 / Math.PI * 100).toFixed(1) + '% 안팎 열어 둠') + row('① 식히기', '연료 끊고 공기만 ' + M.purge + '초') + row('② 채우기', '점화 끊고 ' + M.acc[0] + '~' + M.acc[1] + '초') + row('③ 터뜨림', '상사점 뒤 ' + M.ret + '° 점화') + row('작동', M.rpmLo.toLocaleString() + ' rpm 위, ' + M.dur + '초')
+    : row('스로틀', '감속 때 ' + (Math.asin(M.air) * 2 / Math.PI * 100).toFixed(1) + '% 안팎 열어 둠') + row('점화 끊음', '사이클의 ' + pc(M.cut)) + row('늦은 점화', pc(M.late) + ' · 상사점 뒤 ' + M.ret + '~' + (M.ret + M.retJ) + '°') + row('연료 끊음', pc(M.lean)) + row('작동', M.rpmLo.toLocaleString() + ' rpm 위, ' + M.dur + '초');
+  post({ t: 'pop', v: s }); postLevel(); save();
+}
+function setCut(on) {
+  state.cut = on; $('cutBtn').setAttribute('aria-pressed', on); $('cutLegend').classList.toggle('on', on); save(); layout();
+}
+$('cutBtn').onclick = () => setCut(!state.cut);
+function setReal(on) {
+  state.real = on; $('spdSlow').setAttribute('aria-checked', !on); $('spdReal').setAttribute('aria-checked', on);
+  $('spdNote').textContent = on ? '실제 회전수 그대로 움직입니다. 화면은 1초에 60장쯤이라 그 사이의 움직임은 잔상으로 겹쳐 그립니다.' : '빠를수록 더 많이 늦춰서 행정 하나하나가 보이게 합니다.';
+  save();
+}
+$('spdSlow').onclick = () => setReal(false); $('spdReal').onclick = () => setReal(true);
+for (const k of Object.keys(EXH_UI)) {
+  const b = document.createElement('button'); b.className = 'ghost'; b.id = 'exh-' + k; b.dataset.k = k; b.setAttribute('role', 'radio');
+  b.innerHTML = '<span class="dot"></span><span>' + EXH_UI[k][0] + '<small>' + EXH_UI[k][1] + '</small></span>';
+  b.onclick = () => setExhaust(k); $('exh').appendChild(b);
+}
+MAP_UI.forEach((u, s) => {
+  const b = document.createElement('button'); b.className = 'map'; b.id = 'map-' + s; b.dataset.s = s; b.setAttribute('role', 'radio'); b.style.setProperty('--c', u[2]);
+  b.innerHTML = '<span class="slot">MAP ' + s + '</span><b>' + u[0] + '</b><small>' + u[1] + '</small>';
+  b.onclick = () => setPop(s); $('maps').appendChild(b);
+});
+
+/* ---------- windows inside the space ---------- */
+let freeRect = { x0: 0, y0: 0, x1: window.innerWidth, y1: window.innerHeight };
+const wins = [$('winEcu'), $('winSet')], narrow = () => window.innerWidth < 1000;
+function layout() {
+  const W = window.innerWidth, H = window.innerHeight;
+  let x0 = 0, x1 = W, y0 = 100, y1 = H - 58, fb = 0;
+  if (narrow()) {
+    $('winSet').classList.toggle('show', state.tab === 'set'); $('winEcu').classList.toggle('show', state.tab === 'ecu');
+    for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === state.tab);
+    const el = state.tab === 'set' ? $('winSet') : state.tab === 'ecu' ? $('winEcu') : null;
+    fb = 54 + (el ? el.getBoundingClientRect().height + 6 : 0);
+    y0 = 84; y1 = H - fb - 48;
+  } else {
+    for (const w of wins) {
+      const st = state.win[w.id];
+      if (st.x != null) { const r = w.getBoundingClientRect(); st.x = Math.max(4, Math.min(W - r.width - 4, st.x)); st.y = Math.max(4, Math.min(H - 48, st.y)); w.style.left = st.x + 'px'; w.style.top = st.y + 'px'; w.style.right = 'auto'; }
+      w.style.maxHeight = 'calc(100% - ' + ((st.y != null ? st.y : 14) + 14) + 'px)';
+      if (w.classList.contains('min')) continue;
+      const r = w.getBoundingClientRect();
+      if ((r.left + r.right) / 2 < W / 2) x0 = Math.max(x0, r.right); else x1 = Math.min(x1, r.left);
+    }
+    if (x1 - x0 < W * 0.3) { x0 = 0; x1 = W; }
+  }
+  document.documentElement.style.setProperty('--free-bottom', fb + 'px');
+  freeRect = { x0, x1, y0, y1: Math.max(y0 + 120, y1) };
+}
+for (const w of wins) {
+  const bar = w.querySelector('.winbar'), btn = w.querySelector('.wmin'), st = state.win[w.id];
+  const fold = on => { st.min = on; w.classList.toggle('min', on); btn.textContent = on ? '+' : '–'; btn.setAttribute('aria-expanded', !on); };
+  fold(!!st.min);
+  btn.onclick = () => { fold(!st.min); save(); layout(); };
+  let grab = null;
+  bar.addEventListener('pointerdown', e => {
+    if (narrow() || e.target.closest('button')) return;
+    const r = w.getBoundingClientRect(); grab = [e.clientX - r.left, e.clientY - r.top];
+    try { bar.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  bar.addEventListener('pointermove', e => { if (!grab) return; st.x = e.clientX - grab[0]; st.y = e.clientY - grab[1]; layout(); });
+  const drop = () => { if (grab) { grab = null; save(); } };
+  bar.addEventListener('pointerup', drop); bar.addEventListener('pointercancel', drop);
+}
+for (const b of $('tabs').children) b.onclick = () => { state.tab = b.dataset.tab; save(); layout(); };
+window.addEventListener('resize', layout);
+if (document.fullscreenEnabled) {
+  const fsb = $('fsBtn'); fsb.hidden = false;
+  fsb.onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
+  document.addEventListener('fullscreenchange', () => { fsb.textContent = document.fullscreenElement ? '전체화면 끝' : '전체화면'; });
+}
+
+/* ---------- 3D view ---------- */
+const viz = new EngineSim({});                    // same numbers as the sounding engine: geometry, valve lift, firing angles
+let kick = 0, popLampT = 0, popShown = 0, view = null;
+
+function buildView() {
+  const T = window.THREE, canvas = $('gl');
+  if (!T) return null;
+  let renderer;
+  try { renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true }); } catch (e) { return null; }
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.localClippingEnabled = true;
+  const scene = new T.Scene(); scene.fog = new T.Fog(0x0a0d12, 4, 11);
+  const camera = new T.PerspectiveCamera(36, 1, 0.05, 50);
+  scene.add(new T.HemisphereLight(0xd6e4ff, 0x20242c, 0.55));
+  try {
+    const pm = new T.PMREMGenerator(renderer), es = new T.Scene();
+    es.add(new T.Mesh(new T.BoxGeometry(10, 10, 10), new T.MeshBasicMaterial({ color: 0x10151d, side: T.BackSide })));
+    const panel = (w, h, x, y, z, c, k) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(k), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m); };
+    panel(6, 6, 0, 4.9, 0, 0xffffff, 1.7); panel(3, 6, 4.9, 1, -1, 0xcfe2ff, 1.3); panel(3, 5, -4.9, 0.5, 2, 0xffc9a0, 0.8);
+    panel(8, 1.2, 0, 0.2, -4.9, 0xffffff, 0.9); panel(8, 1.2, 0, 0.2, 4.9, 0x9fc4ff, 0.8);
+    scene.environment = pm.fromScene(es, 0.03).texture; pm.dispose();
+  } catch (e) {}
+  const key = new T.DirectionalLight(0xffffff, 0.75); key.position.set(2.5, 3.2, -2.2); scene.add(key);
+  const rim = new T.DirectionalLight(0x86b8ff, 0.5); rim.position.set(-3, 1.2, 2.6); scene.add(rim);
+  const warm = new T.DirectionalLight(0xffa066, 0.22); warm.position.set(0.5, -2, 1); scene.add(warm);
+
+  // the space around the engine: a faint floor grid, a glow under the engine, drifting specks
+  const grid = new T.GridHelper(16, 64, 0x33506f, 0x1a2636); grid.position.y = -0.78; scene.add(grid);
+  const tex = (size, draw) => { const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size); return new T.CanvasTexture(c); };
+  const glowTex = tex(64, (g, s) => { const r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, s, s); });
+  const ringTex = tex(128, (g, s) => { for (const [w, a] of [[16, 0.12], [10, 0.25], [5, 0.9]]) { g.strokeStyle = 'rgba(255,255,255,' + a + ')'; g.lineWidth = w; g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 14, 0, 7); g.stroke(); } });
+  const pad = new T.Mesh(new T.CircleGeometry(1.5, 48), new T.MeshBasicMaterial({ map: glowTex, color: 0x2f6fb0, transparent: true, opacity: 0.35, depthWrite: false }));
+  pad.rotation.x = -Math.PI / 2; pad.position.set(0, -0.775, 0.3); scene.add(pad);
+  { const n = 260, pos = new Float32Array(n * 3); let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < n; i++) { pos[3 * i] = (rnd() - 0.5) * 9; pos[3 * i + 1] = rnd() * 3.4 - 0.7; pos[3 * i + 2] = (rnd() - 0.5) * 9; }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3));
+    scene.add(new T.Points(g, new T.PointsMaterial({ color: 0x8fb0dc, map: glowTex, size: 0.03, transparent: true, opacity: 0.55, depthWrite: false }))); }
+
+  const eng = new T.Group(); scene.add(eng);
+  const V = (x, y, z) => new T.Vector3(x, y, z);
+  const C45 = Math.SQRT1_2, P = viz.P;
+  const BORE_R = P.bore / 2, CRK = P.stroke / 2, ROD = P.rod, PIN_TOP = 0.030, CLEAR = 0.0084, DECK = CRK + ROD + PIN_TOP + CLEAR;
+  const SPACING = 0.1, STAG = 0.021, BLEN = 0.46, HEADW = 0.078, HEAD_H = 0.085, COVER_H = 0.05, Y0 = 0.07;
+  const sgn = b => (b === 0 ? 1 : -1), zoff = b => (b === 0 ? -STAG / 2 : STAG / 2), zloc = i => (i - 1.5) * SPACING;
+  // bank frame: x points out of the V, y runs up the bores, z along the crank (front of the engine is -z)
+  const toEng = (b, x, y, z) => V(sgn(b) * C45 * (y + x), C45 * (y - x), z + zoff(b));
+  const bankG = [0, 1].map(b => {
+    const g = new T.Group(); g.matrixAutoUpdate = false;
+    g.matrix.makeBasis(V(sgn(b) * C45, -C45, 0), V(sgn(b) * C45, C45, 0), V(0, 0, 1)); g.matrix.setPosition(0, 0, zoff(b));
+    eng.add(g); return g;
+  });
+
+  // cut planes (world space, refreshed every frame): one per bank through the bore axes, and a pair that removes the bottom end
+  const planes = { R: new T.Plane(), L: new T.Plane(), R2: new T.Plane(), L2: new T.Plane() };
+  const PS = { R: [planes.R], L: [planes.L], LOW: [planes.R2, planes.L2] };
+  const CUT = 0x4d5866, caps = [], mats = {};
+  const mdef = { alu: [0xb1b8c1, 0.4, 0.5], alu2: [0x9da6b0, 0.4, 0.55], alu3: [0x8a929c, 0.4, 0.6], black: [0x1c1f25, 0.1, 0.6], pan: [0x2a2e35, 0.3, 0.6], blue: [0x1f4f9c, 0.2, 0.5] };
+  const mat = (name, set) => { const k = name + set; if (!mats[k]) { const d = mdef[name]; mats[k] = new T.MeshStandardMaterial({ color: d[0], metalness: d[1], roughness: d[2], clippingPlanes: PS[set] }); } return mats[k]; };
+  const capMat = {}; for (const s of Object.keys(PS)) capMat[s] = new T.MeshBasicMaterial({ color: CUT, side: T.BackSide, clippingPlanes: PS[s] });
+  const solid = (geo, name, set, parent, x, y, z) => {
+    const m = new T.Mesh(geo, mat(name, set)); m.position.set(x || 0, y || 0, z || 0); parent.add(m);
+    const c = new T.Mesh(geo, capMat[set]); c.visible = false; m.add(c); caps.push(c); return m;
+  };
+  const box = (w, h, d) => new T.BoxGeometry(w, h, d);
+  const cylZ = (r1, r2, len, seg, open) => { const g = new T.CylinderGeometry(r1, r2, len, seg || 24, 1, !!open); g.rotateX(Math.PI / 2); return g; };   // axis along z, r1 at +z
+  const plain = (color, metal, rough) => new T.MeshStandardMaterial({ color, metalness: metal, roughness: rough });
+
+  // ---- block, heads, covers ----
+  const blockGeo = (() => {
+    const hw = 0.066, sh = new T.Shape();
+    sh.moveTo(-hw, -BLEN / 2); sh.lineTo(hw, -BLEN / 2); sh.lineTo(hw, BLEN / 2); sh.lineTo(-hw, BLEN / 2); sh.closePath();
+    for (let i = 0; i < 4; i++) { const h = new T.Path(); h.absarc(0, zloc(i), BORE_R, 0, Math.PI * 2, true); sh.holes.push(h); }
+    const g = new T.ExtrudeGeometry(sh, { depth: DECK - Y0, bevelEnabled: false, curveSegments: 28 });
+    g.rotateX(-Math.PI / 2); g.translate(0, Y0, 0); return g;
+  })();
+  for (const b of [0, 1]) {
+    const s = b ? 'L' : 'R', g = bankG[b];
+    solid(blockGeo, 'alu', s, g);
+    solid(box(HEADW * 2, HEAD_H, BLEN + 0.012), 'alu2', s, g, 0, DECK + HEAD_H / 2, 0);
+    solid(box(HEADW * 2 - 0.014, COVER_H, BLEN - 0.02), 'black', s, g, 0, DECK + HEAD_H + COVER_H / 2, 0);
+    solid(box(HEADW * 2 - 0.05, 0.012, BLEN - 0.08), 'blue', s, g, 0, DECK + HEAD_H + COVER_H + 0.006, 0);
+    solid(box(HEADW * 2, DECK + HEAD_H + COVER_H - 0.02, 0.032), 'alu3', s, g, 0, (DECK + HEAD_H + COVER_H + 0.02) / 2, -BLEN / 2 - 0.022);
+    for (let i = 0; i < 4; i++) solid(new T.CylinderGeometry(0.017, 0.017, 0.03, 14), 'black', s, g, 0, DECK + HEAD_H + COVER_H + 0.02, zloc(i));
+  }
+  solid(box(0.27, 0.16, BLEN + 0.03), 'alu', 'LOW', eng, 0, -0.005, 0);
+  solid(box(0.27, 0.18, 0.032), 'alu3', 'LOW', eng, 0, -0.005, -BLEN / 2 - 0.03);
+  solid(box(0.235, 0.07, BLEN), 'pan', 'LOW', eng, 0, -0.12, 0);
+  solid(box(0.21, 0.08, 0.2), 'pan', 'LOW', eng, 0, -0.19, 0.11);
+
+  // ---- crankshaft, pulley, flexplate ----
+  const steel = plain(0x8b939d, 0.55, 0.4), dark = plain(0x30343b, 0.4, 0.5), pistonMat = plain(0xa9b0b9, 0.45, 0.45);
+  const crankG = new T.Group(); eng.add(crankG);
+  crankG.add(new T.Mesh(cylZ(0.03, 0.03, 0.6, 20), steel));
+  const alpha = [0, 1, 2, 3].map(j => viz.fire[j] + Math.PI / 4);        // crank pin angles, measured from straight up toward the right bank
+  for (let j = 0; j < 4; j++) {
+    const sx = Math.sin(alpha[j]), cy = Math.cos(alpha[j]), z = zloc(j);
+    const pin = new T.Mesh(cylZ(0.025, 0.025, 0.056, 18), steel); pin.position.set(CRK * sx, CRK * cy, z); crankG.add(pin);
+    for (const dz of [-0.036, 0.036]) {
+      const web = new T.Mesh(cylZ(0.056, 0.056, 0.015, 22), steel); web.position.set(0.5 * CRK * sx, 0.5 * CRK * cy, z + dz); crankG.add(web);
+      const cw = new T.Mesh(cylZ(0.064, 0.064, 0.015, 22), steel); cw.position.set(-0.03 * sx, -0.03 * cy, z + dz); crankG.add(cw);
+    }
+    for (const dz of [-STAG / 2, STAG / 2]) { const be = new T.Mesh(cylZ(0.036, 0.036, 0.019, 18), dark); be.position.set(CRK * sx, CRK * cy, z + dz); crankG.add(be); }
+  }
+  const pulley = new T.Mesh(cylZ(0.085, 0.085, 0.032, 32), dark); pulley.position.z = -BLEN / 2 - 0.066; crankG.add(pulley);
+  const mark = new T.Mesh(box(0.012, 0.07, 0.004), plain(0xffd166, 0.1, 0.5)); mark.position.set(0, 0.045, -BLEN / 2 - 0.084); crankG.add(mark);
+  const flex = new T.Mesh(cylZ(0.165, 0.165, 0.012, 48), plain(0x555b64, 0.5, 0.5)); flex.position.z = BLEN / 2 + 0.035; crankG.add(flex);
+  for (let k = 0; k < 6; k++) { const h = new T.Mesh(cylZ(0.022, 0.022, 0.014, 14), dark); h.position.set(0.1 * Math.sin(k * Math.PI / 3), 0.1 * Math.cos(k * Math.PI / 3), BLEN / 2 + 0.035); crankG.add(h); }
+  // real-speed view: one screen frame covers a large crank angle, so the moving parts are drawn several times across it, see-through (a smear, as the eye sees it)
+  const NG = 5, ghostMats = new Map();
+  const ghostOf = m => { let g = ghostMats.get(m); if (!g) { g = m.clone(); g.transparent = true; g.depthWrite = false; g.opacity = 0.4; ghostMats.set(m, g); } return g; };
+  const crankGhost = [0, 1, 2].map(() => { const g = crankG.clone(); g.traverse(m => { if (m.isMesh) m.material = ghostOf(m.material); }); g.visible = false; eng.add(g); return g; });
+
+  // ---- intake: plenum, runners, throttle body ----
+  const glass = [];                                             // materials that turn see-through in the cut view
+  const glassy = (color, metal, rough, clear) => { const m = new T.MeshStandardMaterial({ color, metalness: metal, roughness: rough, transparent: true }); m.userData.clear = clear === undefined ? 0.26 : clear; glass.push(m); return m; };
+  const intakeMat = glassy(0x23262d, 0.1, 0.55, 0.3);
+  const plenum = new T.Mesh(new T.CapsuleGeometry(0.052, 0.3, 6, 18), intakeMat); plenum.rotation.x = Math.PI / 2; plenum.scale.x = 1.55; plenum.position.set(0, 0.285, 0); eng.add(plenum);
+  const badge = new T.Mesh(new T.PlaneGeometry(0.2, 0.05), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, map: (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#d9dee6'; g.font = '700 84px "Chakra Petch", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('COYOTE 5.0', 256, 68); return new T.CanvasTexture(c); })() }));
+  badge.rotation.x = -Math.PI / 2; badge.rotation.z = Math.PI / 2; badge.position.set(0, 0.3385, 0); eng.add(badge);
+  const runnerCurve = [];
+  for (let c = 0; c < 8; c++) {
+    const b = c >> 2, i = c & 3, z = zloc(i) + zoff(b), end = toEng(b, -HEADW, DECK + 0.045, zloc(i));
+    const cv = new T.QuadraticBezierCurve3(V(sgn(b) * 0.045, 0.31, z), V(sgn(b) * 0.2, 0.37, z), end);
+    runnerCurve.push(cv); eng.add(new T.Mesh(new T.TubeGeometry(cv, 14, 0.021, 10, false), intakeMat));
+  }
+  const tbZ = -0.235;
+  const tb = new T.Mesh(cylZ(0.045, 0.045, 0.1, 28, true), new T.MeshStandardMaterial({ color: 0x8f97a1, metalness: 0.5, roughness: 0.4, side: T.DoubleSide })); tb.position.set(0, 0.285, tbZ - 0.02); eng.add(tb);
+  const plate = new T.Mesh(new T.CylinderGeometry(0.042, 0.042, 0.004, 28), plain(0xd9b45a, 0.6, 0.35)); plate.position.set(0, 0.285, tbZ - 0.03); eng.add(plate);
+  const shaft = new T.Mesh(new T.CylinderGeometry(0.004, 0.004, 0.1, 8), steel); shaft.rotation.z = Math.PI / 2; shaft.position.copy(plate.position); eng.add(shaft);
+
+  // ---- pistons, rods, valves, cams, gas ----
+  const pistonGeo = new T.CylinderGeometry(BORE_R - 0.0008, BORE_R - 0.0008, 0.056, 28), rodGeo = box(0.02, 1, 0.014);
+  const gasGeo = new T.CylinderGeometry(BORE_R * 0.97, BORE_R * 0.97, 1, 24), ballGeo = new T.SphereGeometry(1, 14, 10);
+  const valveGeo = r => { const g = new T.CylinderGeometry(r, r * 0.45, 0.006, 16); g.translate(0, 0.003, 0); return g; }, stemGeo = new T.CylinderGeometry(0.0028, 0.0028, 0.1, 6);
+  stemGeo.translate(0, 0.056, 0);
+  const valveMat = plain(0xb4bac2, 0.5, 0.4), VX = 0.024, CAM_Y = DECK + 0.112;
+  const cyl = [], sprite = (color, size) => { const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); s.scale.set(size, size, 1); return s; };
+  const phiOf = (arr, thr) => { for (let i = 0; i < viz.TN; i++) if (arr[i] <= thr && arr[i + 1] > thr) return i / viz.TN * FOURPI; return 0; };
+  const EVO = phiOf(viz.liftEx, 0.0006), IVO = phiOf(viz.liftIn, 0.0006);
+  const inMax = (360 + P.inCenter) * DEG, exMax = (360 - P.exCenter) * DEG;
+  const camG = [];
+  for (const b of [0, 1]) for (const side of [-1, 1]) {            // side -1: intake cam (toward the V), +1: exhaust cam (outside)
+    const g = new T.Group(); g.position.set(side * VX, CAM_Y, 0); bankG[b].add(g); camG.push(g);
+    g.add(new T.Mesh(cylZ(0.011, 0.011, BLEN - 0.02, 12), steel));
+    for (let i = 0; i < 4; i++) for (const dz of [-0.021, 0.021]) {
+      const c = b * 4 + i, lam = -Math.PI / 2 - (viz.fire[c] + (side < 0 ? inMax : exMax)) / 2;
+      const lobe = new T.Mesh(cylZ(0.0135, 0.0135, 0.012, 12), dark); lobe.position.set(0.007 * Math.cos(lam), 0.007 * Math.sin(lam), zloc(i) + dz); g.add(lobe);
+    }
+  }
+  for (let c = 0; c < 8; c++) {
+    const b = c >> 2, i = c & 3, g = bankG[b], z = zloc(i), o = { b, i, j: i, z: z + zoff(b) };
+    o.piston = new T.Mesh(pistonGeo, pistonMat); o.piston.position.z = z; g.add(o.piston);
+    o.rod = new T.Mesh(rodGeo, steel); eng.add(o.rod);
+    o.gp = []; o.gr = [];
+    for (let k = 0; k < NG; k++) {
+      const gp = new T.Mesh(pistonGeo, ghostOf(pistonMat)); gp.position.z = z; gp.visible = false; g.add(gp); o.gp.push(gp);
+      const gr = new T.Mesh(rodGeo, ghostOf(steel)); gr.visible = false; eng.add(gr); o.gr.push(gr);
+    }
+    o.gas = new T.Mesh(gasGeo, new T.MeshBasicMaterial({ color: 0x4db6ff, transparent: true, opacity: 0, depthWrite: false })); o.gas.position.z = z; o.gas.visible = false; g.add(o.gas);
+    o.flame = new T.Mesh(ballGeo, new T.MeshBasicMaterial({ color: 0xffe29a, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false })); o.flame.position.z = z; o.flame.visible = false; g.add(o.flame);
+    o.spark = sprite(0xffffff, 0.05); o.spark.position.set(0, DECK - 0.004, z); g.add(o.spark);
+    const plug = new T.Mesh(new T.CylinderGeometry(0.005, 0.005, 0.06, 8), plain(0xf0f0f0, 0.1, 0.4)); plug.position.set(0, DECK + 0.028, z); g.add(plug);
+    o.vin = []; o.vex = [];
+    for (const dz of [-0.021, 0.021]) for (const side of [-1, 1]) {
+      const v = new T.Group(); v.add(new T.Mesh(valveGeo(side < 0 ? 0.0185 : 0.0155), valveMat)); v.add(new T.Mesh(stemGeo, valveMat));
+      v.position.set(side * VX, DECK, z + dz); g.add(v); (side < 0 ? o.vin : o.vex).push(v);
+    }
+    o.ex = [0, 1, 2, 3, 4].map(k => { const s = sprite(0xff7a2f, 0.12 - k * 0.016); eng.add(s); return s; });
+    o.inn = [0, 1, 2].map(k => { const s = sprite(0x4db6ff, 0.075 - k * 0.012); eng.add(s); return s; });
+    cyl.push(o);
+  }
+  const fireLight = [0, 1].map(b => { const l = new T.PointLight(0xffb060, 0, 0.6, 2); l.position.set(0.02, DECK - 0.02, 0); bankG[b].add(l); return l; });
+
+  // ---- exhaust: headers common to all, the rest per choice ----
+  const headerMat = glassy(0xa39c92, 0.6, 0.4, 0.28);
+  const primary = [];
+  for (let c = 0; c < 8; c++) {
+    const b = c >> 2, i = c & 3, s = sgn(b), zc = zloc(i) + zoff(b), q = [[-1, 1], [1, 1], [-1, -1], [1, -1]][i];
+    const cv = new T.CatmullRomCurve3([toEng(b, HEADW, DECK + 0.03, zloc(i)), toEng(b, HEADW + 0.05, DECK + 0.03, zloc(i)), V(s * 0.31, 0.03, zc + 0.05), V(s * 0.285, -0.08, zc * 0.45 + 0.16),
+      V(s * (0.235 + q[0] * 0.02), -0.135 + q[1] * 0.02, 0.3), V(s * (0.235 + q[0] * 0.014), -0.14 + q[1] * 0.014, 0.37)], false, 'catmullrom', 0.5);
+    primary.push(cv); eng.add(new T.Mesh(new T.TubeGeometry(cv, 44, 0.0205, 10, false), headerMat));
+  }
+  for (const b of [0, 1]) { const col = new T.Mesh(cylZ(0.031, 0.052, 0.1, 20), headerMat); col.position.set(sgn(b) * 0.235, -0.14, 0.405); eng.add(col); }
+  const XZ = 0.565, TIP_Z = 0.98, MUF_Z0 = 0.665, MUF_Z1 = 0.855, PY = -0.158, PX = 0.19;
+  const rear = {}, paths = {};
+  const kinds = {
+    stock: { xj: 0.13, pipe: [0x6b7078, 0.5, 0.5], muf: [0x5a5f66, 0.4, 0.55], tip: [0xc9ced4, 0.8, 0.25], tipR: 0.038 },
+    borla: { xj: 0.034, pipe: [0xb9bdc3, 0.75, 0.28], muf: [0xd0d4d9, 0.85, 0.2], tip: [0xe3e6ea, 0.9, 0.15], tipR: 0.05 },
+    corsa: { xj: 0.034, pipe: [0xa4a9b0, 0.65, 0.35], muf: [0x9aa0a8, 0.6, 0.4], tip: [0x17191d, 0.4, 0.35], tipR: 0.045 }
+  };
+  const inner = new T.MeshStandardMaterial({ color: 0x48505c, metalness: 0.3, roughness: 0.6 });
+  for (const k of Object.keys(kinds)) {
+    const d = kinds[k], g = new T.Group(); eng.add(g); rear[k] = g; paths[k] = [];
+    const pm = glassy(d.pipe[0], d.pipe[1], d.pipe[2]), mm = glassy(d.muf[0], d.muf[1], d.muf[2], 0.22), tm = new T.MeshStandardMaterial({ color: d.tip[0], metalness: d.tip[1], roughness: d.tip[2], side: T.DoubleSide });
+    const mids = [];
+    for (const b of [0, 1]) {
+      const s = sgn(b);
+      const mid = new T.CatmullRomCurve3([V(s * 0.235, -0.14, 0.455), V(s * 0.2, -0.152, 0.5), V(s * d.xj, PY, XZ), V(s * 0.165, PY, XZ + 0.065), V(s * PX, PY, MUF_Z0)], false, 'catmullrom', 0.5);
+      mids.push(mid); g.add(new T.Mesh(new T.TubeGeometry(mid, 36, 0.03, 12, false), pm));
+      // muffler body
+      let m;
+      if (k === 'stock') { m = new T.Mesh(cylZ(0.072, 0.072, MUF_Z1 - MUF_Z0, 28), mm); m.scale.set(1.3, 0.78, 1); }
+      else if (k === 'borla') m = new T.Mesh(cylZ(0.054, 0.054, MUF_Z1 - MUF_Z0 - 0.03, 28), mm);
+      else m = new T.Mesh(box(0.15, 0.085, MUF_Z1 - MUF_Z0), mm);
+      m.position.set(s * PX, PY, (MUF_Z0 + MUF_Z1) / 2); g.add(m);
+      // what is inside it (seen in the cut view)
+      if (k === 'stock') for (const z of [MUF_Z0 + 0.045, MUF_Z0 + 0.095, MUF_Z0 + 0.145]) { const bf = new T.Mesh(cylZ(0.068, 0.068, 0.004, 24), inner); bf.scale.set(1.3, 0.78, 1); bf.position.set(s * PX, PY, z); g.add(bf); }
+      else { const core = new T.Mesh(cylZ(0.03, 0.03, MUF_Z1 - MUF_Z0, 14, true), new T.MeshBasicMaterial({ color: 0x8792a2, wireframe: true })); core.position.set(s * PX, PY, (MUF_Z0 + MUF_Z1) / 2); g.add(core);
+        if (k === 'corsa') for (const dx of [-0.05, 0.05]) { const ch = new T.Mesh(box(0.03, 0.06, 0.14), inner); ch.position.set(s * PX + dx, PY, (MUF_Z0 + MUF_Z1) / 2); g.add(ch); } }
+      const tail = new T.Mesh(cylZ(0.03, 0.03, 0.06, 14), pm); tail.position.set(s * PX, PY, MUF_Z1 + 0.02); g.add(tail);
+      const tip = new T.Mesh(cylZ(d.tipR, d.tipR * 0.86, 0.1, 28, true), tm); tip.position.set(s * PX, PY, TIP_Z - 0.05); g.add(tip);
+    }
+    if (k === 'stock') { const h = new T.Mesh(new T.CylinderGeometry(0.024, 0.024, 2 * d.xj, 14), pm); h.rotation.z = Math.PI / 2; h.position.set(0, PY, XZ); g.add(h); }
+    else { const x = new T.Mesh(box(0.1, 0.058, 0.06), pm); x.position.set(0, PY, XZ); g.add(x); }
+    // the route gas takes from each exhaust port to the tailpipe
+    for (let c = 0; c < 8; c++) {
+      const b = c >> 2, pts = primary[c].getSpacedPoints(34).concat(mids[b].getSpacedPoints(18), [V(sgn(b) * PX, PY, MUF_Z1), V(sgn(b) * PX, PY, TIP_Z)]);
+      const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+      paths[k].push({ pts, cum, len: cum[cum.length - 1] });
+    }
+  }
+  const at = (path, u, out) => {
+    const d = Math.max(0, Math.min(1, u)) * path.len, cum = path.cum; let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+    const t = (d - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return out.copy(path.pts[i - 1]).lerp(path.pts[i], t);
+  };
+  // flames and pressure rings at the tailpipes
+  const tips = [0, 1].map(b => {
+    const g = new T.Group(); g.position.set(sgn(b) * PX, PY, TIP_Z); eng.add(g);
+    const cone = (r, h, color) => { const geo = new T.ConeGeometry(r, h, 18, 1, true); geo.translate(0, h / 2, 0); geo.rotateX(Math.PI / 2); const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); g.add(m); return m; };
+    const o = { g, outer: cone(0.05, 0.34, 0xff5a1a), core: cone(0.028, 0.22, 0xffe7a8), glow: sprite(0xff8a3a, 0.5), e: 0, big: 0 };
+    o.glow.position.z = 0.06; g.add(o.glow); return o;
+  });
+  const rings = []; for (let i = 0; i < 14; i++) { const s = new T.Sprite(new T.SpriteMaterial({ map: ringTex, color: 0xffb27a, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); s.userData.t = 9; s.userData.s = 0; eng.add(s); rings.push(s); }
+  let ringNext = 0;
+  const popLight = new T.PointLight(0xff8a3a, 0, 3, 2); popLight.position.set(0, PY + 0.05, TIP_Z + 0.15); eng.add(popLight);
+  const pipeFlash = [0, 1].map(() => { const s = sprite(0xffc27a, 0.22); s.userData.e = 0; eng.add(s); return s; });
+
+  // ---- camera ----
+  const cam = { az: 0.78, el: 0.3, r: 1.95 }, goal = { az: 0.78, el: 0.3, r: 1.95 }, target = V(0, 0, 0.32);
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let auto = !calm, aspect = 1;
+  const pts = new Map(); let pinch = 0;
+  canvas.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); auto = false; canvas.classList.add('drag'); try { canvas.setPointerCapture(e.pointerId); } catch (x) {} });
+  canvas.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    if (pts.size === 1) { goal.az += (e.clientX - p[0]) * 0.008; goal.el = Math.max(-0.4, Math.min(1.45, goal.el + (e.clientY - p[1]) * 0.006)); }
+    p[0] = e.clientX; p[1] = e.clientY;
+    if (pts.size === 2) { const a = [...pts.values()], d = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); if (pinch) goal.r = Math.max(1.1, Math.min(4.5, goal.r * pinch / d)); pinch = d; }
+  });
+  const end = e => { pts.delete(e.pointerId); pinch = 0; if (!pts.size) canvas.classList.remove('drag'); };
+  canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+  const zoom = k => { goal.r = Math.max(1.1, Math.min(4.5, goal.r * k)); };
+  canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+  for (const b of $('hudViews').children) if (b.dataset.zoom) b.onclick = () => zoom(+b.dataset.zoom);
+  canvas.addEventListener('keydown', e => {
+    const k = e.key;
+    if (k === 'ArrowLeft') goal.az -= 0.2; else if (k === 'ArrowRight') goal.az += 0.2;
+    else if (k === 'ArrowUp') goal.el = Math.min(1.45, goal.el + 0.12); else if (k === 'ArrowDown') goal.el = Math.max(-0.4, goal.el - 0.12);
+    else if (k === '+' || k === '=') zoom(0.8); else if (k === '-') zoom(1.25); else return;
+    auto = false; e.preventDefault();
+  });
+  let cw = 1, ch = 1, offX = 0, offY = 0, multS = 0;
+  const fit = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cw = w; ch = h; aspect = w / h; camera.aspect = aspect; camera.updateProjectionMatrix(); };
+  if (window.ResizeObserver) new ResizeObserver(fit).observe($('stage')); else window.addEventListener('resize', fit);
+  fit();
+
+  // ---- per-frame state ----
+  let theta = 0, cutT = state.cut ? 1 : 0, exhaustKey = state.exhaust, rpmS = 0, shake = 0, peakP = 3e6, lastSnap = null, lastNote = '', loadS = 0, ringT = 0, popL = 0;
+  const crownMid = Math.sqrt(ROD * ROD - CRK * CRK) + PIN_TOP;
+  const exStrength = new Float32Array(8).fill(0.3), prevU = new Float32Array(8), tmp = V(0, 0, 0), cA = new T.Color(), cB = new T.Color();
+  const setExhaust = k => { exhaustKey = k; for (const n of Object.keys(rear)) rear[n].visible = n === k; };
+  setExhaust(exhaustKey);
+  const STR = 3 * 8 + 4;
+  const sv = (si, c, k) => (snap ? snap[si * STR + c * 3 + k] : (k === 2 ? -1 : ATM));
+
+  function update(dt, now) {
+    const live = tele.rpm > 30;
+    rpmS += (tele.rpm - rpmS) * Math.min(1, dt * 14);
+    // slow motion: the faster the engine, the more it is slowed down, so the strokes stay visible
+    const real = state.real && rpmS > 20;
+    const revs = real ? rpmS / 60 : rpmS > 20 ? 0.32 + 2.0 * Math.pow(Math.min(1, rpmS / 7500), 0.8) : rpmS / 20 * 0.32;
+    const sweep = real ? Math.min(2 * Math.PI, revs * 2 * Math.PI * dt) : 0;      // crank angle covered since the last frame
+    theta = (theta + revs * 2 * Math.PI * dt) % FOURPI;
+    const note = rpmS < 20 ? '정지' : real ? '실제 속도' : '슬로모션 · 실제 속도의 1/' + Math.max(1, Math.round(rpmS / 60 / revs));
+    if (note !== lastNote) { lastNote = note; $('slowNote').textContent = note; }
+    const ga = 0.85 - 0.5 * Math.min(1, sweep / Math.PI);
+    for (const m of ghostMats.values()) m.opacity = ga;
+    for (let k = 0; k < 3; k++) { const g = crankGhost[k]; g.visible = real; g.rotation.z = theta - sweep * (k + 1) / 4; }
+    loadS += (Math.max(0, Math.min(1, (tele.map / ATM - 0.08) / 0.9)) - loadS) * Math.min(1, dt * 4);
+    if (snap !== lastSnap && snap) {
+      lastSnap = snap; let pk = 0;
+      for (let c = 0; c < 8; c++) { let mx = 0; for (let si = 0; si < 360; si++) { const p = snap[si * STR + c * 3]; if (p > pk) pk = p; const x = snap[si * STR + c * 3 + 1]; if (x > mx) mx = x; } exStrength[c] = Math.max(0.22, Math.min(1, (mx - ATM) / 90000)); }
+      peakP += (Math.max(pk, 2e6) - peakP) * 0.3;
+    }
+    // cut view
+    const goalCut = state.cut ? 1 : 0; cutT += Math.max(-dt / 0.9, Math.min(dt / 0.9, goalCut - cutT));
+    const e = cutT * cutT * (3 - 2 * cutT), showIn = cutT > 0.02;
+    eng.position.y = 0.02 + (calm ? 0 : Math.sin(now * 0.0011) * 0.012);
+    shake += ((live ? Math.max(-1, Math.min(1, tele.tq / 600)) : 0) - shake) * Math.min(1, dt * 6);
+    eng.rotation.z = -shake * 0.014 + (live && !calm ? (Math.random() - 0.5) * 0.0016 * (0.4 + rpmS / 7500) : 0);
+    eng.updateMatrixWorld(true);
+    const kb = (1 - e) * 0.12, kl = 0.3 - e * 0.37;
+    planes.R.set(tmp.set(-C45, C45, 0), kb).applyMatrix4(eng.matrixWorld); planes.L.set(tmp.set(C45, C45, 0), kb).applyMatrix4(eng.matrixWorld);
+    planes.R2.set(tmp.set(-C45, C45, 0), kl).applyMatrix4(eng.matrixWorld); planes.L2.set(tmp.set(C45, C45, 0), kl).applyMatrix4(eng.matrixWorld);
+    for (const c of caps) c.visible = showIn;
+    for (const m of glass) { const o = 1 - e * (1 - m.userData.clear); m.opacity = o; m.depthWrite = o > 0.9; }
+    // crank, cams, throttle
+    crankG.rotation.z = theta;
+    for (const g of camG) g.rotation.z = theta / 2;
+    const open = Math.asin(Math.min(1, tele.thr)) * 2 / Math.PI;
+    plate.rotation.x = (1 - open) * Math.PI / 2;
+    const mapF = Math.max(0.12, Math.min(1, tele.map / ATM)), si = Math.min(359, (theta / FOURPI * 360) | 0), path = paths[exhaustKey];
+    let lightR = 0, lightL = 0;
+    for (let c = 0; c < 8; c++) {
+      const o = cyl[c]; let phi = theta - viz.fire[c]; if (phi < 0) phi += FOURPI;
+      const sn = Math.sin(phi), cs = Math.cos(phi), s = CRK * cs + Math.sqrt(ROD * ROD - CRK * CRK * sn * sn), crown = s + PIN_TOP;
+      o.piston.position.y = crown - 0.028;
+      const beta = alpha[o.j] - theta, bx = CRK * Math.sin(beta), by = CRK * Math.cos(beta), px = sgn(o.b) * C45 * s, py = C45 * s, dx = px - bx, dy = py - by;
+      o.rod.position.set((px + bx) / 2, (py + by) / 2, o.z); o.rod.scale.y = Math.hypot(dx, dy); o.rod.rotation.z = -Math.atan2(dx, dy);
+      o.piston.visible = !real; o.rod.visible = !real;
+      for (let k = 0; k < NG; k++) {
+        const gp = o.gp[k], gr = o.gr[k]; gp.visible = real; gr.visible = real;
+        if (!real) continue;
+        const th = theta - sweep * k / NG, ph2 = th - viz.fire[c], sn2 = Math.sin(ph2), s2 = CRK * Math.cos(ph2) + Math.sqrt(ROD * ROD - CRK * CRK * sn2 * sn2);
+        gp.position.y = s2 + PIN_TOP - 0.028;
+        const be2 = alpha[o.j] - th, bx2 = CRK * Math.sin(be2), by2 = CRK * Math.cos(be2), px2 = sgn(o.b) * C45 * s2, py2 = C45 * s2, dx2 = px2 - bx2, dy2 = py2 - by2;
+        gr.position.set((px2 + bx2) / 2, (py2 + by2) / 2, o.z); gr.scale.y = Math.hypot(dx2, dy2); gr.rotation.z = -Math.atan2(dx2, dy2);
+      }
+      const f = phi / FOURPI * viz.TN, ti = f | 0, lI = viz.liftIn[ti], lE = viz.liftEx[ti];
+      for (const v of o.vin) v.position.y = DECK - lI * 1.6;
+      for (const v of o.vex) v.position.y = DECK - lE * 1.6;
+      // what is in the cylinder right now
+      const ph = phi / Math.PI, pr = Math.min(1, sv(si, c, 0) / peakP), burn = live ? sv(si, c, 2) : -1, h = Math.max(0.002, DECK - crown);
+      let glow = 0;
+      o.gas.visible = showIn && live; o.flame.visible = false; o.spark.material.opacity = 0;
+      if (o.gas.visible && real) {
+        // too fast to follow stroke by stroke: show a steady glow that follows the load, never a flicker
+        const hm = DECK - crownMid, gm = o.gas.material;
+        o.gas.scale.y = hm; o.gas.position.y = crownMid + hm / 2; gm.color.setHex(0xff7a2a); gm.opacity = (0.1 + 0.3 * loadS) * e;
+        o.flame.visible = true; o.flame.scale.set(BORE_R * 0.8, 0.012, BORE_R * 0.8); o.flame.position.y = DECK - 0.012; o.flame.material.opacity = (0.25 + 0.6 * loadS) * e;
+        glow = 0.3 + 0.5 * loadS;
+      } else if (o.gas.visible) {
+        o.gas.scale.y = h; o.gas.position.y = crown + h / 2;
+        const gm = o.gas.material;
+        if (burn >= 0) {
+          gm.color.setHex(0xff8a2a); gm.opacity = 0.5 * e; glow = 0.6 + 0.4 * pr;
+          o.flame.visible = true; const fr = BORE_R * 0.97 * Math.min(1, 0.25 + Math.sqrt(burn)), fh = Math.min(h / 2, 0.006 + h / 2 * Math.min(1, 0.3 + burn));
+          o.flame.scale.set(fr, fh, fr); o.flame.position.y = DECK - fh; o.flame.material.opacity = 0.95 * e;
+          if (burn < 0.12) o.spark.material.opacity = e;
+        } else if (ph < 1) { gm.color.copy(cA.setHex(0xff6a22)).lerp(cB.setHex(0x8a2c14), ph); gm.opacity = (0.22 + 0.5 * pr) * e; glow = 0.5 * pr; }
+        else if (ph < 2) { gm.color.setHex(0x8f5a48); gm.opacity = (0.3 - 0.16 * (ph - 1)) * e; }
+        else if (ph < 3) { gm.color.setHex(0x4db6ff); gm.opacity = (0.08 + 0.3 * mapF) * e; }
+        else { gm.color.copy(cA.setHex(0x4db6ff)).lerp(cB.setHex(0xbfe9ff), ph - 3); gm.opacity = (0.1 + 0.3 * mapF + 0.25 * (ph - 3)) * e; }
+      }
+      if (o.b === 0) { if (glow > lightR) { lightR = glow; fireLight[0].position.z = zloc(o.i); } } else if (glow > lightL) { lightL = glow; fireLight[1].position.z = zloc(o.i); }
+      // gas slugs: out through the header and pipe, in through the runner
+      let du = phi - EVO; if (du < 0) du += FOURPI; const u = du / (1.7 * Math.PI), str = exStrength[c];
+      for (let k = 0; k < 5; k++) {
+        const sp = o.ex[k], uk = real ? (now * 0.0011 + k * 0.2 + c * 0.13) % 1 : u - k * 0.028;
+        if (!live || uk < 0 || uk > 1 || !showIn) { sp.material.opacity = 0; continue; }
+        at(path[c], uk, sp.position); sp.material.color.copy(cA.setHex(0xffc75a)).lerp(cB.setHex(0xff3d16), Math.min(1, uk * 1.3)); sp.material.opacity = e * (0.35 + 0.65 * str) * (1 - 0.5 * uk) * (1 - k * 0.17);
+      }
+      if (live && !real && prevU[c] < 1 && u >= 1 && u < 1.2) { const r = rings[ringNext++ % rings.length]; r.userData.t = 0; r.userData.s = str; at(path[c], 1, r.position); r.position.z += 0.03; }
+      prevU[c] = u;
+      let di = phi - IVO; if (di < 0) di += FOURPI; const ui = di / (1.15 * Math.PI);
+      for (let k = 0; k < 3; k++) {
+        const sp = o.inn[k], uk = real ? (now * 0.0014 + k / 3 + c * 0.11) % 1 : ui - k * 0.1;
+        if (!live || uk < 0 || uk > 1 || !showIn) { sp.material.opacity = 0; continue; }
+        runnerCurve[c].getPoint(uk, sp.position); sp.material.opacity = e * (0.3 + 0.7 * mapF) * (1 - k * 0.25);
+      }
+    }
+    fireLight[0].intensity = lightR * 2.2 * e; fireLight[1].intensity = lightL * 2.2 * e;
+    if (real && live) {
+      // the exhaust pulses come too fast to draw one by one: a steady stream of rings from each tip
+      ringT -= dt;
+      if (ringT <= 0) { ringT = 0.07; const c = (ringNext & 1) * 4, r = rings[ringNext++ % rings.length]; r.userData.t = 0; r.userData.s = 0.5 * (exStrength[c] + exStrength[c + 1]); at(path[c], 1, r.position); r.position.z += 0.03; }
+    }
+    // pulse rings leaving the tailpipes
+    for (const r of rings) { const t = (r.userData.t += dt); if (t > 0.6) { r.material.opacity = 0; continue; } const k = t / 0.6, sc = 0.08 + 0.26 * k; r.scale.set(sc, sc, 1); r.material.opacity = (1 - k) * 0.5 * r.userData.s; r.position.z += dt * 0.25; }
+    // pops: flames at the tips, a flash in the pipe
+    while (popEvents.length) {
+      // an event is a pocket lighting in one cylinder's primary pipe (c) or in a bank's main pipe (k 3); the flash is drawn where it happened
+      const p = popEvents.shift(), big = p.k === 3, pw = big ? 2.4 : 0.6 + p.a * 0.7, b = p.b === 1 ? 1 : 0;
+      const t = tips[b]; t.e = Math.max(t.e, pw); t.big = big ? 1 : 0;
+      const fl = pipeFlash[b]; at(path[p.c >= 0 ? p.c : b * 4], p.c >= 0 ? 0.1 + Math.random() * 0.3 : 0.6 + Math.random() * 0.25, fl.position); fl.userData.e = pw;
+      $('lampPop').classList.add('on'); popLampT = now + 110; popShown++;
+      if (big && !calm) kick = 1;
+    }
+    let lightE = 0;
+    for (let b = 0; b < 2; b++) {
+      const t = tips[b]; t.e *= Math.exp(-dt / (t.big ? 0.16 : 0.07)); const a = Math.min(1.6, t.e), fk = 0.75 + Math.random() * 0.5;
+      t.outer.material.opacity = Math.min(1, a) * 0.85; t.core.material.opacity = Math.min(1, a); t.glow.material.opacity = Math.min(1, a * 0.9);
+      t.outer.scale.set(0.6 + a * 0.7, 0.6 + a * 0.7, (0.35 + a * 0.9) * fk); t.core.scale.set(0.6 + a * 0.5, 0.6 + a * 0.5, (0.3 + a * 0.8) * fk); t.glow.scale.setScalar(0.25 + a * 0.5);
+      lightE = Math.max(lightE, a);
+      const fl = pipeFlash[b]; fl.userData.e *= Math.exp(-dt / 0.06); fl.material.opacity = showIn ? Math.min(1, fl.userData.e) * e : 0;
+    }
+    popL += (lightE - popL) * Math.min(1, dt * 10);            // smoothed: many pops a second must not strobe the whole scene
+    popLight.intensity = popL * 2.6;
+    kick *= Math.exp(-dt / 0.12);
+    // camera
+    if (auto) goal.az += dt * 0.07;
+    const kc = Math.min(1, dt * 7); cam.az += (goal.az - cam.az) * kc; cam.el += (goal.el - cam.el) * kc; cam.r += (goal.r - cam.r) * kc;
+    target.set(0, 0.04 * e, 0.32);
+    // the engine is framed in the part of the screen the windows leave free
+    const fw = Math.max(80, freeRect.x1 - freeRect.x0), fh = Math.max(80, freeRect.y1 - freeRect.y0), mult = ch * Math.max(1 / fh, 1.3 / fw);
+    if (!multS) { multS = mult; offX = cw / 2 - (freeRect.x0 + freeRect.x1) / 2; offY = ch / 2 - (freeRect.y0 + freeRect.y1) / 2; }
+    multS += (mult - multS) * kc; offX += (cw / 2 - (freeRect.x0 + freeRect.x1) / 2 - offX) * kc; offY += (ch / 2 - (freeRect.y0 + freeRect.y1) / 2 - offY) * kc;
+    camera.setViewOffset(cw, ch, offX, offY, cw, ch);
+    const r = cam.r * multS * (1 - 0.06 * e), ce = Math.cos(cam.el);
+    scene.fog.near = r + 2; scene.fog.far = r + 9;
+    camera.position.set(target.x + r * Math.sin(cam.az) * ce + (Math.random() - 0.5) * 0.03 * kick, target.y + r * Math.sin(cam.el) + (Math.random() - 0.5) * 0.03 * kick, target.z - r * Math.cos(cam.az) * ce);
+    camera.lookAt(target);
+    renderer.render(scene, camera);
+  }
+  return { update, setExhaust };
+}
+try { view = buildView(); } catch (e) { view = null; console.error(e); }
+if (!view) { $('noGl').style.display = 'grid'; $('gl').style.display = 'none'; }
+
+/* ---------- loop: 3D every frame, readouts a few times a second ---------- */
+let last = performance.now(), textT = 0, rpmShown = 0, fpsShown = 60;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  if (now > last) fpsShown += (1000 / (now - last) - fpsShown) * 0.05;
+  last = now;
+  if (view && !(CAR.on && CAR.still)) view.update(dt, now);     // with a car connected the 3D can be stopped, so reading the dongle is never held up by drawing
+  rpmShown += (tele.rpm - rpmShown) * Math.min(1, dt * 12);
+  $('rpmV').textContent = Math.round(rpmShown / 10) * 10;
+  $('rpmFill').style.width = Math.min(100, rpmShown / 80) + '%';
+  if (popLampT && now > popLampT) { $('lampPop').classList.remove('on'); popLampT = 0; }
+  if (now - textT > 120) {
+    textT = now;
+    const live = tele.rpm > 30, tq = live ? tele.tq : 0;
+    $('tqV').textContent = Math.round(tq); $('hpV').textContent = Math.round(tq * tele.rpm * Math.PI / 30 / 745.7);
+    $('eRpm').textContent = Math.round(tele.rpm);
+    $('eTps').textContent = (Math.asin(Math.min(1, tele.thr)) * 2 / Math.PI * 100).toFixed(tele.thr < 0.1 ? 1 : 0) + '%';
+    $('eMap').textContent = Math.round(tele.map / 1000);
+    $('eIgn').textContent = Math.round(tele.adv) + '°';
+    $('lampOver').classList.toggle('on', live && tele.lifted && tele.rpm > 1400);
+    $('heatBar').style.setProperty('--w', Math.round(tele.heat * 100) + '%'); $('heatV').textContent = live ? Math.round((tele.exT - 273) / 10) * 10 + '°C' : '—';
+    $('popCount').textContent = popShown;
+  }
+}
+layout(); setExhaust(state.exhaust); setPop(state.pop); setCut(state.cut); setReal(state.real); setMode(state.mode); setThrottle();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
