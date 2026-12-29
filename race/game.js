@@ -15,6 +15,7 @@ const START = 45, MIN = 30, TOP = 430, BRAKE = 48;
 const CLEAN = 10, BOOST = 1.3; // 이만큼(초) 안 부딪치면 속도가 BOOST배. 부딪치면 사라지고 다시 센다
 // 부딪쳤을 때 잃는 속도 = 기본 + 현재 속도 × 비율. 남은 속도가 DEAD 아래면 끝난다
 const LOSS = { cone: [6, .03], swipe: [12, .07], barrier: [20, .12], rear: [25, .14], head: [45, .2], rail: [6, .03] }, DEAD = 32;
+const ZACC = 2; // 제로의 영역에서는 속도 한계 없이 매초 이만큼 계속 빨라진다
 const ZONE = 385; // 제로의 영역에서는 이 아래로 느려지지 않는다
 const LANES = [-5.25, -1.75, 1.75, 5.25]; // 왼쪽 둘은 마주 오는 차로
 const FAR = 400, HALF_W = .93, HALF_L = 2.18;
@@ -90,7 +91,7 @@ function setStage(n) { const id = STAGES[n].id; if (id === u.uS1.value) return; 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 // 제로의 영역: 마지막 경계선을 넘으면 속도만 남고, 브레이크와 일시정지가 사라진다. 부딪쳐 밀려나면 풀린다
 function enterZone() {
-  G.surge = 0; G.nextSurge = 6; G.zone = true; G.zoneT = 0; G.slow = 1.1; inp.touches.forEach(t => t.drag = true); document.body.dataset.zone = ''; snd.zone(true); navigator.vibrate?.([70, 60, 180]);
+  G.beat = 0; G.dub = true; G.pulse = 0; G.surge = 0; G.nextSurge = 6; G.zone = true; G.zoneT = 0; G.slow = 1.1; inp.touches.forEach(t => t.drag = true); document.body.dataset.zone = ''; snd.zone(true); navigator.vibrate?.([70, 60, 180]);
   for (const c of [...pool, ...obst]) if (c.on && c.m.position.z > -150) c.on = c.m.visible = false; // 번쩍이는 동안 억울하게 부딪치지 않게 앞을 비운다
 }
 function leaveZone() { if (!G.zone) return; G.zone = false; delete document.body.dataset.zone; snd.zone(false); }
@@ -161,9 +162,9 @@ function step(dt) {
     if (!anyDrag && inp.tiltOn) drag = inp.tilt; }
   const want = demo && !crashing ? autopilot() : live ? clamp(drag + inp.key, -1, 1) : 0;
   G.steer += (want - G.steer) * (1 - Math.exp(-dt * 11));
-  if (live) { G.clean += dt; if (!G.on && G.clean >= CLEAN) startBoost();
+  if (live) { G.clean += dt; if (!G.on && !G.zone && G.clean >= CLEAN) startBoost();
     const k0 = G.bk; if (G.on) G.bk = Math.min(BOOST, G.bk + dt * (BOOST - 1) / 1.4); // 1.4초에 걸쳐 1.3배가 된다
-    G.v = clamp(G.v * G.bk / k0 + (brake ? -BRAKE : G.inv > .6 ? 0 : ACCEL[G.solo < 0 ? G.stage : stageFor(G.v)]) * dt, G.zone ? ZONE : MIN, TOP); G.top = Math.max(G.top, G.v); }
+    G.v = clamp(G.v * G.bk / k0 + (brake ? -BRAKE : G.inv > .6 ? 0 : G.zone ? ZACC : ACCEL[G.solo < 0 ? G.stage : stageFor(G.v)]) * dt, G.zone ? ZONE : MIN, G.zone ? Infinity : TOP); G.top = Math.max(G.top, G.v); }
   else if (crashing) { G.crashT += dt; G.v *= Math.exp(-dt * 2.2); } else if (G.mode === 'over') G.v *= Math.exp(-dt * 2); else G.v = 62;
   const ms = G.v / 3.6, adv = ms * dt; if (live) { G.dist += adv; if (G.zone) { G.zoneD += adv; G.zoneS += dt; } } odo += adv;
   const vx = G.steer * (5.2 + ms * .1); if (!crashing && G.mode !== 'over') { G.vx = vx; G.x += (vx + (G.kx || 0)) * dt; G.kx = (G.kx || 0) * Math.exp(-dt * 5); G.inv = Math.max(0, (G.inv || 0) - dt);
@@ -203,12 +204,14 @@ function step(dt) {
   stepSparks(dt); G.glitch = (G.glitch || 0) * Math.exp(-dt * 4.5); R.fu.uGlitch.value = G.glitch; G.hit *= Math.exp(-dt * 4); R.fu.uHit.value = G.hit; u.uTime.value = G.t % 1000; u.uDist.value = odo % 16384; u.uSpeed.value = G.mode === 'title' || G.mode === 'over' ? 0 : clamp((G.v - 60) / 300, 0, 1);
   // 카메라
   const por = innerHeight > innerWidth, k = u.uSpeed.value, cam = R.cam; if (G.zone) G.zoneT += dt / (G.slow > 0 ? .4 : 1); G.zk = lerp(G.zk || 0, G.zone ? 1 : 0, G.zone && G.zoneT < .1 ? 1 : 1 - Math.exp(-dt * 6)); if (G.zone && live && G.zoneT > G.nextSurge) { G.surge = 1; G.nextSurge = G.zoneT + 5.5 + Math.random() * 4; snd.surge(); } G.surge = (G.surge || 0) * Math.exp(-dt * 1.5); // 몇 초마다 한 번 더 확 빨려 든다
-  const pull = G.zk * (calm ? .3 : 1), deep = G.zone ? clamp(G.zoneT / 1.6, 0, 1) * (.78 + .22 * clamp(G.zoneT / 45, 0, 1)) : .8; R.fu.uZone.value.set(G.zk, G.zone ? G.zoneT : 9, calm ? .35 : 1, (calm ? .3 : 1) * (deep + G.surge * .45));
+  const long = G.zone ? clamp((G.zoneT - 3) / 110, 0, 1) : 0; G.eye = lerp(G.eye || 0, long, 1 - Math.exp(-dt * 3)); G.pulse = (G.pulse || 0) * Math.exp(-dt * 7); // 심장: 분당 62번에서 시작해 2분쯤이면 155번
+  if (G.zone && live && G.zoneT > 2.6) { G.beat += dt * lerp(62, 155, long) / 60; if (G.beat >= 1) { G.beat -= 1; G.dub = false; G.pulse = 1; snd.heart(long); } else if (!G.dub && G.beat > .3) { G.dub = true; G.pulse = Math.max(G.pulse, .55); snd.heart(long, true); } } R.fu.uEye.value.set(G.eye, G.zone ? G.pulse * (calm ? .2 : 1) : 0);
+  const pull = G.zk * (calm ? .3 : 1), deep = G.zone ? clamp(G.zoneT / 1.6, 0, 1) * (.78 + .42 * clamp(G.zoneT / 100, 0, 1)) : .8; R.fu.uZone.value.set(G.zk, G.zone ? G.zoneT : 9, calm ? .35 : 1, (calm ? .3 : 1) * (deep + G.surge * .45));
   cam.fov = (por ? 64 : 50) + k * 16 + G.boost * 5 + pull * (13 * deep + 9 * G.surge + (G.zone ? 20 * Math.exp(-G.zoneT * 1.7) : 0)); cam.position.set(G.x * .82, lerp(por ? 3.7 : 2.7, por ? 2.75 : 2.05, k), lerp(por ? 8.6 : 7.4, por ? 7.3 : 6.3, k)); if (k > .5) { const j = (k - .5) * .03; cam.position.x += Math.sin(G.t * 47) * j; cam.position.y += Math.sin(G.t * 39 + 1) * j; }
   if (pull > .001) { cam.position.z -= pull * (1.25 * deep - .5 * G.surge); cam.position.y -= pull * .35 * deep; } // 낮고 가깝게 붙는다
   cam.lookAt(G.x * .88, por ? .9 : 1.1, -9); cam.rotation.z -= G.steer * (.022 + pull * .03) - pull * Math.sin(G.t * .9) * .012; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const vp = new T.Vector3(b * 22500, 1 + u.uBend.value.y * 22500, -150).project(cam); R.fu.uVP.value.set(vp.x * .5 + .5, vp.y * .5 + .5);
   // 소리: 가상 변속
-  const gears = [0, 62, 108, 165, 235, 320, 440]; let g = 1; while (g < 6 && G.v > gears[g]) g++; if (live && g > G.gear) { G.fire = .22; snd.pop(); } G.gear = g; G.fire = Math.max(0, (G.fire || 0) - dt); fire.visible = G.fire > 0 || (G.on && live && Math.sin(G.t * 9) > .2); fire.scale.set(1, 1, .5 + Math.random() * 1.1); const f = (G.v - gears[g - 1] * .55) / (gears[g] - gears[g - 1] * .55); if (G.on) { fire.scale.z *= .62; fire.scale.x = fire.scale.y = .8; } { const hd = [6, 7, 8, 11].includes(u.uS1.value), on = fire.visible || (G.on && live), f = R.fu.uFire.value; if (hd) fire.visible = false; player.updateMatrixWorld(); fire.getWorldPosition(tmpF); f.set(tmpF.x, tmpF.y, tmpF.z, on && hd ? Math.min(1, Math.max(.45, fire.scale.z)) : 0); } snd.update(1100 + 5600 * clamp(f, 0, 1), brake ? 0 : crashing ? 0 : 1, G.v, G.stage, live ? 1 : crashing ? .3 : 0);
+  const gears = [0, 62, 108, 165, 235, 320, 440]; let g = 1; while (g < 6 && G.v > gears[g]) g++; if (live && g > G.gear) { G.fire = .22; snd.pop(); } G.gear = g; G.fire = Math.max(0, (G.fire || 0) - dt); fire.visible = G.fire > 0 || (G.on && live && Math.sin(G.t * 9) > .2); fire.scale.set(1, 1, .5 + Math.random() * 1.1); const f = (G.v - gears[g - 1] * .55) / (gears[g] - gears[g - 1] * .55); if (G.on) { fire.scale.z *= .62; fire.scale.x = fire.scale.y = .8; } { const hd = [6, 7, 8, 11].includes(u.uS1.value), on = fire.visible || (G.on && live), f = R.fu.uFire.value; if (hd) fire.visible = false; player.updateMatrixWorld(); fire.getWorldPosition(tmpF); f.set(tmpF.x, tmpF.y, tmpF.z, on && hd ? Math.min(1, Math.max(.45, fire.scale.z)) : 0); } snd.update(1100 + 5600 * clamp(f, 0, G.zone ? 1.12 : 1), brake ? 0 : crashing ? 0 : 1, G.v, G.stage, live ? 1 : crashing ? .3 : 0);
   if (live) { text('dist', fmt(G.dist)); text('kmh', String(Math.round(G.v))); const s = G.stage, a = STAGES[s].at, z = s < LAST ? STAGES[s + 1].at : TOP; for (let k = 0; k <= LAST; k++) { const w = k < s ? 1 : k > s ? 0 : clamp((G.v - a) / (z - a), .04, 1).toFixed(2); if (bars[k].w !== w) bars[k].style.transform = `scaleX(${bars[k].w = w})`; } text('nx', G.solo >= 0 ? STAGES[s].name : s < LAST ? `다음 그래픽까지 ${Math.max(0, Math.ceil(z - G.v))} km/h` : '마지막 경계선이 다가옵니다'); $('bk').classList.toggle('on', brake); $('cl').style.transform = `scaleX(${G.on ? 1 : clamp(G.clean / CLEAN, 0, 1)})`; }
 }
 
@@ -250,7 +253,7 @@ $('qual').onclick = () => { tune.mode = (tune.mode + 1) % 3; quality(true); if (
 let last = 0, due = 0; const TICK = 1000 / 30; // 초당 30장. 한 장이 늦어도 다음 장은 원래 박자에 맞춘다
 function frame(now) {
   requestAnimationFrame(frame); if (now < due - 4) return; due = now - due > TICK * 1.5 ? now + TICK : due + TICK; const raw = (now - last) / 1000; last = now; if (G.manual) return;
-  if (G.mode !== 'pause') { let dt = Math.abs(raw - 1 / 30) < .009 ? 1 / 30 : Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / .02) || 1; for (let k = 0; k < n; k++) step(dt / n); if (!R.skyReady) { const w = G.mode === 'title' && G.solo === LAST; R.bakeSky(w ? 3 : 1); if (w && R.skyReady) menu(); } draw(); } else if (R.dirty) R.render(); // 멈춘 동안 화질이나 창 크기가 바뀌면 한 번만 다시 그린다. 최고 단계의 하늘은 시작 화면에서부터 조금씩 그려 둔다
+  if (G.mode !== 'pause') { let dt = Math.abs(raw - 1 / 30) < .009 ? 1 / 30 : Math.min(raw, .1); if (G.mode === 'crash' && G.crashT < .5) dt *= .45; if (G.slow > 0) { G.slow -= dt; dt *= .4; } const n = Math.ceil(dt / Math.min(.02, 10.8 / G.v)) || 1; /* 한 번에 3m 넘게 건너뛰어 차를 뚫고 지나가지 않게 */ for (let k = 0; k < n; k++) step(dt / n); if (!R.skyReady) { const w = G.mode === 'title' && G.solo === LAST; R.bakeSky(w ? 3 : 1); if (w && R.skyReady) menu(); } draw(); } else if (R.dirty) R.render(); // 멈춘 동안 화질이나 창 크기가 바뀌면 한 번만 다시 그린다. 최고 단계의 하늘은 시작 화면에서부터 조금씩 그려 둔다
   adapt(raw);
 }
 document.body.dataset.stage = 0; menu(); ui(); requestAnimationFrame(t => { last = t; frame(t); });

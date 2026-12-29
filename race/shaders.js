@@ -510,7 +510,7 @@ void main(){ vec3 c=texture(t,q).rgb*.227; c+=(texture(t,q+d*1.385).rgb+texture(
 
 export const FINAL = /* glsl */`
 precision highp float; in vec2 q; out vec4 o;
-uniform sampler2D tC,tN,tB1,tB2; uniform vec2 uRes,uVP; uniform float uTime,uK,uSpeed,uHit,uGlitch,uBoost,uRing,uShadowOn,uShadowS; uniform vec3 uSunS,uCam,uFwd; uniform mat4 uIPV,uShadowM; uniform sampler2D tShadow; uniform vec4 uPlume[9],uFire; uniform vec4 uZone; // 제로의 영역: x 들어와 있는 정도, y 들어온 뒤 흐른 시간(초), z 번쩍임 세기, w 빨려드는 세기
+uniform sampler2D tC,tN,tB1,tB2; uniform vec2 uRes,uVP; uniform float uTime,uK,uSpeed,uHit,uGlitch,uBoost,uRing,uShadowOn,uShadowS; uniform vec3 uSunS,uCam,uFwd; uniform mat4 uIPV,uShadowM; uniform sampler2D tShadow; uniform vec4 uPlume[9],uFire; uniform vec2 uEye; uniform vec4 uZone; // 제로의 영역: x 들어와 있는 정도, y 들어온 뒤 흐른 시간(초), z 번쩍임 세기, w 빨려드는 세기
 ${NOISE}
 vec3 un(vec2 e){ vec3 n=vec3(e,1.-abs(e.x)-abs(e.y)); if(n.z<0.) n.xy=(1.-abs(n.yx))*vec2(n.x<0.?-1.:1.,n.y<0.?-1.:1.); return normalize(n); }
 // 깊이·법선·재질 번호 차이로 외곽선을 찾는다
@@ -666,6 +666,7 @@ void main(){
         lt+=ln*(g<.45?vec3(.45,.85,1.35):g<.8?vec3(1.05,1.08,1.15):vec3(.95,.50,1.40))*(.55+.45*fi*.5); }
       col=col*mix(vec3(1.),vec3(.50,.66,1.10),zk*smoothstep(.45,1.15,ze)*.75)+lt*zk*smoothstep(.22,.85,ze)*.62; // 바깥은 푸르게 가라앉고
       col+=vec3(.75,.90,1.)*exp(-rad*rad*95.)*zk*.16; } // 빨려 들어가는 한 점은 빛난다
+    if(!pl){ float r0=mix(1.30,.60,uEye.x)-uEye.y*(.05+.07*uEye.x); float dk=smoothstep(r0-.30,r0+.28,ze)*(.35+.60*uEye.x)*uZone.x; col=mix(col,col*col*vec3(.05,.06,.14),dk); } // 버틸수록 시야가 좁아지고, 심장이 뛸 때마다 조여 온다
     col*=1.-edge2*.22*uZone.x; col=mix(col,vec3(.90,.97,1.),clamp(exp(-T*3.4)*1.05,0.,1.)*uZone.z);
   }
   if(uGlitch>.01){ float gb=h21(vec2(floor(q.y*60.),floor(uTime*30.))); col=mix(col,col.gbr,step(1.-.35*uGlitch,gb)); col+=uGlitch*.10*step(.5,fract(q.y*uRes.y*.25)); }
