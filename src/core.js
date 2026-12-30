@@ -258,7 +258,7 @@ class EngineSim {
     this.limTimer = 0; this.idleI = 0.006; this.mode = 0; this.driveRpm = -1;
     this.gearInertia = 1.0; this.speedLoad = 7e-4; this.brakeTorque = 0;
     this.map = null; this.mapOn = false; this.liftT = 99; this.popAir = 1; this.cnPhase = 0; this.cnT = 0; this.abArm = 0;
-    this.abEvents = []; this.abCount = 0; this.abHeat = 0;
+    this.abEvents = []; this.abCount = 0; this.abHeat = 0; this.popMark = 0;
     this.torque = 0; this.torqueAvg = 0; this.out = new Float64Array(2);
     this.cycleTorque = 0; this.cycleSteps = 0; this.lastCycleTorque = 0;
     this.cycleAir = 0; this.lastCycleAir = 0;
@@ -459,7 +459,7 @@ class EngineSim {
       this.abTauV[j] = P.abTau * Math.sqrt(Math.max(0.02, lv * this.abLen[j] / P.abLref));
       const pipe = j >= this.nc, size = live / (pipe ? 0.08 : 0.012);
       if (size > 0.15) {
-        this.abCount++;
+        this.abCount++; this.popMark = 1;
         if (this.abEvents.length < 64) this.abEvents.push({ b: pipe ? j - this.nc : this.bank[j], a: size > 1.5 ? 1.5 : size, k: pipe ? 3 : 0, c: pipe ? -1 : j });
       }
     }
@@ -563,7 +563,7 @@ class EngineSim {
         const adv = this.advC[c] > -9 ? this.advC[c] : tadv;
         let a = (this.fire[c] - adv) % FOURPI;
         if (a < 0) a += FOURPI;
-        if ((a >= th0 && a < th1) || (a + FOURPI >= th0 && a + FOURPI < th1)) this.ignite(c);
+        if ((a >= th0 && a < th1) || (a + FOURPI >= th0 && a + FOURPI < th1)) { this.ignite(c); if (this.advC[c] > -9) this.popMark = 1; }   // a late spark of the overrun map counts as a pop for the pop volume
       }
     }
     this.limTimer -= dt;
@@ -812,13 +812,22 @@ class EngineAudio {
     this.pre = new SynthPre(fs, this.sim.nb, synthParams);
     this.xmix = 0;
     this.acc = 0; this.prev = new Float64Array(2); this.cur = new Float64Array(2);
+    this.pop = 0; this.popHold = 0; this.popHoldN = Math.round(0.035 * fs); this.popK = Math.exp(-1 / (0.06 * fs));
   }
-  /* L, Rr: signal per bank, before the impulse response */
-  render(L, Rr, n) {
+  /* Pop marker (addition): 1 from the moment a pocket lights in the exhaust, held for 35 ms, then falling away over about 60 ms,
+     which covers the time the pipe response rings. It is not heard; the output stage uses it to turn pops up or down. */
+  mark() {
+    if (this.sim.popMark) { this.sim.popMark = 0; this.pop = 1; this.popHold = this.popHoldN; }
+    else if (this.popHold > 0) this.popHold--;
+    else if (this.pop > 0) { this.pop *= this.popK; if (this.pop < 1e-4) this.pop = 0; }
+    return this.pop;
+  }
+  /* L, Rr: signal per bank, before the impulse response; Pc (optional): the pop marker */
+  render(L, Rr, n, Pc) {
     const sim = this.sim, inc = sim.P.simHz / this.fs, pv = this.prev, cu = this.cur, m = this.xmix;
     if (sim.omega === 0 && !sim.starter && sim.driveRpm <= 0) {
       // engine at rest: nothing moves, let the filters ring out
-      for (let i = 0; i < n; i++) { L[i] = this.pre.f(0, 0); Rr[i] = this.pre.f(1, 0); }
+      for (let i = 0; i < n; i++) { L[i] = this.pre.f(0, 0); Rr[i] = this.pre.f(1, 0); const c = this.mark(); if (Pc) Pc[i] = c; }
       pv[0] = pv[1] = cu[0] = cu[1] = 0;
       return;
     }
@@ -831,6 +840,7 @@ class EngineAudio {
       const f = this.acc, a = pv[0] * (1 - f) + cu[0] * f, b = pv[1] * (1 - f) + cu[1] * f;
       L[i] = this.pre.f(0, a + m * (b - a));
       Rr[i] = this.pre.f(1, b + m * (a - b));
+      const c = this.mark(); if (Pc) Pc[i] = c;
     }
   }
 }
@@ -884,10 +894,10 @@ class EngineHost {
     if (target === 0 && c.out < 20) c.out = 0;
     s.driveRpm = c.out; s.pedal = c.pout; s.ignition = c.out > 250; s.starter = false;
   }
-  render(L, Rr, n) {
+  render(L, Rr, n, Pc) {
     const t0 = Date.now();
-    if (!this.car) { this.ea.render(L, Rr, n); this.clock += n; }
-    else for (let i = 0; i < n; i += 128) { const m = Math.min(128, n - i); this.follow(m); this.ea.render(L.subarray(i, i + m), Rr.subarray(i, i + m), m); this.clock += m; }
+    if (!this.car) { this.ea.render(L, Rr, n, Pc); this.clock += n; }
+    else for (let i = 0; i < n; i += 128) { const m = Math.min(128, n - i); this.follow(m); this.ea.render(L.subarray(i, i + m), Rr.subarray(i, i + m), m, Pc ? Pc.subarray(i, i + m) : undefined); this.clock += m; }
     this.busy += Date.now() - t0; this.frames += n;
   }
   telemetry() {
@@ -917,6 +927,7 @@ class LevelHost {
     this.fs = fs || 44100;
     this.lev = new Leveler(); this.lev.maxGain = 10; this.keep = 0.3; this.ref = 2.0e7; this.width = 0.3; this.env = 0; this.dyn = 1; this.dynMax = 1;
     this.on = true; this.gain = 1; this.k = 0; this.outPeak = 0; this.relK = 0.0001; this.level = 1; this.over = 0; this.duck = 1; this.duckT = 1;
+    this.popVol = 1; this.base = 1; this.pc = 0;
     this.lev.slowK = Math.exp(-1 / (0.15 * this.fs));
   }
   message(m) {
@@ -929,9 +940,14 @@ class LevelHost {
     if (m.hold !== undefined) this.lev.hold = m.hold;
     if (m.dynMax !== undefined) this.dynMax = m.dynMax;
     if (m.duck !== undefined) this.duckT = m.duck;
+    if (m.popVol !== undefined) this.popVol = m.popVol;
+    if (m.base !== undefined) this.base = m.base;
   }
-  process(aL, aR, oL, oR, n) {
-    const lev = this.lev, w = this.width;
+  /* pc (optional): the pop marker from the engine. Pop volume (addition): while a pop sounds the output is multiplied by popVol,
+     otherwise by 1; base lowers everything by the same factor when a louder pop would not fit under the output limit, so the
+     pop keeps its place and the exhaust steps back instead. With popVol 1 and base 1 nothing changes. */
+  process(aL, aR, oL, oR, n, pc) {
+    const lev = this.lev, w = this.width, pv1 = this.popVol - 1, base = this.base;
     for (let i = 0; i < n; i++) {
       const a = aL[i], b = aR ? aR[i] : 0;
       const g = lev.f(a + b);
@@ -941,7 +957,12 @@ class LevelHost {
       // duck: while the starter turns the engine, or it runs down with the ignition off, there is almost no real signal and the
       // leveler would lift the rounding of the calculation up to listening level; the page turns the output down for that time
       this.duck += (this.duckT - this.duck) * 0.0004;
-      const k = (this.on ? g : 1e-5) * this.dyn * this.duck * 0.58 * this.level / (32768 * (1 + w));
+      let k = (this.on ? g : 1e-5) * this.dyn * this.duck * 0.58 * this.level / (32768 * (1 + w));
+      if (pv1 !== 0 || base !== 1) {
+        const c = pc ? pc[i] : 0;
+        this.pc += (c - this.pc) * (c > this.pc ? 0.2 : 1);
+        k *= base * (1 + pv1 * this.pc);
+      }
       let l = k * (a * (1 + w) + b * (1 - w)), r = k * (a * (1 - w) + b * (1 + w));
       const al = l < 0 ? -l : l, ar = r < 0 ? -r : r;
       if (al > 0.8) { l = (l < 0 ? -1 : 1) * (0.8 + 0.2 * Math.tanh((al - 0.8) / 0.2)); this.over++; }
