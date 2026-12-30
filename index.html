@@ -107,6 +107,7 @@ h1, h2, p { margin: 0; }
 #thrIcon { flex: none; width: 52px; height: 52px; }
 #thrV { font-family: var(--display); font-weight: 700; font-size: 26px; font-variant-numeric: tabular-nums; line-height: 1; }
 #thrNote, .note { color: var(--muted); font-size: 12px; }
+#carBox .trim label { color: var(--text); font-weight: 500; font-size: 13.5px; } #carTopV { color: var(--text); font-family: var(--display); font-weight: 700; font-size: 15px; }
 input[type=range] { width: 100%; accent-color: var(--exhaust); margin: 0; height: 24px; }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .row output { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
@@ -238,7 +239,7 @@ body.car #startBtn, body.car .manual { opacity: .38; pointer-events: none; }
           <div><span>응답 ms</span><b id="cLag">0</b></div>
         </div>
         <div class="trim">
-          <div class="row"><label for="carTop">회전수 늘리기</label><output id="carTopV"></output></div>
+          <div class="row"><label for="carTop">내 차 최고 RPM</label><output id="carTopV"></output></div>
           <input type="range" id="carTop" min="1500" max="7000" step="100" value="4000">
           <div class="note" id="carTopNote"></div>
         </div>
@@ -1572,8 +1573,8 @@ function carMap(rpm) {
 }
 function showCarTop() {
   const n = x => Math.round(x).toLocaleString();
-  $('carTopV').textContent = '차 ' + n(state.carTop) + ' rpm → 최고';
-  $('carTopNote').textContent = '차가 ' + n(state.carTop) + ' rpm일 때 가상 엔진이 최고 회전(' + n(carTopRpm()) + ' rpm)에 닿습니다. 차의 공회전은 가상 엔진의 공회전에 맞추고 그 사이는 비례로 늘립니다.';
+  $('carTopV').textContent = n(state.carTop) + ' rpm';
+  $('carTopNote').textContent = '내 차가 ' + n(state.carTop) + ' rpm에 닿으면 가상 엔진이 최고 회전(' + n(carTopRpm()) + ' rpm)까지 올라갑니다. 공회전은 공회전끼리 맞추고 그 사이는 비례로 늘립니다.';
 }
 function carPedal(raw) {                                        // 0..255 → 0..1 between the released value and the largest value seen
   const pc = raw * 100 / 255;
