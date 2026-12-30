@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">스케치 런</string>
+    <string name="app_name">ZERO LINE</string>
     <color name="paper">#F8F5EA</color>
     <style name="Game" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/paper</item>

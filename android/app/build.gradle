@@ -5,14 +5,14 @@ def ks = new Properties(), kf = rootProject.file('keystore.properties')
 if (kf.exists()) kf.withInputStream { ks.load(it) }
 
 android {
-    namespace 'kr.sketchrun.game'
+    namespace 'kr.zeroline.game'
     compileSdk 36
     defaultConfig {
-        applicationId 'kr.sketchrun.game' // 첫 업로드 뒤에는 바꿀 수 없다
+        applicationId 'kr.zeroline.game' // 첫 업로드 뒤에는 바꿀 수 없다
         minSdk 26
         targetSdk 36
-        versionCode 8 // 업데이트를 올릴 때마다 1씩 올린다
-        versionName "1.7"
+        versionCode 9 // 업데이트를 올릴 때마다 1씩 올린다
+        versionName "1.8"
     }
     signingConfigs { if (kf.exists()) release { storeFile file(ks.storeFile); storePassword ks.storePassword; keyAlias ks.keyAlias; keyPassword ks.keyPassword } }
     buildTypes { release { minifyEnabled false; if (kf.exists()) signingConfig signingConfigs.release } }
