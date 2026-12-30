@@ -510,7 +510,7 @@ void main(){ vec3 c=texture(t,q).rgb*.227; c+=(texture(t,q+d*1.385).rgb+texture(
 
 export const FINAL = /* glsl */`
 precision highp float; in vec2 q; out vec4 o;
-uniform sampler2D tC,tN,tB1,tB2; uniform vec2 uRes,uVP; uniform float uTime,uK,uSpeed,uHit,uGlitch,uBoost,uRing,uShadowOn,uShadowS; uniform vec3 uSunS,uCam,uFwd; uniform mat4 uIPV,uShadowM; uniform sampler2D tShadow; uniform vec4 uPlume[9],uFire; uniform vec2 uEye; uniform vec4 uZone; // 제로의 영역: x 들어와 있는 정도, y 들어온 뒤 흐른 시간(초), z 번쩍임 세기, w 빨려드는 세기
+uniform sampler2D tC,tN,tB1,tB2; uniform vec2 uRes,uVP; uniform float uTime,uK,uSpeed,uHit,uGlitch,uBoost,uRing,uShadowOn,uShadowS; uniform vec3 uSunS,uCam,uFwd; uniform mat4 uIPV,uShadowM; uniform sampler2D tShadow; uniform vec4 uPlume[9],uFire; uniform vec2 uEye,uRush; /* uRush: x 빛의 파도가 지나간 뒤 흐른 시간(초), y 버틸수록 차오르는 기운 0~1 */ uniform vec4 uZone; // 제로의 영역: x 들어와 있는 정도, y 들어온 뒤 흐른 시간(초), z 번쩍임 세기, w 빨려드는 세기
 ${NOISE}
 vec3 un(vec2 e){ vec3 n=vec3(e,1.-abs(e.x)-abs(e.y)); if(n.z<0.) n.xy=(1.-abs(n.yx))*vec2(n.x<0.?-1.:1.,n.y<0.?-1.:1.); return normalize(n); }
 // 깊이·법선·재질 번호 차이로 외곽선을 찾는다
@@ -661,11 +661,15 @@ void main(){
     float edge2=smoothstep(.22,.75,rad); if(!pl) col+=vec3(.62,.88,1.)*st*(smoothstep(.10,.5,rad)*exp(-T*1.15)*1.1+edge2*.16*uZone.x); 
     if(!pl&&zk>.01){ // 시공간 터널: 가운데 한 점에서 뻗어 나와 옆으로 스쳐 가는 빛줄기
       float a01=an*.1591549+.5, dz=.34/max(ze,.04); vec3 lt=vec3(0.);
-      for(int i=0;i<3;i++){ float fi=float(i), n=i==0?46.:i==1?88.:150., c=a01*n, id=floor(c), h=h21(vec2(id,fi*7.+3.)), g=h21(vec2(id+31.,fi*3.+11.)); if(h<.52) continue;
-        float seg=fract(dz*(.35+.5*g)+uTime*(1.1+1.5*g)+h*17.), w=(.10+.34*g)*smoothstep(.05,.7,ze), ln=smoothstep(w,w*.2,abs(fract(c)-.5))*smoothstep(0.,.06,seg)*smoothstep(.62,.08,seg); 
+      for(int i=0;i<3;i++){ float fi=float(i), n=i==0?46.:i==1?88.:150., c=a01*n, id=floor(c), h=h21(vec2(id,fi*7.+3.)), g=h21(vec2(id+31.,fi*3.+11.)); if(h<.50-.24*uRush.y) continue;
+        float seg=fract(dz*(.35+.5*g)+uTime*(1.1+1.5*g)+h*17.), w=(.10+.34*g)*smoothstep(.05,.7,ze), ln=smoothstep(w,w*.2,abs(fract(c)-.5))*(1.+uEye.y*.55)*smoothstep(0.,.06,seg)*smoothstep(.62,.08,seg); 
         lt+=ln*(g<.45?vec3(.45,.85,1.35):g<.8?vec3(1.05,1.08,1.15):vec3(.95,.50,1.40))*(.55+.45*fi*.5); }
-      col=col*mix(vec3(1.),vec3(.50,.66,1.10),zk*smoothstep(.45,1.15,ze)*.75)+lt*zk*smoothstep(.22,.85,ze)*.62; // 바깥은 푸르게 가라앉고
+      col=col*mix(vec3(1.),vec3(.50,.66,1.10),zk*smoothstep(.45,1.15,ze)*.75)+lt*zk*smoothstep(.22,.85,ze)*(.74+.50*uRush.y); // 바깥은 푸르게 가라앉고
+      { vec2 ca=vp*(.014+.022*uRush.y)*smoothstep(.40,1.1,ze)*uZone.x; float a0=dot(C.rgb,vec3(.33))+.25; col.r*=clamp(1.+(texture(tC,uv-ca).r-C.r)/a0*.55,.6,1.7); col.b*=clamp(1.+(texture(tC,uv+ca).b-C.b)/a0*.55,.6,1.7); } // 가장자리에서 빛이 갈라진다
+      { float gd=.22/max(ze,.05), g1=fract(gd*1.15+uTime*.95), arc=.35+.65*smoothstep(.35,.75,vn(vec2(an*2.2+floor(gd*1.15+uTime*.95)*5.3,3.))); col+=mix(vec3(.25,.80,1.30),vec3(1.05,.35,1.35),.5+.5*sin(an*2.+uTime*.7))*exp(-g1*g1*150.)*smoothstep(0.,.05,g1)*arc*smoothstep(.40,.95,ze)*zk*(.10+.42*uRush.y)*(1.+uEye.y*.8); } // 빛의 문을 잇달아 통과한다
+      { float au=.5+.5*sin(an*3.+uTime*.55+vn(vec2(an*2.,uTime*.4))*4.); col+=mix(vec3(.05,.42,.85),vec3(.62,.12,.90),au)*smoothstep(.62,1.35,ze)*zk*(.08+.30*uRush.y); } // 가장자리에 오로라가 차오른다
       col+=vec3(.75,.90,1.)*exp(-rad*rad*95.)*zk*.16; } // 빨려 들어가는 한 점은 빛난다
+    if(uRush.x<1.8){ float R=uRush.x, w1=rad-R*1.05, w2=rad-R*1.05+.13, f=smoothstep(.10,.36,R)*exp(-R*1.25)*1.15*uZone.z*uZone.x*(pl?.35:1.); col+=(vec3(.60,.92,1.10)*exp(-w1*w1*300.)*.85+vec3(.80,.35,1.15)*exp(-w2*w2*160.)*.55)*f; if(!pl) col=mix(col,vec3(dot(col,vec3(.3,.59,.11)))*vec3(.72,.95,1.22),smoothstep(.0,-.10,w1)*f*.55); } // 빛의 파도: 앞길을 가리지 않게 가운데를 벗어난 뒤 밝아지고, 나가며 세상의 빛깔을 잠깐 바꾼다
     if(!pl){ float r0=mix(1.30,.60,uEye.x)-uEye.y*(.05+.07*uEye.x); float dk=smoothstep(r0-.30,r0+.28,ze)*(.35+.60*uEye.x)*uZone.x; col=mix(col,col*col*vec3(.05,.06,.14),dk); } // 버틸수록 시야가 좁아지고, 심장이 뛸 때마다 조여 온다
     col*=1.-edge2*.22*uZone.x; col=mix(col,vec3(.90,.97,1.),clamp(exp(-T*3.4)*1.05,0.,1.)*uZone.z);
   }
