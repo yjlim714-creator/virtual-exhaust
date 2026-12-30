@@ -1028,6 +1028,78 @@ class LevelHost {
 }
 function lev_raw(l) { return l.peak; }
 
+/* ---------- tunnel (addition) ----------
+   The echo of a road tunnel, worked out from its shape instead of taken from a recording. The tunnel is a long straight tube
+   with a rectangular cross-section (w wide, h high). The tailpipes are at (sx, sy) in that cross-section and the sound is picked
+   up at two points to the left and right of the driver, dz further along. Every reflection off the walls, the roof and the road
+   is a mirror image of the tailpipes; each one arrives after its distance / speed of sound, weaker by 1 / distance, and loses
+   more of its highs the further it travelled (rt: seconds for each band to fade by 60 dB; tone: how much of each band the
+   walls give back at all). late lifts the far reflections above what an endless, perfectly straight tube would return (0: none;
+   0.5: the echo fades evenly, as it does when bends, portals and other traffic send sound back). The first few arrive exactly where
+   the geometry puts them; later ones are moved about at random (a real tunnel is arched and rough, a perfect box would ring at
+   one pitch) and get a random sign, which leaves a dense, smooth tail. The direct sound and the bare road reflection are left
+   out: the dry signal already is that. Returns [left, right], each scaled so that below 1 kHz it is on average as loud as the dry signal. */
+function tunnelResponse(fs, o) {
+  o = Object.assign({ w: 9.5, h: 6.0, sx: 6.3, sy: 0.35, lx: [5.6, 7.0], ly: 1.15, dz: 2.5, len: 2.2, late: 0.5,
+    rt: [2.4, 2.2, 1.8, 1.2, 0.7], tone: [1, 1, 0.85, 0.6, 0.35], cuts: [250, 1000, 3000, 7000], lowCut: 60, seed: 20261230 }, o);
+  const C = 343, n = Math.round(o.len * fs), rmax = o.len * C, nb = o.rt.length, out = [];
+  const d0 = Math.sqrt(o.dz * o.dz + (o.lx[0] - o.sx) * (o.lx[0] - o.sx) + (o.ly - o.sy) * (o.ly - o.sy));
+  const kb = o.rt.map(rt => 6.908 / (C * rt));              // amplitude loss per metre in each band
+  const fall = 1 - o.late;
+  for (let ch = 0; ch < 2; ch++) {
+    const rnd = mulberry(o.seed + 7919 * ch), bands = []; for (let b = 0; b < nb; b++) bands.push(new Float32Array(n));
+    const gauss = () => { let u = 0; for (let k = 0; k < 6; k++) u += rnd(); return (u - 3) * 1.4142; };
+    const mMax = Math.ceil(rmax / (2 * o.w)) + 1, nMax = Math.ceil(rmax / (2 * o.h)) + 1, lx = o.lx[ch];
+    for (let m = -mMax; m <= mMax; m++) for (let px = 0; px < 2; px++) {
+      const x = 2 * m * o.w + (px ? -o.sx : o.sx), ox = px ? Math.abs(2 * m - 1) : Math.abs(2 * m), dx = x - lx;
+      if (Math.abs(dx) > rmax) continue;
+      for (let q = -nMax; q <= nMax; q++) for (let py = 0; py < 2; py++) {
+        const y = 2 * q * o.h + (py ? -o.sy : o.sy), oy = py ? Math.abs(2 * q - 1) : Math.abs(2 * q), order = ox + oy;
+        if (order === 0 || (ox === 0 && py === 1 && q === 0)) continue;   // the direct sound; the road reflection alone
+        const dy = y - o.ly;
+        let r = Math.sqrt(dx * dx + dy * dy + o.dz * o.dz);
+        if (order > 1) r += gauss() * Math.min(4, 0.5 * (order - 1));
+        if (r > rmax || r < d0) continue;
+        const i = Math.round(r / C * fs); if (i >= n) continue;
+        const sign = order > 2 && rnd() < 0.5 ? -1 : 1, a = sign * Math.pow(d0 / r, fall), dr = r - d0;
+        for (let b = 0; b < nb; b++) bands[b][i] += a * o.tone[b] * Math.exp(-kb[b] * dr);
+      }
+    }
+    // each band keeps only its own part of the spectrum, then they are added up
+    const y = new Float32Array(n);
+    for (let b = 0; b < nb; b++) {
+      const lo = b > 0 ? new Butter4(o.cuts[b - 1], fs) : null, hi = b < nb - 1 ? new Butter4(o.cuts[b], fs) : null, x = bands[b];
+      for (let i = 0; i < n; i++) { const v = x[i]; y[i] += (hi ? hi.f(v) : v) - (lo ? lo.f(v) : 0); }
+    }
+    // no rumble below the engine's lowest notes, and a soft end instead of a cut
+    const k = Math.exp(-2 * Math.PI * o.lowCut / fs), fade = Math.round(0.15 * fs);
+    for (let pass = 0; pass < 2; pass++) { let lp = 0; for (let i = 0; i < n; i++) { lp = k * lp + (1 - k) * y[i]; y[i] -= lp; } }
+    for (let i = 0; i < fade; i++) y[n - 1 - i] *= i / fade;
+    out.push(y);
+  }
+  // loudness: the part below 1 kHz, where the engine's notes are, carries as much as the dry signal does there
+  for (let ch = 0; ch < 2; ch++) {
+    const lp = new Butter4(1000, fs), y = out[ch]; let e = 0;
+    for (let i = 0; i < y.length; i++) { const v = lp.f(y[i]); e += v * v; }
+    const g = Math.sqrt((1000 / (fs / 2)) / e);
+    for (let i = 0; i < y.length; i++) y[i] *= g;
+  }
+  return out;
+}
+/* How the page mixes the tunnel in. amount 0..1 → the echo's level against the dry sound (wet), with both turned down together
+   (dry) so the total stays about as loud as without the tunnel. */
+function tunnelMix(amount) {
+  const w = 1.25 * Math.pow(Math.max(0, Math.min(1, amount)), 1.2), d = 1 / Math.sqrt(1 + w * w);
+  return { dry: d, wet: w * d };
+}
+/* The same soft limit as the output stage (straight up to 0.8, then bending towards 1), as a table for sums as large as ±2:
+   the dry sound and the echo are added after the output stage, and their sum must not run into the hard end of the scale. */
+function softLimitCurve(points) {
+  const c = new Float32Array(points);
+  for (let i = 0; i < points; i++) { const a = 4 * i / (points - 1) - 2, m = a < 0 ? -a : a; c[i] = m <= 0.8 ? a : (a < 0 ? -1 : 1) * (0.8 + 0.2 * Math.tanh((m - 0.8) / 0.2)); }
+  return c;
+}
+
 /* Holds the engine at fixed speeds with the pedal down and measures torque (used for the dyno chart). */
 function dynoPoint(params, rpm) {
   const e = new EngineSim(params);
