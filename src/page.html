@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>코요테 5.0 V8 가상 엔진</title>
-<meta name="claude:search" content="포드 코요테 5.0 V8 엔진을 화면 전체의 3D 공간에 띄워 놓고 돌려 보는 가상 엔진입니다. 공간 안에 떠 있는 설정 창에서 시동, 내부 보기(엔진 바깥쪽 반이 사라져 피스톤·밸브·폭발·배기 흐름이 보임), 움직임 속도(슬로모션 또는 실제 속도), 스로틀 밸브, 배기(순정, 볼라 어택, 코르사 익스트림), 고동감을 조절하고, ECU 모양 창에서 감속 맵 4단계(순정, 팝 엔 뱅, 팝콘 튜닝, 대포 팝콘)를 고릅니다. 팝콘 소리는 맵대로 점화를 끊거나 늦췄을 때 배기관 안에서 혼합기가 타며 생기는 압력을 계산해서 냅니다. 차량 연결: 블루투스 OBD 동글(ELM327)로 실제 차의 회전수와 페달 값을 읽어 그대로 소리를 내며, 안드로이드 크롬에서 일반 웹 주소로 열었을 때만 동작합니다. 엔진 시뮬레이터, 배기음 시뮬레이터입니다.">
+<meta name="claude:search" content="엔진을 화면 전체의 3D 공간에 띄워 놓고 돌려 보는 가상 엔진입니다. 위쪽 엔진 이름을 누르면 엔진 선택 창이 열려 포드 코요테 5.0 V8과 람보르기니 6.5 V12 가운데 고를 수 있습니다. 공간 안에 떠 있는 설정 창에서 시동, 내부 보기(엔진 바깥쪽 반이 사라져 피스톤·밸브·폭발·배기 흐름이 보임), 움직임 속도(슬로모션 또는 실제 속도), 스로틀 밸브, 배기(순정, 볼라 어택, 코르사 익스트림), 고동감을 조절하고, ECU 모양 창에서 감속 맵 4단계(순정, 팝 엔 뱅, 팝콘 튜닝, 대포 팝콘)를 고릅니다. 팝콘 소리는 맵대로 점화를 끊거나 늦췄을 때 배기관 안에서 혼합기가 타며 생기는 압력을 계산해서 냅니다. 차량 연결: 블루투스 OBD 동글(ELM327)로 실제 차의 회전수와 페달 값을 읽어 그대로 소리를 내며, 안드로이드 크롬에서 일반 웹 주소로 열었을 때만 동작합니다. 엔진 시뮬레이터, 배기음 시뮬레이터입니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
@@ -38,7 +38,31 @@ h1, h2, p { margin: 0; }
 .hud { position: absolute; pointer-events: none; }
 .hud > * { pointer-events: auto; }
 #hudRpm { left: 50%; top: 12px; transform: translateX(-50%); text-align: center; min-width: 220px; }
-#hudRpm h1 { font-family: var(--display); font-weight: 600; font-size: 12px; letter-spacing: .22em; color: var(--muted); }
+#hudRpm h1 { font-size: 12px; line-height: 1; }
+#engBtn { font-family: var(--display); font-weight: 600; font-size: 12px; letter-spacing: .2em; color: var(--text); background: rgba(19,24,34,.82); border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px 6px 14px; min-height: 30px; display: inline-flex; align-items: center; gap: 6px; }
+#engBtn:hover { border-color: var(--muted); }
+#engBtn i { font-style: normal; color: var(--exhaust); letter-spacing: 0; font-size: 11px; }
+/* engine picker: square cards, one per engine; the list scrolls when there are many */
+#pick { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 12px; background: rgba(5,7,10,.62); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+#pick[hidden] { display: none; }
+#pickBox { width: min(100%, 720px); max-height: 100%; display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: rgba(17,22,31,.96); box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+#pickBox header { display: flex; align-items: center; justify-content: space-between; }
+#pickBox h2 { font-family: var(--display); font-size: 14px; letter-spacing: .14em; font-weight: 700; }
+#pickX { flex: none; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--line); background: var(--raise); line-height: 1; font-size: 18px; }
+#pickX:hover { border-color: var(--muted); }
+#pickList { min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; padding: 2px; }
+.card { display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden; border-radius: 12px; border: 1px solid var(--line); background: var(--raise); }
+.card:hover { border-color: var(--muted); }
+.card[aria-checked="true"] { border-color: var(--exhaust); box-shadow: 0 0 0 1px var(--exhaust); }
+.card .pic { position: relative; aspect-ratio: 4 / 3; background: radial-gradient(120% 90% at 50% 40%, #1a2332 0%, #0d1118 55%, #07090d 100%); }
+.card .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.card .now { position: absolute; left: 8px; top: 8px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--exhaust); color: #1a0c02; display: none; }
+.card[aria-checked="true"] .now { display: block; }
+.card .txt { padding: 10px 12px 12px; display: grid; gap: 6px; }
+.card b { font-family: var(--display); font-size: 14px; letter-spacing: .08em; }
+.card small { color: var(--muted); font-size: 12px; }
+.card dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; }
+.card dt { color: var(--muted); } .card dd { margin: 0; font-variant-numeric: tabular-nums; }
 #rpm { font-family: var(--display); font-weight: 700; font-size: 46px; line-height: 1.05; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 #rpm small { font-size: 13px; color: var(--muted); font-weight: 500; margin-left: 6px; letter-spacing: .08em; }
 #rpmBar { position: relative; height: 6px; margin-top: 6px; border-radius: 3px; background: rgba(255,255,255,.09); overflow: hidden; }
@@ -146,7 +170,8 @@ body.car #startBtn, body.car .manual { opacity: .38; pointer-events: none; }
   #tabs { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: min(calc(100% - 16px), 460px); }
   #tabs button { border: 1px solid var(--line); background: rgba(19,24,34,.9); border-radius: 10px; padding: 9px 6px; font-weight: 500; }
   #tabs button[aria-pressed="true"] { border-color: var(--exhaust); background: rgba(255,122,47,.16); }
-  #hudRpm { left: 14px; top: 10px; transform: none; text-align: left; min-width: 150px; }
+  #hudRpm { left: 10px; top: 8px; transform: none; text-align: left; min-width: 150px; }
+  #pickList { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   #rpm { font-size: 34px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -158,7 +183,7 @@ body.car #startBtn, body.car .manual { opacity: .38; pointer-events: none; }
     <canvas id="gl" tabindex="0" aria-label="3D 엔진. 드래그하거나 화살표 키로 돌리고, 휠이나 더하기·빼기 키로 확대합니다."></canvas>
     <div id="noGl">이 기기에서는 3D 화면을 그릴 수 없습니다. 소리와 조작은 그대로 됩니다.</div>
     <div class="hud" id="hudRpm">
-      <h1>COYOTE 5.0 V8</h1>
+      <h1><button id="engBtn" aria-haspopup="dialog" aria-label="엔진 바꾸기"><span id="engName">COYOTE 5.0 V8</span><i aria-hidden="true">▾</i></button></h1>
       <div id="rpm"><span id="rpmV">0</span><small>RPM</small></div>
       <div id="rpmBar"><div id="rpmFill"></div><div id="rpmRed"></div></div>
       <div id="hudStat"><span id="tqV">0</span> N·m · <span id="hpV">0</span> hp · <span id="slowNote">정지</span></div>
@@ -249,7 +274,7 @@ body.car #startBtn, body.car .manual { opacity: .38; pointer-events: none; }
       <div class="group">
         <div class="row"><h2><label for="lump">고동감</label></h2><output id="lumpV">60%</output></div>
         <input type="range" id="lump" min="0" max="100" step="5" value="60">
-        <div class="note">좌우 뱅크 소리 크기 차이입니다. 올릴수록 V8 특유의 "도로로롱" 박자가 세집니다.</div>
+        <div class="note" id="lumpNote"></div>
       </div>
       <div class="group manual">
         <h2>부하</h2>
@@ -264,9 +289,17 @@ body.car #startBtn, body.car .manual { opacity: .38; pointer-events: none; }
         <input type="range" id="vol" min="0" max="100" value="70">
       </div>
       <p id="msg" role="status"></p>
-      <p id="foot">엔진 계산과 소리 가공은 <a href="https://github.com/ange-yaghi/engine-sim">Engine Simulator</a>(MIT, © 2022 AngeTheGreat)를 옮긴 것이고, 3D는 three.js(MIT)로 그립니다. 배기 이름은 알려진 성격을 흉내 낸 설정이며 해당 제품의 녹음이 아닙니다. 배기관 안 연소의 속도·착화 온도 같은 상수는 추정값입니다.</p>
+      <p id="foot">엔진 계산과 소리 가공은 <a href="https://github.com/ange-yaghi/engine-sim">Engine Simulator</a>(MIT, © 2022 AngeTheGreat)를 옮긴 것이고, 3D는 three.js(MIT)로 그립니다. 엔진과 배기 이름은 공개된 제원과 알려진 성격을 바탕으로 흉내 낸 설정이며, 해당 차나 제품의 녹음이 아닙니다. V12의 캠·포트 유량·배기관 길이는 추정값입니다. 배기관 안 연소의 속도·착화 온도 같은 상수는 추정값입니다.</p>
     </div>
   </section>
+
+  <div id="pick" hidden>
+    <div id="pickBox" role="dialog" aria-modal="true" aria-labelledby="pickT">
+      <header><h2 id="pickT">엔진 고르기</h2><button id="pickX" aria-label="닫기">×</button></header>
+      <div id="pickList"></div>
+      <p class="note">고르면 그 엔진으로 바뀝니다. 시동이 걸려 있었다면 새 엔진으로 다시 시동을 겁니다.</p>
+    </div>
+  </div>
 
   <nav id="tabs" aria-label="창 고르기">
     <button data-tab="set" aria-pressed="true">설정</button><button data-tab="ecu" aria-pressed="false">ECU</button><button data-tab="none" aria-pressed="false">창 숨기기</button>
@@ -281,11 +314,16 @@ body.car #startBtn, body.car .manual { opacity: .38; pointer-events: none; }
 'use strict';
 const IRS = /*IRS*/;
 const $ = id => document.getElementById(id);
-const EXH = exhaustPresets(), MAPS = popMaps();
-const EXH_UI = {
-  stock: ['순정', 'H파이프 + 큰 머플러. 조용하고 낮은 소리'],
-  borla: ['볼라 어택', 'X파이프 + 직관형 머플러. 크고 거친 소리'],
-  corsa: ['코르사 익스트림', 'X파이프 + 공명 상쇄 머플러. 깊고 깨끗한 소리']
+const ENGINES = engines(), MAPS = popMaps(), THUMBS = /*THUMBS*/;
+/* What the page shows for each engine: the name on the screen, the card in the engine picker, its exhaust choices and the
+   starting point of the bank-balance slider. A new engine is one more entry here, in engines() and in the 3D builder's VIEW. */
+const ENGINE_UI = {
+  coyote: { title: 'COYOTE 5.0 V8', from: '포드 머스탱 GT', specs: [['형식', 'V8 · 90°'], ['배기량', '5.0 L'], ['최고 출력', '약 480마력'], ['회전 한계', '7,500 rpm']], lump: 60,
+    lumpNote: '좌우 뱅크 소리 크기 차이입니다. 올릴수록 V8 특유의 "도로로롱" 박자가 세집니다.',
+    exh: { stock: ['순정', 'H파이프 + 큰 머플러. 조용하고 낮은 소리'], borla: ['볼라 어택', 'X파이프 + 직관형 머플러. 크고 거친 소리'], corsa: ['코르사 익스트림', 'X파이프 + 공명 상쇄 머플러. 깊고 깨끗한 소리'] } },
+  v12: { title: 'LAMBORGHINI 6.5 V12', from: '람보르기니 아벤타도르 SVJ', specs: [['형식', 'V12 · 60°'], ['배기량', '6.5 L'], ['최고 출력', '약 790마력'], ['회전 한계', '8,700 rpm']], lump: 10,
+    lumpNote: '좌우 뱅크 소리 크기 차이입니다. 내릴수록 매끈한 고음이 되고, 올릴수록 굵고 거친 소리가 섞입니다.',
+    exh: { stock: ['순정', '중앙 머플러 하나로 모이는 배기. 고회전에서 맑게 올라가는 소리'], akra: ['아크라포빅', '티타늄 직관형 머플러. 더 크고 날카로운 소리'], gintani: ['진타니 풀배기', '머플러 없는 직관. 가장 크고 거친 고음'] } }
 };
 const MAP_UI = [
   ['순정', '감속 때 팝콘 없음', '#8fd19e'],
@@ -293,12 +331,16 @@ const MAP_UI = [
   ['팝콘 튜닝', '타다다닥. 촘촘하게 이어짐', '#ff9a3c'],
   ['대포 팝콘', '빵! 빠 빵! 크게 몇 발', '#ff5252']
 ];
-const state = { exhaust: 'borla', pop: 1, popTrim: 100, popVol: 100, vol: 70, cut: false, mode: 1, lump: 60, real: false, tab: 'set', win: { winEcu: {}, winSet: {} } };
+const state = { engine: 'coyote', per: {}, exhaust: 'borla', pop: 1, popTrim: 100, popVol: 100, vol: 70, cut: false, mode: 1, lump: 60, real: false, tab: 'set', win: { winEcu: {}, winSet: {} } };
 try { const s = JSON.parse(localStorage.getItem('coyote-v2') || 'null'); if (s) Object.assign(state, s); } catch (e) {}
 try { const d = window.claude && window.claude.hot && window.claude.hot.data; if (d && d.exhaust) Object.assign(state, d); } catch (e) {}
-if (!EXH[state.exhaust]) state.exhaust = 'borla';
+try { const q = new URLSearchParams(location.search).get('engine'); if (q) { if (q !== state.engine) { delete state.exhaust; delete state.lump; } state.engine = q; } } catch (e) {}
+if (!ENGINES[state.engine] || !ENGINE_UI[state.engine]) state.engine = 'coyote';
+if (!state.per || typeof state.per !== 'object') state.per = {};
+let EXH = exhaustPresets(state.engine), EXH_UI = ENGINE_UI[state.engine].exh;
+if (!EXH[state.exhaust]) state.exhaust = ENGINES[state.engine].exhaust;
 if (!(state.pop >= 0 && state.pop <= 3)) state.pop = 1;
-if (!(state.lump >= 0 && state.lump <= 100)) state.lump = 60;
+if (!(state.lump >= 0 && state.lump <= 100)) state.lump = ENGINE_UI[state.engine].lump;
 if (!(state.popTrim >= 50 && state.popTrim <= 200)) state.popTrim = 100;
 if (!(state.popVol >= 25 && state.popVol <= 300)) state.popVol = 100;
 state.real = !!state.real; delete state.borlaOld;
@@ -367,14 +409,14 @@ async function initAudio() {
   try {
     const url = URL.createObjectURL(new Blob([coreSrc + WORKLET_GLUE], { type: 'application/javascript' }));
     await ctx.audioWorklet.addModule(url);
-    engNode = new AudioWorkletNode(ctx, 'engine-proc', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [3], processorOptions: { engine: {}, synth: {} } });
+    engNode = new AudioWorkletNode(ctx, 'engine-proc', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [3], processorOptions: { engine: { key: state.engine }, synth: {} } });
     lvlNode = new AudioWorkletNode(ctx, 'level-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 3, channelCountMode: 'explicit', channelInterpretation: 'discrete' });
     engNode.port.onmessage = e => onTele(e.data);
     lvlNode.port.onmessage = e => { lvlTele = e.data; };
     useWorklet = true;
   } catch (err) {
     // no worklet here (for example a page opened straight from a file): run the same code on the main thread
-    host = new EngineHost(ctx.sampleRate, {}, {}); lvlHost = new LevelHost(ctx.sampleRate);
+    host = new EngineHost(ctx.sampleRate, { key: state.engine }, {}); lvlHost = new LevelHost(ctx.sampleRate);
     engNode = ctx.createScriptProcessor(2048, 0, 3);
     let acc = 0;
     engNode.onaudioprocess = e => { const b = e.outputBuffer; host.render(b.getChannelData(0), b.getChannelData(1), b.length, b.getChannelData(2)); acc += b.length; if (acc >= ctx.sampleRate / 30) { acc = 0; onTele(host.telemetry()); } };
@@ -728,11 +770,49 @@ function setReal(on) {
   save();
 }
 $('spdSlow').onclick = () => setReal(false); $('spdReal').onclick = () => setReal(true);
-for (const k of Object.keys(EXH_UI)) {
-  const b = document.createElement('button'); b.className = 'ghost'; b.id = 'exh-' + k; b.dataset.k = k; b.setAttribute('role', 'radio');
-  b.innerHTML = '<span class="dot"></span><span>' + EXH_UI[k][0] + '<small>' + EXH_UI[k][1] + '</small></span>';
-  b.onclick = () => setExhaust(k); $('exh').appendChild(b);
+function listExhausts() {
+  $('exh').textContent = '';
+  for (const k of Object.keys(EXH_UI)) {
+    const b = document.createElement('button'); b.className = 'ghost'; b.id = 'exh-' + k; b.dataset.k = k; b.setAttribute('role', 'radio');
+    b.innerHTML = '<span class="dot"></span><span>' + EXH_UI[k][0] + '<small>' + EXH_UI[k][1] + '</small></span>';
+    b.onclick = () => setExhaust(k); $('exh').appendChild(b);
+  }
 }
+/* What the screen shows of the engine in use: its name, the rev bar's red part, its exhaust choices, the slider note. */
+function showEngine() {
+  const U = ENGINE_UI[state.engine], E = ENGINES[state.engine];
+  $('engName').textContent = U.title;
+  $('rpmRed').style.width = Math.max(0, (1 - viz.P.revLimit / E.rpmMax) * 100) + '%';
+  $('lump').value = state.lump; $('lumpV').textContent = state.lump + '%'; $('lumpNote').textContent = U.lumpNote;
+  listExhausts();
+  for (const c of $('pickList').children) c.setAttribute('aria-checked', c.dataset.k === state.engine);
+}
+/* Another engine: the sounding engine, the 3D model and the exhaust choices all change; what was chosen for the old engine is kept for next time. */
+function setEngine(key) {
+  if (!ENGINES[key] || key === state.engine) return;
+  state.per[state.engine] = { exhaust: state.exhaust, lump: state.lump };
+  const mine = state.per[key] || {};
+  state.engine = key; EXH = exhaustPresets(key); EXH_UI = ENGINE_UI[key].exh;
+  state.exhaust = EXH[mine.exhaust] ? mine.exhaust : ENGINES[key].exhaust;
+  state.lump = mine.lump >= 0 && mine.lump <= 100 ? mine.lump : ENGINE_UI[key].lump;
+  viz = new EngineSim(ENGINES[key].params()); snap = null;
+  post({ t: 'engine', key }); post({ t: 'lump', v: lumpRatio() });
+  if (view) view.setEngine(key);
+  showEngine(); setExhaust(state.exhaust);
+}
+for (const key of Object.keys(ENGINE_UI)) {
+  const U = ENGINE_UI[key], b = document.createElement('button'); b.className = 'card'; b.dataset.k = key; b.setAttribute('role', 'radio');
+  b.innerHTML = '<span class="pic">' + (THUMBS[key] ? '<img alt="" src="' + THUMBS[key] + '">' : '') + '<span class="now">사용 중</span></span><span class="txt"><b>' + U.title + '</b><small>' + U.from + '</small><dl>'
+    + U.specs.map(r => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('') + '</dl></span>';
+  b.onclick = () => { setEngine(key); closePick(); };
+  $('pickList').appendChild(b);
+}
+$('pickList').setAttribute('role', 'radiogroup'); $('pickList').setAttribute('aria-label', '엔진');
+function openPick() { $('pick').hidden = false; const c = [...$('pickList').children].find(x => x.dataset.k === state.engine); if (c) c.focus(); }
+function closePick() { if ($('pick').hidden) return; $('pick').hidden = true; $('engBtn').focus(); }
+$('engBtn').onclick = openPick; $('pickX').onclick = closePick;
+$('pick').addEventListener('pointerdown', e => { if (e.target === $('pick')) closePick(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') closePick(); });
 MAP_UI.forEach((u, s) => {
   const b = document.createElement('button'); b.className = 'map'; b.id = 'map-' + s; b.dataset.s = s; b.setAttribute('role', 'radio'); b.style.setProperty('--c', u[2]);
   b.innerHTML = '<span class="slot">MAP ' + s + '</span><b>' + u[0] + '</b><small>' + u[1] + '</small>';
@@ -789,7 +869,7 @@ if (document.fullscreenEnabled) {
 }
 
 /* ---------- 3D view ---------- */
-const viz = new EngineSim({});                    // same numbers as the sounding engine: geometry, valve lift, firing angles
+let viz = new EngineSim(engines()[state.engine].params());   // same numbers as the sounding engine: geometry, valve lift, firing angles
 let kick = 0, popLampT = 0, popShown = 0, view = null;
 
 function buildView() {
@@ -826,206 +906,8 @@ function buildView() {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3));
     scene.add(new T.Points(g, new T.PointsMaterial({ color: 0x8fb0dc, map: glowTex, size: 0.03, transparent: true, opacity: 0.55, depthWrite: false }))); }
 
-  const eng = new T.Group(); scene.add(eng);
-  const V = (x, y, z) => new T.Vector3(x, y, z);
-  const C45 = Math.SQRT1_2, P = viz.P;
-  const BORE_R = P.bore / 2, CRK = P.stroke / 2, ROD = P.rod, PIN_TOP = 0.030, CLEAR = 0.0084, DECK = CRK + ROD + PIN_TOP + CLEAR;
-  const SPACING = 0.1, STAG = 0.021, BLEN = 0.46, HEADW = 0.078, HEAD_H = 0.085, COVER_H = 0.05, Y0 = 0.07;
-  const sgn = b => (b === 0 ? 1 : -1), zoff = b => (b === 0 ? -STAG / 2 : STAG / 2), zloc = i => (i - 1.5) * SPACING;
-  // bank frame: x points out of the V, y runs up the bores, z along the crank (front of the engine is -z)
-  const toEng = (b, x, y, z) => V(sgn(b) * C45 * (y + x), C45 * (y - x), z + zoff(b));
-  const bankG = [0, 1].map(b => {
-    const g = new T.Group(); g.matrixAutoUpdate = false;
-    g.matrix.makeBasis(V(sgn(b) * C45, -C45, 0), V(sgn(b) * C45, C45, 0), V(0, 0, 1)); g.matrix.setPosition(0, 0, zoff(b));
-    eng.add(g); return g;
-  });
-
-  // cut planes (world space, refreshed every frame): one per bank through the bore axes, and a pair that removes the bottom end
-  const planes = { R: new T.Plane(), L: new T.Plane(), R2: new T.Plane(), L2: new T.Plane() };
-  const PS = { R: [planes.R], L: [planes.L], LOW: [planes.R2, planes.L2] };
-  const CUT = 0x4d5866, caps = [], mats = {};
-  const mdef = { alu: [0xb1b8c1, 0.4, 0.5], alu2: [0x9da6b0, 0.4, 0.55], alu3: [0x8a929c, 0.4, 0.6], black: [0x1c1f25, 0.1, 0.6], pan: [0x2a2e35, 0.3, 0.6], blue: [0x1f4f9c, 0.2, 0.5] };
-  const mat = (name, set) => { const k = name + set; if (!mats[k]) { const d = mdef[name]; mats[k] = new T.MeshStandardMaterial({ color: d[0], metalness: d[1], roughness: d[2], clippingPlanes: PS[set] }); } return mats[k]; };
-  const capMat = {}; for (const s of Object.keys(PS)) capMat[s] = new T.MeshBasicMaterial({ color: CUT, side: T.BackSide, clippingPlanes: PS[s] });
-  const solid = (geo, name, set, parent, x, y, z) => {
-    const m = new T.Mesh(geo, mat(name, set)); m.position.set(x || 0, y || 0, z || 0); parent.add(m);
-    const c = new T.Mesh(geo, capMat[set]); c.visible = false; m.add(c); caps.push(c); return m;
-  };
-  const box = (w, h, d) => new T.BoxGeometry(w, h, d);
-  const cylZ = (r1, r2, len, seg, open) => { const g = new T.CylinderGeometry(r1, r2, len, seg || 24, 1, !!open); g.rotateX(Math.PI / 2); return g; };   // axis along z, r1 at +z
-  const plain = (color, metal, rough) => new T.MeshStandardMaterial({ color, metalness: metal, roughness: rough });
-
-  // ---- block, heads, covers ----
-  const blockGeo = (() => {
-    const hw = 0.066, sh = new T.Shape();
-    sh.moveTo(-hw, -BLEN / 2); sh.lineTo(hw, -BLEN / 2); sh.lineTo(hw, BLEN / 2); sh.lineTo(-hw, BLEN / 2); sh.closePath();
-    for (let i = 0; i < 4; i++) { const h = new T.Path(); h.absarc(0, zloc(i), BORE_R, 0, Math.PI * 2, true); sh.holes.push(h); }
-    const g = new T.ExtrudeGeometry(sh, { depth: DECK - Y0, bevelEnabled: false, curveSegments: 28 });
-    g.rotateX(-Math.PI / 2); g.translate(0, Y0, 0); return g;
-  })();
-  for (const b of [0, 1]) {
-    const s = b ? 'L' : 'R', g = bankG[b];
-    solid(blockGeo, 'alu', s, g);
-    solid(box(HEADW * 2, HEAD_H, BLEN + 0.012), 'alu2', s, g, 0, DECK + HEAD_H / 2, 0);
-    solid(box(HEADW * 2 - 0.014, COVER_H, BLEN - 0.02), 'black', s, g, 0, DECK + HEAD_H + COVER_H / 2, 0);
-    solid(box(HEADW * 2 - 0.05, 0.012, BLEN - 0.08), 'blue', s, g, 0, DECK + HEAD_H + COVER_H + 0.006, 0);
-    solid(box(HEADW * 2, DECK + HEAD_H + COVER_H - 0.02, 0.032), 'alu3', s, g, 0, (DECK + HEAD_H + COVER_H + 0.02) / 2, -BLEN / 2 - 0.022);
-    for (let i = 0; i < 4; i++) solid(new T.CylinderGeometry(0.017, 0.017, 0.03, 14), 'black', s, g, 0, DECK + HEAD_H + COVER_H + 0.02, zloc(i));
-  }
-  solid(box(0.27, 0.16, BLEN + 0.03), 'alu', 'LOW', eng, 0, -0.005, 0);
-  solid(box(0.27, 0.18, 0.032), 'alu3', 'LOW', eng, 0, -0.005, -BLEN / 2 - 0.03);
-  solid(box(0.235, 0.07, BLEN), 'pan', 'LOW', eng, 0, -0.12, 0);
-  solid(box(0.21, 0.08, 0.2), 'pan', 'LOW', eng, 0, -0.19, 0.11);
-
-  // ---- crankshaft, pulley, flexplate ----
-  const steel = plain(0x8b939d, 0.55, 0.4), dark = plain(0x30343b, 0.4, 0.5), pistonMat = plain(0xa9b0b9, 0.45, 0.45);
-  const crankG = new T.Group(); eng.add(crankG);
-  crankG.add(new T.Mesh(cylZ(0.03, 0.03, 0.6, 20), steel));
-  const alpha = [0, 1, 2, 3].map(j => viz.fire[j] + Math.PI / 4);        // crank pin angles, measured from straight up toward the right bank
-  for (let j = 0; j < 4; j++) {
-    const sx = Math.sin(alpha[j]), cy = Math.cos(alpha[j]), z = zloc(j);
-    const pin = new T.Mesh(cylZ(0.025, 0.025, 0.056, 18), steel); pin.position.set(CRK * sx, CRK * cy, z); crankG.add(pin);
-    for (const dz of [-0.036, 0.036]) {
-      const web = new T.Mesh(cylZ(0.056, 0.056, 0.015, 22), steel); web.position.set(0.5 * CRK * sx, 0.5 * CRK * cy, z + dz); crankG.add(web);
-      const cw = new T.Mesh(cylZ(0.064, 0.064, 0.015, 22), steel); cw.position.set(-0.03 * sx, -0.03 * cy, z + dz); crankG.add(cw);
-    }
-    for (const dz of [-STAG / 2, STAG / 2]) { const be = new T.Mesh(cylZ(0.036, 0.036, 0.019, 18), dark); be.position.set(CRK * sx, CRK * cy, z + dz); crankG.add(be); }
-  }
-  const pulley = new T.Mesh(cylZ(0.085, 0.085, 0.032, 32), dark); pulley.position.z = -BLEN / 2 - 0.066; crankG.add(pulley);
-  const mark = new T.Mesh(box(0.012, 0.07, 0.004), plain(0xffd166, 0.1, 0.5)); mark.position.set(0, 0.045, -BLEN / 2 - 0.084); crankG.add(mark);
-  const flex = new T.Mesh(cylZ(0.165, 0.165, 0.012, 48), plain(0x555b64, 0.5, 0.5)); flex.position.z = BLEN / 2 + 0.035; crankG.add(flex);
-  for (let k = 0; k < 6; k++) { const h = new T.Mesh(cylZ(0.022, 0.022, 0.014, 14), dark); h.position.set(0.1 * Math.sin(k * Math.PI / 3), 0.1 * Math.cos(k * Math.PI / 3), BLEN / 2 + 0.035); crankG.add(h); }
-  // real-speed view: one screen frame covers a large crank angle, so the moving parts are drawn several times across it, see-through (a smear, as the eye sees it)
-  const NG = 5, ghostMats = new Map();
-  const ghostOf = m => { let g = ghostMats.get(m); if (!g) { g = m.clone(); g.transparent = true; g.depthWrite = false; g.opacity = 0.4; ghostMats.set(m, g); } return g; };
-  const crankGhost = [0, 1, 2].map(() => { const g = crankG.clone(); g.traverse(m => { if (m.isMesh) m.material = ghostOf(m.material); }); g.visible = false; eng.add(g); return g; });
-
-  // ---- intake: plenum, runners, throttle body ----
-  const glass = [];                                             // materials that turn see-through in the cut view
-  const glassy = (color, metal, rough, clear) => { const m = new T.MeshStandardMaterial({ color, metalness: metal, roughness: rough, transparent: true }); m.userData.clear = clear === undefined ? 0.26 : clear; glass.push(m); return m; };
-  const intakeMat = glassy(0x23262d, 0.1, 0.55, 0.3);
-  const plenum = new T.Mesh(new T.CapsuleGeometry(0.052, 0.3, 6, 18), intakeMat); plenum.rotation.x = Math.PI / 2; plenum.scale.x = 1.55; plenum.position.set(0, 0.285, 0); eng.add(plenum);
-  const badge = new T.Mesh(new T.PlaneGeometry(0.2, 0.05), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, map: (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#d9dee6'; g.font = '700 84px "Chakra Petch", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('COYOTE 5.0', 256, 68); return new T.CanvasTexture(c); })() }));
-  badge.rotation.x = -Math.PI / 2; badge.rotation.z = Math.PI / 2; badge.position.set(0, 0.3385, 0); eng.add(badge);
-  const runnerCurve = [];
-  for (let c = 0; c < 8; c++) {
-    const b = c >> 2, i = c & 3, z = zloc(i) + zoff(b), end = toEng(b, -HEADW, DECK + 0.045, zloc(i));
-    const cv = new T.QuadraticBezierCurve3(V(sgn(b) * 0.045, 0.31, z), V(sgn(b) * 0.2, 0.37, z), end);
-    runnerCurve.push(cv); eng.add(new T.Mesh(new T.TubeGeometry(cv, 14, 0.021, 10, false), intakeMat));
-  }
-  const tbZ = -0.235;
-  const tb = new T.Mesh(cylZ(0.045, 0.045, 0.1, 28, true), new T.MeshStandardMaterial({ color: 0x8f97a1, metalness: 0.5, roughness: 0.4, side: T.DoubleSide })); tb.position.set(0, 0.285, tbZ - 0.02); eng.add(tb);
-  const plate = new T.Mesh(new T.CylinderGeometry(0.042, 0.042, 0.004, 28), plain(0xd9b45a, 0.6, 0.35)); plate.position.set(0, 0.285, tbZ - 0.03); eng.add(plate);
-  const shaft = new T.Mesh(new T.CylinderGeometry(0.004, 0.004, 0.1, 8), steel); shaft.rotation.z = Math.PI / 2; shaft.position.copy(plate.position); eng.add(shaft);
-
-  // ---- pistons, rods, valves, cams, gas ----
-  const pistonGeo = new T.CylinderGeometry(BORE_R - 0.0008, BORE_R - 0.0008, 0.056, 28), rodGeo = box(0.02, 1, 0.014);
-  const gasGeo = new T.CylinderGeometry(BORE_R * 0.97, BORE_R * 0.97, 1, 24), ballGeo = new T.SphereGeometry(1, 14, 10);
-  const valveGeo = r => { const g = new T.CylinderGeometry(r, r * 0.45, 0.006, 16); g.translate(0, 0.003, 0); return g; }, stemGeo = new T.CylinderGeometry(0.0028, 0.0028, 0.1, 6);
-  stemGeo.translate(0, 0.056, 0);
-  const valveMat = plain(0xb4bac2, 0.5, 0.4), VX = 0.024, CAM_Y = DECK + 0.112;
-  const cyl = [], sprite = (color, size) => { const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); s.scale.set(size, size, 1); return s; };
-  const phiOf = (arr, thr) => { for (let i = 0; i < viz.TN; i++) if (arr[i] <= thr && arr[i + 1] > thr) return i / viz.TN * FOURPI; return 0; };
-  const EVO = phiOf(viz.liftEx, 0.0006), IVO = phiOf(viz.liftIn, 0.0006);
-  const inMax = (360 + P.inCenter) * DEG, exMax = (360 - P.exCenter) * DEG;
-  const camG = [];
-  for (const b of [0, 1]) for (const side of [-1, 1]) {            // side -1: intake cam (toward the V), +1: exhaust cam (outside)
-    const g = new T.Group(); g.position.set(side * VX, CAM_Y, 0); bankG[b].add(g); camG.push(g);
-    g.add(new T.Mesh(cylZ(0.011, 0.011, BLEN - 0.02, 12), steel));
-    for (let i = 0; i < 4; i++) for (const dz of [-0.021, 0.021]) {
-      const c = b * 4 + i, lam = -Math.PI / 2 - (viz.fire[c] + (side < 0 ? inMax : exMax)) / 2;
-      const lobe = new T.Mesh(cylZ(0.0135, 0.0135, 0.012, 12), dark); lobe.position.set(0.007 * Math.cos(lam), 0.007 * Math.sin(lam), zloc(i) + dz); g.add(lobe);
-    }
-  }
-  for (let c = 0; c < 8; c++) {
-    const b = c >> 2, i = c & 3, g = bankG[b], z = zloc(i), o = { b, i, j: i, z: z + zoff(b) };
-    o.piston = new T.Mesh(pistonGeo, pistonMat); o.piston.position.z = z; g.add(o.piston);
-    o.rod = new T.Mesh(rodGeo, steel); eng.add(o.rod);
-    o.gp = []; o.gr = [];
-    for (let k = 0; k < NG; k++) {
-      const gp = new T.Mesh(pistonGeo, ghostOf(pistonMat)); gp.position.z = z; gp.visible = false; g.add(gp); o.gp.push(gp);
-      const gr = new T.Mesh(rodGeo, ghostOf(steel)); gr.visible = false; eng.add(gr); o.gr.push(gr);
-    }
-    o.gas = new T.Mesh(gasGeo, new T.MeshBasicMaterial({ color: 0x4db6ff, transparent: true, opacity: 0, depthWrite: false })); o.gas.position.z = z; o.gas.visible = false; g.add(o.gas);
-    o.flame = new T.Mesh(ballGeo, new T.MeshBasicMaterial({ color: 0xffe29a, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false })); o.flame.position.z = z; o.flame.visible = false; g.add(o.flame);
-    o.spark = sprite(0xffffff, 0.05); o.spark.position.set(0, DECK - 0.004, z); g.add(o.spark);
-    const plug = new T.Mesh(new T.CylinderGeometry(0.005, 0.005, 0.06, 8), plain(0xf0f0f0, 0.1, 0.4)); plug.position.set(0, DECK + 0.028, z); g.add(plug);
-    o.vin = []; o.vex = [];
-    for (const dz of [-0.021, 0.021]) for (const side of [-1, 1]) {
-      const v = new T.Group(); v.add(new T.Mesh(valveGeo(side < 0 ? 0.0185 : 0.0155), valveMat)); v.add(new T.Mesh(stemGeo, valveMat));
-      v.position.set(side * VX, DECK, z + dz); g.add(v); (side < 0 ? o.vin : o.vex).push(v);
-    }
-    o.ex = [0, 1, 2, 3, 4].map(k => { const s = sprite(0xff7a2f, 0.12 - k * 0.016); eng.add(s); return s; });
-    o.inn = [0, 1, 2].map(k => { const s = sprite(0x4db6ff, 0.075 - k * 0.012); eng.add(s); return s; });
-    cyl.push(o);
-  }
-  const fireLight = [0, 1].map(b => { const l = new T.PointLight(0xffb060, 0, 0.6, 2); l.position.set(0.02, DECK - 0.02, 0); bankG[b].add(l); return l; });
-
-  // ---- exhaust: headers common to all, the rest per choice ----
-  const headerMat = glassy(0xa39c92, 0.6, 0.4, 0.28);
-  const primary = [];
-  for (let c = 0; c < 8; c++) {
-    const b = c >> 2, i = c & 3, s = sgn(b), zc = zloc(i) + zoff(b), q = [[-1, 1], [1, 1], [-1, -1], [1, -1]][i];
-    const cv = new T.CatmullRomCurve3([toEng(b, HEADW, DECK + 0.03, zloc(i)), toEng(b, HEADW + 0.05, DECK + 0.03, zloc(i)), V(s * 0.31, 0.03, zc + 0.05), V(s * 0.285, -0.08, zc * 0.45 + 0.16),
-      V(s * (0.235 + q[0] * 0.02), -0.135 + q[1] * 0.02, 0.3), V(s * (0.235 + q[0] * 0.014), -0.14 + q[1] * 0.014, 0.37)], false, 'catmullrom', 0.5);
-    primary.push(cv); eng.add(new T.Mesh(new T.TubeGeometry(cv, 44, 0.0205, 10, false), headerMat));
-  }
-  for (const b of [0, 1]) { const col = new T.Mesh(cylZ(0.031, 0.052, 0.1, 20), headerMat); col.position.set(sgn(b) * 0.235, -0.14, 0.405); eng.add(col); }
-  const XZ = 0.565, TIP_Z = 0.98, MUF_Z0 = 0.665, MUF_Z1 = 0.855, PY = -0.158, PX = 0.19;
-  const rear = {}, paths = {};
-  const kinds = {
-    stock: { xj: 0.13, pipe: [0x6b7078, 0.5, 0.5], muf: [0x5a5f66, 0.4, 0.55], tip: [0xc9ced4, 0.8, 0.25], tipR: 0.038 },
-    borla: { xj: 0.034, pipe: [0xb9bdc3, 0.75, 0.28], muf: [0xd0d4d9, 0.85, 0.2], tip: [0xe3e6ea, 0.9, 0.15], tipR: 0.05 },
-    corsa: { xj: 0.034, pipe: [0xa4a9b0, 0.65, 0.35], muf: [0x9aa0a8, 0.6, 0.4], tip: [0x17191d, 0.4, 0.35], tipR: 0.045 }
-  };
-  const inner = new T.MeshStandardMaterial({ color: 0x48505c, metalness: 0.3, roughness: 0.6 });
-  for (const k of Object.keys(kinds)) {
-    const d = kinds[k], g = new T.Group(); eng.add(g); rear[k] = g; paths[k] = [];
-    const pm = glassy(d.pipe[0], d.pipe[1], d.pipe[2]), mm = glassy(d.muf[0], d.muf[1], d.muf[2], 0.22), tm = new T.MeshStandardMaterial({ color: d.tip[0], metalness: d.tip[1], roughness: d.tip[2], side: T.DoubleSide });
-    const mids = [];
-    for (const b of [0, 1]) {
-      const s = sgn(b);
-      const mid = new T.CatmullRomCurve3([V(s * 0.235, -0.14, 0.455), V(s * 0.2, -0.152, 0.5), V(s * d.xj, PY, XZ), V(s * 0.165, PY, XZ + 0.065), V(s * PX, PY, MUF_Z0)], false, 'catmullrom', 0.5);
-      mids.push(mid); g.add(new T.Mesh(new T.TubeGeometry(mid, 36, 0.03, 12, false), pm));
-      // muffler body
-      let m;
-      if (k === 'stock') { m = new T.Mesh(cylZ(0.072, 0.072, MUF_Z1 - MUF_Z0, 28), mm); m.scale.set(1.3, 0.78, 1); }
-      else if (k === 'borla') m = new T.Mesh(cylZ(0.054, 0.054, MUF_Z1 - MUF_Z0 - 0.03, 28), mm);
-      else m = new T.Mesh(box(0.15, 0.085, MUF_Z1 - MUF_Z0), mm);
-      m.position.set(s * PX, PY, (MUF_Z0 + MUF_Z1) / 2); g.add(m);
-      // what is inside it (seen in the cut view)
-      if (k === 'stock') for (const z of [MUF_Z0 + 0.045, MUF_Z0 + 0.095, MUF_Z0 + 0.145]) { const bf = new T.Mesh(cylZ(0.068, 0.068, 0.004, 24), inner); bf.scale.set(1.3, 0.78, 1); bf.position.set(s * PX, PY, z); g.add(bf); }
-      else { const core = new T.Mesh(cylZ(0.03, 0.03, MUF_Z1 - MUF_Z0, 14, true), new T.MeshBasicMaterial({ color: 0x8792a2, wireframe: true })); core.position.set(s * PX, PY, (MUF_Z0 + MUF_Z1) / 2); g.add(core);
-        if (k === 'corsa') for (const dx of [-0.05, 0.05]) { const ch = new T.Mesh(box(0.03, 0.06, 0.14), inner); ch.position.set(s * PX + dx, PY, (MUF_Z0 + MUF_Z1) / 2); g.add(ch); } }
-      const tail = new T.Mesh(cylZ(0.03, 0.03, 0.06, 14), pm); tail.position.set(s * PX, PY, MUF_Z1 + 0.02); g.add(tail);
-      const tip = new T.Mesh(cylZ(d.tipR, d.tipR * 0.86, 0.1, 28, true), tm); tip.position.set(s * PX, PY, TIP_Z - 0.05); g.add(tip);
-    }
-    if (k === 'stock') { const h = new T.Mesh(new T.CylinderGeometry(0.024, 0.024, 2 * d.xj, 14), pm); h.rotation.z = Math.PI / 2; h.position.set(0, PY, XZ); g.add(h); }
-    else { const x = new T.Mesh(box(0.1, 0.058, 0.06), pm); x.position.set(0, PY, XZ); g.add(x); }
-    // the route gas takes from each exhaust port to the tailpipe
-    for (let c = 0; c < 8; c++) {
-      const b = c >> 2, pts = primary[c].getSpacedPoints(34).concat(mids[b].getSpacedPoints(18), [V(sgn(b) * PX, PY, MUF_Z1), V(sgn(b) * PX, PY, TIP_Z)]);
-      const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
-      paths[k].push({ pts, cum, len: cum[cum.length - 1] });
-    }
-  }
-  const at = (path, u, out) => {
-    const d = Math.max(0, Math.min(1, u)) * path.len, cum = path.cum; let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
-    const t = (d - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return out.copy(path.pts[i - 1]).lerp(path.pts[i], t);
-  };
-  // flames and pressure rings at the tailpipes
-  const tips = [0, 1].map(b => {
-    const g = new T.Group(); g.position.set(sgn(b) * PX, PY, TIP_Z); eng.add(g);
-    const cone = (r, h, color) => { const geo = new T.ConeGeometry(r, h, 18, 1, true); geo.translate(0, h / 2, 0); geo.rotateX(Math.PI / 2); const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); g.add(m); return m; };
-    const o = { g, outer: cone(0.05, 0.34, 0xff5a1a), core: cone(0.028, 0.22, 0xffe7a8), glow: sprite(0xff8a3a, 0.5), e: 0, big: 0 };
-    o.glow.position.z = 0.06; g.add(o.glow); return o;
-  });
-  const rings = []; for (let i = 0; i < 14; i++) { const s = new T.Sprite(new T.SpriteMaterial({ map: ringTex, color: 0xffb27a, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); s.userData.t = 9; s.userData.s = 0; eng.add(s); rings.push(s); }
-  let ringNext = 0;
-  const popLight = new T.PointLight(0xff8a3a, 0, 3, 2); popLight.position.set(0, PY + 0.05, TIP_Z + 0.15); eng.add(popLight);
-  const pipeFlash = [0, 1].map(() => { const s = sprite(0xffc27a, 0.22); s.userData.e = 0; eng.add(s); return s; });
-
   // ---- camera ----
+  const V = (x, y, z) => new T.Vector3(x, y, z);
   const cam = { az: 0.78, el: 0.3, r: 1.95 }, goal = { az: 0.78, el: 0.3, r: 1.95 }, target = V(0, 0, 0.32);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let auto = !calm, aspect = 1;
@@ -1054,21 +936,290 @@ function buildView() {
   if (window.ResizeObserver) new ResizeObserver(fit).observe($('stage')); else window.addEventListener('resize', fit);
   fit();
 
+  let theta = 0, cutT = state.cut ? 1 : 0, rpmS = 0, shake = 0, loadS = 0, lastNote = '';
+  const tmp = V(0, 0, 0), cA = new T.Color(), cB = new T.Color();
+  const sprite = (color, size) => { const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); s.scale.set(size, size, 1); return s; };
+  const box = (w, h, d) => new T.BoxGeometry(w, h, d);
+  const cylZ = (r1, r2, len, seg, open) => { const g = new T.CylinderGeometry(r1, r2, len, seg || 24, 1, !!open); g.rotateX(Math.PI / 2); return g; };   // axis along z, r1 at +z
+  const plain = (color, metal, rough) => new T.MeshStandardMaterial({ color, metalness: metal, roughness: rough });
+
+  /* What differs from engine to engine in the picture. half: half the angle between the banks; spacing: bore centre to bore centre;
+     plenum: the air boxes on top (x, y, radius, widening, length, throttle radius); runner: from an air box to an intake port;
+     exhaust: 'under' = collectors under the engine, pipes to the back (front-engined car), 'high' = both banks into a silencer
+     across the back with two outlets high in the middle (mid-engined car). */
+  const VIEW = {
+    coyote: { half: Math.PI / 4, spacing: 0.1, accent: [0x1f4f9c, 0.2, 0.5], cover: 0x1c1f25, cam: { r: 1.95, z: 0.32 }, badge: ['COYOTE 5.0', 0.2, 0, 0.3385],
+      plenum: [{ x: 0, y: 0.285, r: 0.052, sx: 1.55, len: 0.3, tb: 0.045 }],
+      runner: (s, z, end) => new T.QuadraticBezierCurve3(V(s * 0.045, 0.31, z), V(s * 0.2, 0.37, z), end), exhaust: 'under',
+      kinds: {
+        stock: { xj: 0.13, pipe: [0x6b7078, 0.5, 0.5], muf: [0x5a5f66, 0.4, 0.55], tip: [0xc9ced4, 0.8, 0.25], tipR: 0.038 },
+        borla: { xj: 0.034, pipe: [0xb9bdc3, 0.75, 0.28], muf: [0xd0d4d9, 0.85, 0.2], tip: [0xe3e6ea, 0.9, 0.15], tipR: 0.05 },
+        corsa: { xj: 0.034, pipe: [0xa4a9b0, 0.65, 0.35], muf: [0x9aa0a8, 0.6, 0.4], tip: [0x17191d, 0.4, 0.35], tipR: 0.045 }
+      } },
+    v12: { half: Math.PI / 6, spacing: 0.104, accent: [0xb8923f, 0.7, 0.35], cover: 0x15171b, cam: { r: 2.25, z: 0.22 }, badge: ['V12', 0.1, 0.08, 0.4475],
+      plenum: [{ x: 0.08, y: 0.405, r: 0.04, sx: 1.25, len: 0.47, tb: 0.034 }, { x: -0.08, y: 0.405, r: 0.04, sx: 1.25, len: 0.47, tb: 0.034 }],
+      runner: (s, z, end) => new T.QuadraticBezierCurve3(V(s * 0.08, 0.375, z), V(s * 0.03, 0.325, z), end), exhaust: 'high',
+      kinds: {
+        stock: { pipe: [0x74797f, 0.55, 0.45], muf: [0x5d6268, 0.45, 0.5, 0.088, 0.25], tip: [0x1b1d21, 0.5, 0.35], tipR: 0.047 },
+        akra: { pipe: [0xb3aa98, 0.8, 0.3], muf: [0xbfb6a3, 0.85, 0.25, 0.064, 0.19], tip: [0x101114, 0.3, 0.4], tipR: 0.05 },
+        gintani: { pipe: [0xc9cdd2, 0.9, 0.2], muf: null, tip: [0xe6e8eb, 0.95, 0.12], tipR: 0.056 }
+      } }
+  };
+
+  function makeEngine(key) {
+  const S = VIEW[key];
+  const eng = new T.Group(); scene.add(eng);
+  const P = viz.P, NC = viz.nc, NPB = NC / 2, HALF = S.half, SB = Math.sin(HALF), CB = Math.cos(HALF);
+  const BORE_R = P.bore / 2, CRK = P.stroke / 2, ROD = P.rod, PIN_TOP = 0.030, CLEAR = 0.0084, DECK = CRK + ROD + PIN_TOP + CLEAR;
+  const SPACING = S.spacing, STAG = 0.021, BLEN = NPB * SPACING + 0.06, HEADW = 0.078, HEAD_H = 0.085, COVER_H = 0.05, Y0 = 0.07;
+  const sgn = b => (b === 0 ? 1 : -1), zoff = b => (b === 0 ? -STAG / 2 : STAG / 2), zloc = i => (i - (NPB - 1) / 2) * SPACING;
+  // bank frame: x points out of the V, y runs up the bores, z along the crank (front of the engine is -z)
+  const toEng = (b, x, y, z) => V(sgn(b) * (CB * x + SB * y), CB * y - SB * x, z + zoff(b));
+  const bankG = [0, 1].map(b => {
+    const g = new T.Group(); g.matrixAutoUpdate = false;
+    g.matrix.makeBasis(V(sgn(b) * CB, -SB, 0), V(sgn(b) * SB, CB, 0), V(0, 0, 1)); g.matrix.setPosition(0, 0, zoff(b));
+    eng.add(g); return g;
+  });
+
+  // cut planes (world space, refreshed every frame): one per bank through the bore axes, and a pair that removes the bottom end
+  const planes = { R: new T.Plane(), L: new T.Plane(), R2: new T.Plane(), L2: new T.Plane() };
+  const PS = { R: [planes.R], L: [planes.L], LOW: [planes.R2, planes.L2] };
+  const CUT = 0x4d5866, caps = [], mats = {};
+  const mdef = { alu: [0xb1b8c1, 0.4, 0.5], alu2: [0x9da6b0, 0.4, 0.55], alu3: [0x8a929c, 0.4, 0.6], black: [S.cover, 0.1, 0.6], pan: [0x2a2e35, 0.3, 0.6], blue: S.accent };
+  const mat = (name, set) => { const k = name + set; if (!mats[k]) { const d = mdef[name]; mats[k] = new T.MeshStandardMaterial({ color: d[0], metalness: d[1], roughness: d[2], clippingPlanes: PS[set] }); } return mats[k]; };
+  const capMat = {}; for (const s of Object.keys(PS)) capMat[s] = new T.MeshBasicMaterial({ color: CUT, side: T.BackSide, clippingPlanes: PS[s] });
+  const solid = (geo, name, set, parent, x, y, z) => {
+    const m = new T.Mesh(geo, mat(name, set)); m.position.set(x || 0, y || 0, z || 0); parent.add(m);
+    const c = new T.Mesh(geo, capMat[set]); c.visible = false; m.add(c); caps.push(c); return m;
+  };
+
+  // ---- block, heads, covers ----
+  const blockGeo = (() => {
+    const hw = 0.066, sh = new T.Shape();
+    sh.moveTo(-hw, -BLEN / 2); sh.lineTo(hw, -BLEN / 2); sh.lineTo(hw, BLEN / 2); sh.lineTo(-hw, BLEN / 2); sh.closePath();
+    for (let i = 0; i < NPB; i++) { const h = new T.Path(); h.absarc(0, zloc(i), BORE_R, 0, Math.PI * 2, true); sh.holes.push(h); }
+    const g = new T.ExtrudeGeometry(sh, { depth: DECK - Y0, bevelEnabled: false, curveSegments: 28 });
+    g.rotateX(-Math.PI / 2); g.translate(0, Y0, 0); return g;
+  })();
+  for (const b of [0, 1]) {
+    const s = b ? 'L' : 'R', g = bankG[b];
+    solid(blockGeo, 'alu', s, g);
+    solid(box(HEADW * 2, HEAD_H, BLEN + 0.012), 'alu2', s, g, 0, DECK + HEAD_H / 2, 0);
+    solid(box(HEADW * 2 - 0.014, COVER_H, BLEN - 0.02), 'black', s, g, 0, DECK + HEAD_H + COVER_H / 2, 0);
+    solid(box(HEADW * 2 - 0.05, 0.012, BLEN - 0.08), 'blue', s, g, 0, DECK + HEAD_H + COVER_H + 0.006, 0);
+    solid(box(HEADW * 2, DECK + HEAD_H + COVER_H - 0.02, 0.032), 'alu3', s, g, 0, (DECK + HEAD_H + COVER_H + 0.02) / 2, -BLEN / 2 - 0.022);
+    for (let i = 0; i < NPB; i++) solid(new T.CylinderGeometry(0.017, 0.017, 0.03, 14), 'black', s, g, 0, DECK + HEAD_H + COVER_H + 0.02, zloc(i));
+  }
+  solid(box(0.27, 0.16, BLEN + 0.03), 'alu', 'LOW', eng, 0, -0.005, 0);
+  solid(box(0.27, 0.18, 0.032), 'alu3', 'LOW', eng, 0, -0.005, -BLEN / 2 - 0.03);
+  solid(box(0.235, 0.07, BLEN), 'pan', 'LOW', eng, 0, -0.12, 0);
+  solid(box(0.21, 0.08, 0.2), 'pan', 'LOW', eng, 0, -0.19, BLEN / 2 - 0.12);
+
+  // ---- crankshaft, pulley, flexplate ----
+  const steel = plain(0x8b939d, 0.55, 0.4), dark = plain(0x30343b, 0.4, 0.5), pistonMat = plain(0xa9b0b9, 0.45, 0.45);
+  const crankG = new T.Group(); eng.add(crankG);
+  crankG.add(new T.Mesh(cylZ(0.03, 0.03, BLEN + 0.14, 20), steel));
+  const alpha = Array.from({ length: NPB }, (_, j) => viz.fire[j] + HALF);        // crank pin angles, measured from straight up toward the right bank
+  for (let j = 0; j < NPB; j++) {
+    const sx = Math.sin(alpha[j]), cy = Math.cos(alpha[j]), z = zloc(j);
+    const pin = new T.Mesh(cylZ(0.025, 0.025, 0.056, 18), steel); pin.position.set(CRK * sx, CRK * cy, z); crankG.add(pin);
+    for (const dz of [-0.036, 0.036]) {
+      const web = new T.Mesh(cylZ(0.056, 0.056, 0.015, 22), steel); web.position.set(0.5 * CRK * sx, 0.5 * CRK * cy, z + dz); crankG.add(web);
+      const cw = new T.Mesh(cylZ(0.064, 0.064, 0.015, 22), steel); cw.position.set(-0.03 * sx, -0.03 * cy, z + dz); crankG.add(cw);
+    }
+    for (const dz of [-STAG / 2, STAG / 2]) { const be = new T.Mesh(cylZ(0.036, 0.036, 0.019, 18), dark); be.position.set(CRK * sx, CRK * cy, z + dz); crankG.add(be); }
+  }
+  const pulley = new T.Mesh(cylZ(0.085, 0.085, 0.032, 32), dark); pulley.position.z = -BLEN / 2 - 0.066; crankG.add(pulley);
+  const mark = new T.Mesh(box(0.012, 0.07, 0.004), plain(0xffd166, 0.1, 0.5)); mark.position.set(0, 0.045, -BLEN / 2 - 0.084); crankG.add(mark);
+  const flex = new T.Mesh(cylZ(0.165, 0.165, 0.012, 48), plain(0x555b64, 0.5, 0.5)); flex.position.z = BLEN / 2 + 0.035; crankG.add(flex);
+  for (let k = 0; k < 6; k++) { const h = new T.Mesh(cylZ(0.022, 0.022, 0.014, 14), dark); h.position.set(0.1 * Math.sin(k * Math.PI / 3), 0.1 * Math.cos(k * Math.PI / 3), BLEN / 2 + 0.035); crankG.add(h); }
+  // real-speed view: one screen frame covers a large crank angle, so the moving parts are drawn several times across it, see-through (a smear, as the eye sees it)
+  const NG = 5, ghostMats = new Map();
+  const ghostOf = m => { let g = ghostMats.get(m); if (!g) { g = m.clone(); g.transparent = true; g.depthWrite = false; g.opacity = 0.4; ghostMats.set(m, g); } return g; };
+  const crankGhost = [0, 1, 2].map(() => { const g = crankG.clone(); g.traverse(m => { if (m.isMesh) m.material = ghostOf(m.material); }); g.visible = false; eng.add(g); return g; });
+
+  // ---- intake: plenum, runners, throttle body ----
+  const glass = [];                                             // materials that turn see-through in the cut view
+  const glassy = (color, metal, rough, clear) => { const m = new T.MeshStandardMaterial({ color, metalness: metal, roughness: rough, transparent: true }); m.userData.clear = clear === undefined ? 0.26 : clear; glass.push(m); return m; };
+  const intakeMat = glassy(0x23262d, 0.1, 0.55, 0.3);
+  const plates = [];
+  for (const pl of S.plenum) {
+    const m = new T.Mesh(new T.CapsuleGeometry(pl.r, pl.len, 6, 18), intakeMat); m.rotation.x = Math.PI / 2; m.scale.x = pl.sx; m.position.set(pl.x, pl.y, 0); eng.add(m);
+    const tbZ = -(pl.len / 2 + pl.r + 0.033);
+    const tb = new T.Mesh(cylZ(pl.tb, pl.tb, 0.1, 28, true), new T.MeshStandardMaterial({ color: 0x8f97a1, metalness: 0.5, roughness: 0.4, side: T.DoubleSide })); tb.position.set(pl.x, pl.y, tbZ - 0.02); eng.add(tb);
+    const plate = new T.Mesh(new T.CylinderGeometry(pl.tb - 0.003, pl.tb - 0.003, 0.004, 28), plain(0xd9b45a, 0.6, 0.35)); plate.position.set(pl.x, pl.y, tbZ - 0.03); eng.add(plate); plates.push(plate);
+    const shaft = new T.Mesh(new T.CylinderGeometry(0.004, 0.004, pl.tb * 2 + 0.01, 8), steel); shaft.rotation.z = Math.PI / 2; shaft.position.copy(plate.position); eng.add(shaft);
+  }
+  const badge = new T.Mesh(new T.PlaneGeometry(S.badge[1], 0.05), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, map: (() => { const c = document.createElement('canvas'); c.width = Math.round(2560 * S.badge[1]); c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#d9dee6'; g.font = '700 84px "Chakra Petch", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(S.badge[0], c.width / 2, 68); return new T.CanvasTexture(c); })() }));
+  badge.rotation.x = -Math.PI / 2; badge.rotation.z = Math.PI / 2; badge.position.set(S.badge[2], S.badge[3], 0); eng.add(badge);
+  const runnerCurve = [];
+  for (let c = 0; c < NC; c++) {
+    const b = (c / NPB) | 0, i = c % NPB, z = zloc(i) + zoff(b), end = toEng(b, -HEADW, DECK + 0.045, zloc(i));
+    const cv = S.runner(sgn(b), z, end);
+    runnerCurve.push(cv); eng.add(new T.Mesh(new T.TubeGeometry(cv, 14, 0.021, 10, false), intakeMat));
+  }
+
+  // ---- pistons, rods, valves, cams, gas ----
+  const pistonGeo = new T.CylinderGeometry(BORE_R - 0.0008, BORE_R - 0.0008, 0.056, 28), rodGeo = box(0.02, 1, 0.014);
+  const gasGeo = new T.CylinderGeometry(BORE_R * 0.97, BORE_R * 0.97, 1, 24), ballGeo = new T.SphereGeometry(1, 14, 10);
+  const valveGeo = r => { const g = new T.CylinderGeometry(r, r * 0.45, 0.006, 16); g.translate(0, 0.003, 0); return g; }, stemGeo = new T.CylinderGeometry(0.0028, 0.0028, 0.1, 6);
+  stemGeo.translate(0, 0.056, 0);
+  const valveMat = plain(0xb4bac2, 0.5, 0.4), VX = 0.024, CAM_Y = DECK + 0.112;
+  const cyl = [];
+  const phiOf = (arr, thr) => { for (let i = 0; i < viz.TN; i++) if (arr[i] <= thr && arr[i + 1] > thr) return i / viz.TN * FOURPI; return 0; };
+  const EVO = phiOf(viz.liftEx, 0.0006), IVO = phiOf(viz.liftIn, 0.0006);
+  const inMax = (360 + P.inCenter) * DEG, exMax = (360 - P.exCenter) * DEG;
+  const camG = [];
+  for (const b of [0, 1]) for (const side of [-1, 1]) {            // side -1: intake cam (toward the V), +1: exhaust cam (outside)
+    const g = new T.Group(); g.position.set(side * VX, CAM_Y, 0); bankG[b].add(g); camG.push(g);
+    g.add(new T.Mesh(cylZ(0.011, 0.011, BLEN - 0.02, 12), steel));
+    for (let i = 0; i < NPB; i++) for (const dz of [-0.021, 0.021]) {
+      const c = b * NPB + i, lam = -Math.PI / 2 - (viz.fire[c] + (side < 0 ? inMax : exMax)) / 2;
+      const lobe = new T.Mesh(cylZ(0.0135, 0.0135, 0.012, 12), dark); lobe.position.set(0.007 * Math.cos(lam), 0.007 * Math.sin(lam), zloc(i) + dz); g.add(lobe);
+    }
+  }
+  for (let c = 0; c < NC; c++) {
+    const b = (c / NPB) | 0, i = c % NPB, g = bankG[b], z = zloc(i), o = { b, i, j: i, z: z + zoff(b) };
+    o.piston = new T.Mesh(pistonGeo, pistonMat); o.piston.position.z = z; g.add(o.piston);
+    o.rod = new T.Mesh(rodGeo, steel); eng.add(o.rod);
+    o.gp = []; o.gr = [];
+    for (let k = 0; k < NG; k++) {
+      const gp = new T.Mesh(pistonGeo, ghostOf(pistonMat)); gp.position.z = z; gp.visible = false; g.add(gp); o.gp.push(gp);
+      const gr = new T.Mesh(rodGeo, ghostOf(steel)); gr.visible = false; eng.add(gr); o.gr.push(gr);
+    }
+    o.gas = new T.Mesh(gasGeo, new T.MeshBasicMaterial({ color: 0x4db6ff, transparent: true, opacity: 0, depthWrite: false })); o.gas.position.z = z; o.gas.visible = false; g.add(o.gas);
+    o.flame = new T.Mesh(ballGeo, new T.MeshBasicMaterial({ color: 0xffe29a, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false })); o.flame.position.z = z; o.flame.visible = false; g.add(o.flame);
+    o.spark = sprite(0xffffff, 0.05); o.spark.position.set(0, DECK - 0.004, z); g.add(o.spark);
+    const plug = new T.Mesh(new T.CylinderGeometry(0.005, 0.005, 0.06, 8), plain(0xf0f0f0, 0.1, 0.4)); plug.position.set(0, DECK + 0.028, z); g.add(plug);
+    o.vin = []; o.vex = [];
+    for (const dz of [-0.021, 0.021]) for (const side of [-1, 1]) {
+      const v = new T.Group(); v.add(new T.Mesh(valveGeo(side < 0 ? 0.0185 : 0.0155), valveMat)); v.add(new T.Mesh(stemGeo, valveMat));
+      v.position.set(side * VX, DECK, z + dz); g.add(v); (side < 0 ? o.vin : o.vex).push(v);
+    }
+    o.ex = [0, 1, 2, 3, 4].map(k => { const s = sprite(0xff7a2f, 0.12 - k * 0.016); eng.add(s); return s; });
+    o.inn = [0, 1, 2].map(k => { const s = sprite(0x4db6ff, 0.075 - k * 0.012); eng.add(s); return s; });
+    cyl.push(o);
+  }
+  const fireLight = [0, 1].map(b => { const l = new T.PointLight(0xffb060, 0, 0.6, 2); l.position.set(0.02, DECK - 0.02, 0); bankG[b].add(l); return l; });
+
+  // ---- exhaust: headers common to all, the rest per choice ----
+  const headerMat = glassy(0xa39c92, 0.6, 0.4, 0.28);
+  const primary = [], rear = {}, paths = {}, inner = new T.MeshStandardMaterial({ color: 0x48505c, metalness: 0.3, roughness: 0.6 });
+  let TIP_Z = 0.98, PY = -0.158, PX = 0.19;
+  if (S.exhaust === 'under') {
+    for (let c = 0; c < NC; c++) {
+      const b = (c / NPB) | 0, i = c % NPB, s = sgn(b), zc = zloc(i) + zoff(b), q = [[-1, 1], [1, 1], [-1, -1], [1, -1]][i % 4];
+      const cv = new T.CatmullRomCurve3([toEng(b, HEADW, DECK + 0.03, zloc(i)), toEng(b, HEADW + 0.05, DECK + 0.03, zloc(i)), V(s * 0.31, 0.03, zc + 0.05), V(s * 0.285, -0.08, zc * 0.45 + 0.16),
+        V(s * (0.235 + q[0] * 0.02), -0.135 + q[1] * 0.02, 0.3), V(s * (0.235 + q[0] * 0.014), -0.14 + q[1] * 0.014, 0.37)], false, 'catmullrom', 0.5);
+      primary.push(cv); eng.add(new T.Mesh(new T.TubeGeometry(cv, 44, 0.0205, 10, false), headerMat));
+    }
+    for (const b of [0, 1]) { const col = new T.Mesh(cylZ(0.031, 0.052, 0.1, 20), headerMat); col.position.set(sgn(b) * 0.235, -0.14, 0.405); eng.add(col); }
+    const XZ = 0.565, MUF_Z0 = 0.665, MUF_Z1 = 0.855;
+    const kinds = S.kinds;
+    for (const k of Object.keys(kinds)) {
+      const d = kinds[k], g = new T.Group(); eng.add(g); rear[k] = g; paths[k] = [];
+      const pm = glassy(d.pipe[0], d.pipe[1], d.pipe[2]), mm = glassy(d.muf[0], d.muf[1], d.muf[2], 0.22), tm = new T.MeshStandardMaterial({ color: d.tip[0], metalness: d.tip[1], roughness: d.tip[2], side: T.DoubleSide });
+      const mids = [];
+      for (const b of [0, 1]) {
+        const s = sgn(b);
+        const mid = new T.CatmullRomCurve3([V(s * 0.235, -0.14, 0.455), V(s * 0.2, -0.152, 0.5), V(s * d.xj, PY, XZ), V(s * 0.165, PY, XZ + 0.065), V(s * PX, PY, MUF_Z0)], false, 'catmullrom', 0.5);
+        mids.push(mid); g.add(new T.Mesh(new T.TubeGeometry(mid, 36, 0.03, 12, false), pm));
+        // muffler body
+        let m;
+        if (k === 'stock') { m = new T.Mesh(cylZ(0.072, 0.072, MUF_Z1 - MUF_Z0, 28), mm); m.scale.set(1.3, 0.78, 1); }
+        else if (k === 'borla') m = new T.Mesh(cylZ(0.054, 0.054, MUF_Z1 - MUF_Z0 - 0.03, 28), mm);
+        else m = new T.Mesh(box(0.15, 0.085, MUF_Z1 - MUF_Z0), mm);
+        m.position.set(s * PX, PY, (MUF_Z0 + MUF_Z1) / 2); g.add(m);
+        // what is inside it (seen in the cut view)
+        if (k === 'stock') for (const z of [MUF_Z0 + 0.045, MUF_Z0 + 0.095, MUF_Z0 + 0.145]) { const bf = new T.Mesh(cylZ(0.068, 0.068, 0.004, 24), inner); bf.scale.set(1.3, 0.78, 1); bf.position.set(s * PX, PY, z); g.add(bf); }
+        else { const core = new T.Mesh(cylZ(0.03, 0.03, MUF_Z1 - MUF_Z0, 14, true), new T.MeshBasicMaterial({ color: 0x8792a2, wireframe: true })); core.position.set(s * PX, PY, (MUF_Z0 + MUF_Z1) / 2); g.add(core);
+          if (k === 'corsa') for (const dx of [-0.05, 0.05]) { const ch = new T.Mesh(box(0.03, 0.06, 0.14), inner); ch.position.set(s * PX + dx, PY, (MUF_Z0 + MUF_Z1) / 2); g.add(ch); } }
+        const tail = new T.Mesh(cylZ(0.03, 0.03, 0.06, 14), pm); tail.position.set(s * PX, PY, MUF_Z1 + 0.02); g.add(tail);
+        const tip = new T.Mesh(cylZ(d.tipR, d.tipR * 0.86, 0.1, 28, true), tm); tip.position.set(s * PX, PY, TIP_Z - 0.05); g.add(tip);
+      }
+      if (k === 'stock') { const h = new T.Mesh(new T.CylinderGeometry(0.024, 0.024, 2 * d.xj, 14), pm); h.rotation.z = Math.PI / 2; h.position.set(0, PY, XZ); g.add(h); }
+      else { const x = new T.Mesh(box(0.1, 0.058, 0.06), pm); x.position.set(0, PY, XZ); g.add(x); }
+      // the route gas takes from each exhaust port to the tailpipe
+      for (let c = 0; c < NC; c++) {
+        const b = (c / NPB) | 0, pts = primary[c].getSpacedPoints(34).concat(mids[b].getSpacedPoints(18), [V(sgn(b) * PX, PY, MUF_Z1), V(sgn(b) * PX, PY, TIP_Z)]);
+        const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+        paths[k].push({ pts, cum, len: cum[cum.length - 1] });
+      }
+    }
+  }
+  else {
+    // both banks: six pipes into one collector at the back corner of the engine, then into a silencer lying across the back
+    // (or, with no silencer, straight on), and out through two pipes high in the middle
+    const CX = 0.275, CY = -0.03, CZ = BLEN / 2 + 0.02, MZ = BLEN / 2 + 0.3, MY = 0.03, TX = 0.078, TY = 0.115;
+    TIP_Z = BLEN / 2 + 0.52; PX = TX; PY = TY;
+    for (let c = 0; c < NC; c++) {
+      const b = (c / NPB) | 0, i = c % NPB, s = sgn(b), zc = zloc(i) + zoff(b), a = i / NPB * Math.PI * 2, qx = Math.cos(a) * 0.024, qy = Math.sin(a) * 0.024;
+      const cv = new T.CatmullRomCurve3([toEng(b, HEADW, DECK + 0.03, zloc(i)), toEng(b, HEADW + 0.05, DECK + 0.02, zloc(i)), V(s * 0.31, 0.07, zc + 0.05), V(s * (CX + 0.02 + qx), CY + 0.03 + qy, zc * 0.35 + CZ * 0.65 - 0.06),
+        V(s * (CX + qx), CY + qy, CZ - 0.01), V(s * (CX + qx * 0.6), CY + qy * 0.6, CZ + 0.06)], false, 'catmullrom', 0.5);
+      primary.push(cv); eng.add(new T.Mesh(new T.TubeGeometry(cv, 44, 0.0175, 10, false), headerMat));
+    }
+    for (const b of [0, 1]) { const col = new T.Mesh(cylZ(0.03, 0.05, 0.09, 20), headerMat); col.position.set(sgn(b) * CX, CY, CZ + 0.09); eng.add(col); }
+    for (const k of Object.keys(S.kinds)) {
+      const d = S.kinds[k], g = new T.Group(); eng.add(g); rear[k] = g; paths[k] = [];
+      const pm = glassy(d.pipe[0], d.pipe[1], d.pipe[2]), tm = new T.MeshStandardMaterial({ color: d.tip[0], metalness: d.tip[1], roughness: d.tip[2], side: T.DoubleSide });
+      const mids = [];
+      for (const b of [0, 1]) {
+        const s = sgn(b);
+        const mid = d.muf
+          ? new T.CatmullRomCurve3([V(s * CX, CY, CZ + 0.135), V(s * (CX - 0.005), CY + 0.01, CZ + 0.2), V(s * (d.muf[4] + 0.045), MY, MZ - 0.03), V(s * (d.muf[4] - 0.02), MY, MZ)], false, 'catmullrom', 0.5)
+          : new T.CatmullRomCurve3([V(s * CX, CY, CZ + 0.135), V(s * (CX - 0.02), CY + 0.02, CZ + 0.22), V(s * 0.15, 0.07, MZ), V(s * (TX + 0.01), TY - 0.01, MZ + 0.1), V(s * TX, TY, TIP_Z - 0.09)], false, 'catmullrom', 0.5);
+        mids.push(mid); g.add(new T.Mesh(new T.TubeGeometry(mid, 36, 0.03, 12, false), pm));
+        if (d.muf) {
+          const tail = new T.CatmullRomCurve3([V(s * TX, MY + 0.02, MZ + 0.02), V(s * TX, TY - 0.02, MZ + 0.1), V(s * TX, TY, TIP_Z - 0.09)], false, 'catmullrom', 0.5);
+          g.add(new T.Mesh(new T.TubeGeometry(tail, 16, 0.03, 12, false), pm)); mids[b] = { getSpacedPoints: n => mid.getSpacedPoints(n).concat(tail.getSpacedPoints(8)) };
+        }
+        const tip = new T.Mesh(cylZ(d.tipR, d.tipR * (d.muf ? 0.86 : 0.62), 0.1, 28, true), tm); tip.position.set(s * TX, TY, TIP_Z - 0.05); g.add(tip);
+      }
+      if (d.muf) {
+        const mm = glassy(d.muf[0], d.muf[1], d.muf[2], 0.22);
+        const m = new T.Mesh(new T.CylinderGeometry(d.muf[3], d.muf[3], 2 * d.muf[4], 30), mm); m.rotation.z = Math.PI / 2; m.scale.z = 0.8; m.position.set(0, MY, MZ); g.add(m);
+        // what is inside it (seen in the cut view): walls in the standard one, a straight perforated core in the other
+        if (k === 'stock') for (const x of [-0.11, 0, 0.11]) { const bf = new T.Mesh(new T.CylinderGeometry(d.muf[3] - 0.005, d.muf[3] - 0.005, 0.004, 24), inner); bf.rotation.z = Math.PI / 2; bf.scale.z = 0.8; bf.position.set(x, MY, MZ); g.add(bf); }
+        else { const core = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 2 * d.muf[4], 14, 1, true), new T.MeshBasicMaterial({ color: 0x8792a2, wireframe: true })); core.rotation.z = Math.PI / 2; core.position.set(0, MY, MZ); g.add(core); }
+      } else { const x = new T.Mesh(box(0.2, 0.05, 0.05), pm); x.position.set(0, 0.07, MZ); g.add(x); }
+      for (let c = 0; c < NC; c++) {
+        const b = (c / NPB) | 0, pts = primary[c].getSpacedPoints(34).concat(mids[b].getSpacedPoints(18), [V(sgn(b) * TX, TY, TIP_Z)]);
+        const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+        paths[k].push({ pts, cum, len: cum[cum.length - 1] });
+      }
+    }
+  }
+  const at = (path, u, out) => {
+    const d = Math.max(0, Math.min(1, u)) * path.len, cum = path.cum; let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+    const t = (d - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return out.copy(path.pts[i - 1]).lerp(path.pts[i], t);
+  };
+  // flames and pressure rings at the tailpipes
+  const tips = [0, 1].map(b => {
+    const g = new T.Group(); g.position.set(sgn(b) * PX, PY, TIP_Z); eng.add(g);
+    const cone = (r, h, color) => { const geo = new T.ConeGeometry(r, h, 18, 1, true); geo.translate(0, h / 2, 0); geo.rotateX(Math.PI / 2); const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); g.add(m); return m; };
+    const o = { g, outer: cone(0.05, 0.34, 0xff5a1a), core: cone(0.028, 0.22, 0xffe7a8), glow: sprite(0xff8a3a, 0.5), e: 0, big: 0 };
+    o.glow.position.z = 0.06; g.add(o.glow); return o;
+  });
+  const rings = []; for (let i = 0; i < 14; i++) { const s = new T.Sprite(new T.SpriteMaterial({ map: ringTex, color: 0xffb27a, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); s.userData.t = 9; s.userData.s = 0; eng.add(s); rings.push(s); }
+  let ringNext = 0;
+  const popLight = new T.PointLight(0xff8a3a, 0, 3, 2); popLight.position.set(0, PY + 0.05, TIP_Z + 0.15); eng.add(popLight);
+  const pipeFlash = [0, 1].map(() => { const s = sprite(0xffc27a, 0.22); s.userData.e = 0; eng.add(s); return s; });
+
   // ---- per-frame state ----
-  let theta = 0, cutT = state.cut ? 1 : 0, exhaustKey = state.exhaust, rpmS = 0, shake = 0, peakP = 3e6, lastSnap = null, lastNote = '', loadS = 0, ringT = 0, popL = 0;
+  let exhaustKey = state.exhaust, peakP = 3e6, lastSnap = null, ringT = 0, popL = 0;
   const crownMid = Math.sqrt(ROD * ROD - CRK * CRK) + PIN_TOP;
-  const exStrength = new Float32Array(8).fill(0.3), prevU = new Float32Array(8), tmp = V(0, 0, 0), cA = new T.Color(), cB = new T.Color();
-  const setExhaust = k => { exhaustKey = k; for (const n of Object.keys(rear)) rear[n].visible = n === k; };
+  const exStrength = new Float32Array(NC).fill(0.3), prevU = new Float32Array(NC);
+  const setExhaust = k => { if (!rear[k]) k = Object.keys(rear)[0]; exhaustKey = k; for (const n of Object.keys(rear)) rear[n].visible = n === k; };
   setExhaust(exhaustKey);
-  const STR = 3 * 8 + 4;
-  const sv = (si, c, k) => (snap ? snap[si * STR + c * 3 + k] : (k === 2 ? -1 : ATM));
+  const STR = 3 * NC + 4;
+  const sv = (si, c, k) => (snap && snap.length === 360 * STR ? snap[si * STR + c * 3 + k] : (k === 2 ? -1 : ATM));
 
   function update(dt, now) {
     const live = tele.rpm > 30;
     rpmS += (tele.rpm - rpmS) * Math.min(1, dt * 14);
     // slow motion: the faster the engine, the more it is slowed down, so the strokes stay visible
     const real = state.real && rpmS > 20;
-    const revs = real ? rpmS / 60 : rpmS > 20 ? 0.32 + 2.0 * Math.pow(Math.min(1, rpmS / 7500), 0.8) : rpmS / 20 * 0.32;
+    const revs = real ? rpmS / 60 : rpmS > 20 ? 0.32 + 2.0 * Math.pow(Math.min(1, rpmS / P.revLimit), 0.8) : rpmS / 20 * 0.32;
     const sweep = real ? Math.min(2 * Math.PI, revs * 2 * Math.PI * dt) : 0;      // crank angle covered since the last frame
     theta = (theta + revs * 2 * Math.PI * dt) % FOURPI;
     const note = rpmS < 20 ? '정지' : real ? '실제 속도' : '슬로모션 · 실제 속도의 1/' + Math.max(1, Math.round(rpmS / 60 / revs));
@@ -1077,9 +1228,9 @@ function buildView() {
     for (const m of ghostMats.values()) m.opacity = ga;
     for (let k = 0; k < 3; k++) { const g = crankGhost[k]; g.visible = real; g.rotation.z = theta - sweep * (k + 1) / 4; }
     loadS += (Math.max(0, Math.min(1, (tele.map / ATM - 0.08) / 0.9)) - loadS) * Math.min(1, dt * 4);
-    if (snap !== lastSnap && snap) {
+    if (snap !== lastSnap && snap && snap.length === 360 * STR) {
       lastSnap = snap; let pk = 0;
-      for (let c = 0; c < 8; c++) { let mx = 0; for (let si = 0; si < 360; si++) { const p = snap[si * STR + c * 3]; if (p > pk) pk = p; const x = snap[si * STR + c * 3 + 1]; if (x > mx) mx = x; } exStrength[c] = Math.max(0.22, Math.min(1, (mx - ATM) / 90000)); }
+      for (let c = 0; c < NC; c++) { let mx = 0; for (let si = 0; si < 360; si++) { const p = snap[si * STR + c * 3]; if (p > pk) pk = p; const x = snap[si * STR + c * 3 + 1]; if (x > mx) mx = x; } exStrength[c] = Math.max(0.22, Math.min(1, (mx - ATM) / 90000)); }
       peakP += (Math.max(pk, 2e6) - peakP) * 0.3;
     }
     // cut view
@@ -1087,25 +1238,25 @@ function buildView() {
     const e = cutT * cutT * (3 - 2 * cutT), showIn = cutT > 0.02;
     eng.position.y = 0.02 + (calm ? 0 : Math.sin(now * 0.0011) * 0.012);
     shake += ((live ? Math.max(-1, Math.min(1, tele.tq / 600)) : 0) - shake) * Math.min(1, dt * 6);
-    eng.rotation.z = -shake * 0.014 + (live && !calm ? (Math.random() - 0.5) * 0.0016 * (0.4 + rpmS / 7500) : 0);
+    eng.rotation.z = -shake * 0.014 + (live && !calm ? (Math.random() - 0.5) * 0.0016 * (0.4 + rpmS / P.revLimit) : 0);
     eng.updateMatrixWorld(true);
     const kb = (1 - e) * 0.12, kl = 0.3 - e * 0.37;
-    planes.R.set(tmp.set(-C45, C45, 0), kb).applyMatrix4(eng.matrixWorld); planes.L.set(tmp.set(C45, C45, 0), kb).applyMatrix4(eng.matrixWorld);
-    planes.R2.set(tmp.set(-C45, C45, 0), kl).applyMatrix4(eng.matrixWorld); planes.L2.set(tmp.set(C45, C45, 0), kl).applyMatrix4(eng.matrixWorld);
+    planes.R.set(tmp.set(-CB, SB, 0), kb).applyMatrix4(eng.matrixWorld); planes.L.set(tmp.set(CB, SB, 0), kb).applyMatrix4(eng.matrixWorld);
+    planes.R2.set(tmp.set(-Math.SQRT1_2, Math.SQRT1_2, 0), kl).applyMatrix4(eng.matrixWorld); planes.L2.set(tmp.set(Math.SQRT1_2, Math.SQRT1_2, 0), kl).applyMatrix4(eng.matrixWorld);
     for (const c of caps) c.visible = showIn;
     for (const m of glass) { const o = 1 - e * (1 - m.userData.clear); m.opacity = o; m.depthWrite = o > 0.9; }
     // crank, cams, throttle
     crankG.rotation.z = theta;
     for (const g of camG) g.rotation.z = theta / 2;
     const open = Math.asin(Math.min(1, tele.thr)) * 2 / Math.PI;
-    plate.rotation.x = (1 - open) * Math.PI / 2;
+    for (const plate of plates) plate.rotation.x = (1 - open) * Math.PI / 2;
     const mapF = Math.max(0.12, Math.min(1, tele.map / ATM)), si = Math.min(359, (theta / FOURPI * 360) | 0), path = paths[exhaustKey];
     let lightR = 0, lightL = 0;
-    for (let c = 0; c < 8; c++) {
+    for (let c = 0; c < NC; c++) {
       const o = cyl[c]; let phi = theta - viz.fire[c]; if (phi < 0) phi += FOURPI;
       const sn = Math.sin(phi), cs = Math.cos(phi), s = CRK * cs + Math.sqrt(ROD * ROD - CRK * CRK * sn * sn), crown = s + PIN_TOP;
       o.piston.position.y = crown - 0.028;
-      const beta = alpha[o.j] - theta, bx = CRK * Math.sin(beta), by = CRK * Math.cos(beta), px = sgn(o.b) * C45 * s, py = C45 * s, dx = px - bx, dy = py - by;
+      const beta = alpha[o.j] - theta, bx = CRK * Math.sin(beta), by = CRK * Math.cos(beta), px = sgn(o.b) * SB * s, py = CB * s, dx = px - bx, dy = py - by;
       o.rod.position.set((px + bx) / 2, (py + by) / 2, o.z); o.rod.scale.y = Math.hypot(dx, dy); o.rod.rotation.z = -Math.atan2(dx, dy);
       o.piston.visible = !real; o.rod.visible = !real;
       for (let k = 0; k < NG; k++) {
@@ -1113,7 +1264,7 @@ function buildView() {
         if (!real) continue;
         const th = theta - sweep * k / NG, ph2 = th - viz.fire[c], sn2 = Math.sin(ph2), s2 = CRK * Math.cos(ph2) + Math.sqrt(ROD * ROD - CRK * CRK * sn2 * sn2);
         gp.position.y = s2 + PIN_TOP - 0.028;
-        const be2 = alpha[o.j] - th, bx2 = CRK * Math.sin(be2), by2 = CRK * Math.cos(be2), px2 = sgn(o.b) * C45 * s2, py2 = C45 * s2, dx2 = px2 - bx2, dy2 = py2 - by2;
+        const be2 = alpha[o.j] - th, bx2 = CRK * Math.sin(be2), by2 = CRK * Math.cos(be2), px2 = sgn(o.b) * SB * s2, py2 = CB * s2, dx2 = px2 - bx2, dy2 = py2 - by2;
         gr.position.set((px2 + bx2) / 2, (py2 + by2) / 2, o.z); gr.scale.y = Math.hypot(dx2, dy2); gr.rotation.z = -Math.atan2(dx2, dy2);
       }
       const f = phi / FOURPI * viz.TN, ti = f | 0, lI = viz.liftIn[ti], lE = viz.liftEx[ti];
@@ -1163,7 +1314,7 @@ function buildView() {
     if (real && live) {
       // the exhaust pulses come too fast to draw one by one: a steady stream of rings from each tip
       ringT -= dt;
-      if (ringT <= 0) { ringT = 0.07; const c = (ringNext & 1) * 4, r = rings[ringNext++ % rings.length]; r.userData.t = 0; r.userData.s = 0.5 * (exStrength[c] + exStrength[c + 1]); at(path[c], 1, r.position); r.position.z += 0.03; }
+      if (ringT <= 0) { ringT = 0.07; const c = (ringNext & 1) * NPB, r = rings[ringNext++ % rings.length]; r.userData.t = 0; r.userData.s = 0.5 * (exStrength[c] + exStrength[c + 1]); at(path[c], 1, r.position); r.position.z += 0.03; }
     }
     // pulse rings leaving the tailpipes
     for (const r of rings) { const t = (r.userData.t += dt); if (t > 0.6) { r.material.opacity = 0; continue; } const k = t / 0.6, sc = 0.08 + 0.26 * k; r.scale.set(sc, sc, 1); r.material.opacity = (1 - k) * 0.5 * r.userData.s; r.position.z += dt * 0.25; }
@@ -1172,7 +1323,7 @@ function buildView() {
       // an event is a pocket lighting in one cylinder's primary pipe (c) or in a bank's main pipe (k 3); the flash is drawn where it happened
       const p = popEvents.shift(), big = p.k === 3, pw = big ? 2.4 : 0.6 + p.a * 0.7, b = p.b === 1 ? 1 : 0;
       const t = tips[b]; t.e = Math.max(t.e, pw); t.big = big ? 1 : 0;
-      const fl = pipeFlash[b]; at(path[p.c >= 0 ? p.c : b * 4], p.c >= 0 ? 0.1 + Math.random() * 0.3 : 0.6 + Math.random() * 0.25, fl.position); fl.userData.e = pw;
+      const fl = pipeFlash[b]; at(path[p.c >= 0 && p.c < NC ? p.c : b * NPB], p.c >= 0 ? 0.1 + Math.random() * 0.3 : 0.6 + Math.random() * 0.25, fl.position); fl.userData.e = pw;
       $('lampPop').classList.add('on'); popLampT = now + 110; popShown++;
       if (big && !calm) kick = 1;
     }
@@ -1190,7 +1341,7 @@ function buildView() {
     // camera
     if (auto) goal.az += dt * 0.07;
     const kc = Math.min(1, dt * 7); cam.az += (goal.az - cam.az) * kc; cam.el += (goal.el - cam.el) * kc; cam.r += (goal.r - cam.r) * kc;
-    target.set(0, 0.04 * e, 0.32);
+    target.set(0, 0.04 * e, S.cam.z);
     // the engine is framed in the part of the screen the windows leave free
     const fw = Math.max(80, freeRect.x1 - freeRect.x0), fh = Math.max(80, freeRect.y1 - freeRect.y0), mult = ch * Math.max(1 / fh, 1.3 / fw);
     if (!multS) { multS = mult; offX = cw / 2 - (freeRect.x0 + freeRect.x1) / 2; offY = ch / 2 - (freeRect.y0 + freeRect.y1) / 2; }
@@ -1202,7 +1353,30 @@ function buildView() {
     camera.lookAt(target);
     renderer.render(scene, camera);
   }
-  return { update, setExhaust };
+  // everything this engine put on the graphics card is given back when another engine takes its place
+  const dispose = () => {
+    scene.remove(eng); const seen = new Set();
+    for (const g of crankGhost) eng.remove(g);
+    eng.traverse(o => { if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); } const m = o.material; if (m && !seen.has(m)) { seen.add(m); if (m.map && m.map !== glowTex && m.map !== ringTex) m.map.dispose(); m.dispose(); } });
+  };
+  return { update, setExhaust, dispose, S };
+  }
+  let E = makeEngine(state.engine);
+  goal.r = cam.r = E.S.cam.r;
+  /* One still picture of the engine as it stands, for the engine picker: fixed angle, no windows taken into account. */
+  const shot = (w, h) => {
+    const pw = renderer.getPixelRatio(); renderer.setPixelRatio(1); renderer.setSize(w, h, false);
+    camera.clearViewOffset(); camera.aspect = w / h; camera.updateProjectionMatrix();
+    const r = E.S.cam.r * 0.86, az = 0.78, el = 0.3; target.set(0, 0.03, E.S.cam.z);
+    camera.position.set(target.x + r * Math.sin(az) * Math.cos(el), target.y + r * Math.sin(el), target.z - r * Math.cos(az) * Math.cos(el)); camera.lookAt(target);
+    scene.fog.near = r + 2; scene.fog.far = r + 9; scene.background = new T.Color(0x0f141c); renderer.render(scene, camera); scene.background = null;
+    const url = canvas.toDataURL('image/webp', 0.82);
+    renderer.setPixelRatio(pw); fit(); return url;
+  };
+  return {
+    update: (dt, now) => E.update(dt, now), setExhaust: k => E.setExhaust(k), shot,
+    setEngine: key => { E.dispose(); E = makeEngine(key); goal.r = E.S.cam.r; }
+  };
 }
 try { view = buildView(); } catch (e) { view = null; console.error(e); }
 if (!view) { $('noGl').style.display = 'grid'; $('gl').style.display = 'none'; }
@@ -1217,7 +1391,7 @@ function frame(now) {
   if (view && !(CAR.on && CAR.still)) view.update(dt, now);     // with a car connected the 3D can be stopped, so reading the dongle is never held up by drawing
   rpmShown += (tele.rpm - rpmShown) * Math.min(1, dt * 12);
   $('rpmV').textContent = Math.round(rpmShown / 10) * 10;
-  $('rpmFill').style.width = Math.min(100, rpmShown / 80) + '%';
+  $('rpmFill').style.width = Math.min(100, rpmShown / ENGINES[state.engine].rpmMax * 100) + '%';
   if (popLampT && now > popLampT) { $('lampPop').classList.remove('on'); popLampT = 0; }
   if (now - textT > 120) {
     textT = now;
@@ -1232,7 +1406,7 @@ function frame(now) {
     $('popCount').textContent = popShown;
   }
 }
-layout(); setExhaust(state.exhaust); setPop(state.pop); setCut(state.cut); setReal(state.real); setMode(state.mode); setThrottle();
+layout(); showEngine(); setExhaust(state.exhaust); setPop(state.pop); setCut(state.cut); setReal(state.real); setMode(state.mode); setThrottle();
 requestAnimationFrame(frame);
 </script>
 </body>

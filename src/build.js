@@ -11,6 +11,9 @@ for (const [key, [file, vol]] of Object.entries(FILES)) {
 const core = fs.readFileSync(path.join(__dirname, 'core.js'), 'utf8');
 if (core.includes('</script')) throw new Error('core contains a closing script tag');
 let page = fs.readFileSync(path.join(__dirname, 'page.html'), 'utf8');
-page = page.replace('/*CORE*/', () => core).replace('/*IRS*/', () => JSON.stringify(irs));
+// pictures for the engine picker: thumbs/<engine key>.webp, taken from the page's own 3D view (see tests/shots.js)
+const thumbs = {}, TD = path.join(__dirname, 'thumbs');
+if (fs.existsSync(TD)) for (const f of fs.readdirSync(TD).sort()) if (f.endsWith('.webp')) thumbs[f.slice(0, -5)] = 'data:image/webp;base64,' + fs.readFileSync(path.join(TD, f)).toString('base64');
+page = page.replace('/*CORE*/', () => core).replace('/*IRS*/', () => JSON.stringify(irs)).replace('/*THUMBS*/', () => JSON.stringify(thumbs));
 fs.writeFileSync(path.join(__dirname, '..', 'index.html'), page);
 console.log('index.html', (page.length / 1024).toFixed(0), 'KB; responses', Object.keys(irs).join(' '));

@@ -249,14 +249,51 @@ function coyoteDefaults() {
   };
 }
 
+/* Lamborghini 6.5 V12 (L539, Aventador SVJ), built the same way as the V8 above: published geometry (bore, stroke, compression,
+   60 degree banks, firing order, rev limit), the rest (rod length, cams, port flow, pipe lengths) estimated so that the calculated
+   torque and power land near the published 720 N·m at 6,750 rpm and 770 PS at 8,500 rpm. Anything not listed is as for the V8. */
+function v12Defaults() {
+  return Object.assign(coyoteDefaults(), {
+    name: 'Lamborghini 6.5 V12',
+    bore: 0.095, stroke: 0.0764, rod: 0.141, cr: 11.8,
+    // numbering: 1-6 right bank, 7-12 left bank, both counted from the front. Each bank on its own fires evenly, like a straight six.
+    firingOrder: [1, 12, 4, 9, 2, 11, 6, 7, 3, 10, 5, 8],
+    bankOf: [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1],
+    inDur: 246, inLift: 11.6, inCenter: 110, exDur: 242, exLift: 10.8, exCenter: 112,
+    flowScale: 1.06,
+    inRunnerVol: 120e-6, inRunnerArea: (1.9 * INCH) * (1.9 * INCH),
+    exRunnerVol: 45e-6, exRunnerArea: (1.6 * INCH) * (1.6 * INCH),
+    plenumVol: 2.6e-3, plenumArea: 30e-4, throttleCfm: 1400, runnerCfm: 215, runnerLen: 0.11,
+    // equal-length headers, six into one on each bank, and equal pipes: the two banks then fill each other's gaps exactly,
+    // which is what puts the pitch of a V12 at six pulses per turn of the crank
+    primaryLen: 22 * INCH, headerStep: 0.004, primaryCfm: 1000, outletCfm: 1500,
+    collectorArea: Math.PI * (1.75 * INCH) * (1.75 * INCH), pipeLen: [1.25, 1.25],
+    lump: 0.8, audioVolume: 1.0,
+    timingRpm: [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000],
+    timingAdv: [14, 16, 24, 30, 34, 37, 38, 38, 38, 38],
+    revLimit: 8700, limiterDuration: 0.08,
+    idlePlate: 0.9985, idleI0: 0.004,
+    inertia: 0.24, fricC0: 28, fricC1: 0.07, idleRpm: 900, starterTorque: 300, starterRpm: 250,
+    speedLoad: 7.2e-4
+  });
+}
+
+/* The engines this page can run. exhaust: the choice a new visitor starts with; rpmMax: right end of the rev bar. */
+function engines() {
+  return {
+    coyote: { params: coyoteDefaults, exhaust: 'borla', rpmMax: 8000 },
+    v12: { params: v12Defaults, exhaust: 'gintani', rpmMax: 9000 }
+  };
+}
+
 class EngineSim {
   constructor(params) {
     this.P = Object.assign(coyoteDefaults(), params || {});
     this.rand = mulberry(12345);
     this.build();
     this.omega = 0; this.theta = 0; this.pedal = 0; this.ignition = false; this.starter = false;
-    this.limTimer = 0; this.idleI = 0.006; this.mode = 0; this.driveRpm = -1;
-    this.gearInertia = 1.0; this.speedLoad = 7e-4; this.brakeTorque = 0;
+    this.limTimer = 0; this.idleI = this.P.idleI0 || 0.006; this.mode = 0; this.driveRpm = -1;
+    this.gearInertia = 1.0; this.speedLoad = this.P.speedLoad || 7e-4; this.brakeTorque = 0;
     this.map = null; this.mapOn = false; this.liftT = 99; this.popAir = 1; this.cnPhase = 0; this.cnT = 0; this.abArm = 0;
     this.abEvents = []; this.abCount = 0; this.abHeat = 0; this.popMark = 0;
     this.torque = 0; this.torqueAvg = 0; this.out = new Float64Array(2);
@@ -782,12 +819,21 @@ class Leveler {
    Each choice is one recorded impulse response plus how bright the signal feeding it is, how much the
    two banks are blended before the mufflers (H-pipe: little, X-pipe: more) and how loud it ends up.
    ref is the raw level this exhaust reaches at full throttle; the output stage measures loudness against it. */
-function exhaustPresets() {
-  return {
-    stock: { ir: 'smooth', level: 0.6, ref: 3.2e6, xmix: 0.15, crack: 0.3, synth: { inputCut: 1500, noise: 1.0, jitter: 0.6 } },
-    borla: { ir: 'open1', level: 0.85, ref: 1.85e7, xmix: 0.3, crack: 0.9, synth: { inputCut: 2200, noise: 1.0, jitter: 0.1, jitterCut: 4000, steep: 60 } },
-    corsa: { ir: 'open2', level: 0.9, ref: 2.8e7, xmix: 0.3, crack: 0.7, synth: { inputCut: 2300, noise: 0.85, jitter: 0.6 } }
+function exhaustPresets(key) {
+  const all = {
+    coyote: {
+      stock: { ir: 'smooth', level: 0.6, ref: 3.2e6, xmix: 0.15, synth: { inputCut: 1500, noise: 1.0, jitter: 0.6 } },
+      borla: { ir: 'open1', level: 0.85, ref: 1.85e7, xmix: 0.3, synth: { inputCut: 2200, noise: 1.0, jitter: 0.1, jitterCut: 4000, steep: 60 } },
+      corsa: { ir: 'open2', level: 0.9, ref: 2.8e7, xmix: 0.3, synth: { inputCut: 2300, noise: 0.85, jitter: 0.6 } }
+    },
+    // both banks of the V12 meet in one silencer, so they are mixed far more than on the V8
+    v12: {
+      stock: { ir: 'smooth', level: 0.7, ref: 1.8e6, xmix: 0.5, synth: { inputCut: 2600, noise: 1.0, jitter: 0.3 } },
+      akra: { ir: 'open2', level: 0.88, ref: 1.0e7, xmix: 0.5, synth: { inputCut: 3800, noise: 0.9, jitter: 0.25, steep: 30 } },
+      gintani: { ir: 'open1', level: 0.92, ref: 1.2e7, xmix: 0.5, synth: { inputCut: 5200, noise: 0.9, jitter: 0.1, jitterCut: 4000, steep: 60 } }
+    }
   };
+  return all[key || 'coyote'];
 }
 
 /* ---------- overrun maps (addition) ----------
@@ -847,7 +893,9 @@ class EngineAudio {
 
 /* ---------- hosts: the same code runs in the audio worklet and in the main-thread fallback ---------- */
 class EngineHost {
+  /* engineParams: a full set of engine numbers, or { key } naming one of engines() */
   constructor(fs, engineParams, synthParams) {
+    if (engineParams && engineParams.key) engineParams = engines()[engineParams.key].params();
     this.fs = fs; this.ea = new EngineAudio(fs, engineParams, synthParams);
     this.busy = 0; this.frames = 0; this.clock = 0; this.car = null;
   }
@@ -877,10 +925,12 @@ class EngineHost {
     else if (m.t === 'popAir') s.popAir = m.v;
     else if (m.t === 'lump') s.setLump(m.v);
     else if (m.t === 'engine') {
-      const n = new EngineSim(m.v);
-      n.omega = s.omega; n.theta = s.theta; n.pedal = s.pedal; n.ignition = s.ignition; n.starter = s.starter;
-      n.mode = s.mode; n.driveRpm = s.driveRpm; n.idleI = s.idleI; n.popAir = s.popAir; n.setMap(s.map);
-      this.ea.sim = n;
+      // another engine (by its key in engines()). It keeps the pedal, the load setting and the map; if the old one was running,
+      // the new one is cranked and started
+      const E = engines()[m.key]; if (!E) return;
+      const n = new EngineSim(E.params()), ea = this.ea;
+      n.pedal = s.pedal; n.ignition = s.ignition; n.starter = s.ignition && s.driveRpm < 0; n.mode = s.mode; n.driveRpm = s.driveRpm; n.popAir = s.popAir; n.setMap(s.map);
+      ea.sim = n; ea.acc = 0; ea.prev.fill(0); ea.cur.fill(0);
     }
   }
   /* Car readings come 10 to 30 times a second. Between two of them the speed is carried on along its last slope (only when it
@@ -911,7 +961,7 @@ class EngineHost {
       rpm: s.rpm(), tq: s.lastCycleTorque - fr, map: s.mapP(), thr: s.throttleOpen(), lim: s.limTimer > 0,
       ign: s.ignition, starter: s.starter, cpu: this.frames ? (this.busy / 1000) / (this.frames / this.fs) : 0, snap: null,
       adv: lerpTable(P.timingRpm, P.timingAdv, s.rpm()), heat: hot < 0 ? 0 : hot > 1 ? 1 : hot, over: s.mapOn ? 1 : 0, phase: s.mapOn && s.map.kind === 3 ? s.cnPhase : -1,
-      lifted: s.pedal < 0.05, pops: s.abEvents, popCount: s.abCount, exT: exT, car: !!this.car
+      lifted: s.pedal < 0.05, pops: s.abEvents, popCount: s.abCount, exT: exT, car: !!this.car, nc: s.nc
     };
     s.abEvents = [];
     this.busy = 0; this.frames = 0;
