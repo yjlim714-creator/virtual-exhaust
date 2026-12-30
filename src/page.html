@@ -237,6 +237,11 @@ body.car #startBtn, body.car .manual { opacity: .38; pointer-events: none; }
           <div><span>읽기/초</span><b id="cRate">0</b></div>
           <div><span>응답 ms</span><b id="cLag">0</b></div>
         </div>
+        <div class="trim">
+          <div class="row"><label for="carTop">회전수 늘리기</label><output id="carTopV"></output></div>
+          <input type="range" id="carTop" min="1500" max="7000" step="100" value="4000">
+          <div class="note" id="carTopNote"></div>
+        </div>
         <div id="carStat" class="note" role="status"></div>
         <div id="carNoBt" class="note" hidden>이 화면에서는 블루투스를 쓸 수 없습니다. 안드로이드 폰의 크롬에서 차량용 주소를 열어 주세요: <a href="https://yjlim714-creator.github.io/virtual-exhaust/" target="_blank" rel="noopener">yjlim714-creator.github.io/virtual-exhaust</a></div>
         <div id="carTools" hidden>
@@ -331,7 +336,7 @@ const MAP_UI = [
   ['팝콘 튜닝', '타다다닥. 촘촘하게 이어짐', '#ff9a3c'],
   ['대포 팝콘', '빵! 빠 빵! 크게 몇 발', '#ff5252']
 ];
-const state = { engine: 'coyote', per: {}, exhaust: 'borla', pop: 1, popTrim: 100, popVol: 100, vol: 70, cut: false, mode: 1, lump: 60, real: false, tab: 'set', win: { winEcu: {}, winSet: {} } };
+const state = { engine: 'coyote', per: {}, carTop: 4000, exhaust: 'borla', pop: 1, popTrim: 100, popVol: 100, vol: 70, cut: false, mode: 1, lump: 60, real: false, tab: 'set', win: { winEcu: {}, winSet: {} } };
 try { const s = JSON.parse(localStorage.getItem('coyote-v2') || 'null'); if (s) Object.assign(state, s); } catch (e) {}
 try { const d = window.claude && window.claude.hot && window.claude.hot.data; if (d && d.exhaust) Object.assign(state, d); } catch (e) {}
 try { const q = new URLSearchParams(location.search).get('engine'); if (q) { if (q !== state.engine) { delete state.exhaust; delete state.lump; } state.engine = q; } } catch (e) {}
@@ -343,6 +348,7 @@ if (!(state.pop >= 0 && state.pop <= 3)) state.pop = 1;
 if (!(state.lump >= 0 && state.lump <= 100)) state.lump = ENGINE_UI[state.engine].lump;
 if (!(state.popTrim >= 50 && state.popTrim <= 200)) state.popTrim = 100;
 if (!(state.popVol >= 25 && state.popVol <= 300)) state.popVol = 100;
+if (!(state.carTop >= 1500 && state.carTop <= 7000)) state.carTop = 4000;
 state.real = !!state.real; delete state.borlaOld;
 if (!state.win || !state.win.winEcu || !state.win.winSet) state.win = { winEcu: {}, winSet: {} };
 if (!['set', 'ecu', 'none'].includes(state.tab)) state.tab = 'set';
@@ -510,6 +516,22 @@ function carParse(lines) {                                      // answer to a r
   }
   return out;
 }
+/* The car's engine speed is not copied one to one: it is stretched so that the virtual engine reaches the top of its range when
+   the car reaches the speed chosen on the slider (4,000 rpm unless changed). Idle stays idle: the car's idle (about 700 rpm) is
+   put on the virtual engine's own idle, and everything between is in proportion. The top is just under the rev limit, so the
+   engine sings at full speed there and the limiter does not cut in. */
+const CAR_IDLE = 700;
+const carTopRpm = () => viz.P.revLimit - 80;
+function carMap(rpm) {
+  const idle = viz.P.idleRpm, top = carTopRpm();
+  if (rpm <= CAR_IDLE) return rpm * idle / CAR_IDLE;
+  return Math.min(top, idle + (rpm - CAR_IDLE) * (top - idle) / (state.carTop - CAR_IDLE));
+}
+function showCarTop() {
+  const n = x => Math.round(x).toLocaleString();
+  $('carTopV').textContent = '차 ' + n(state.carTop) + ' rpm → 최고';
+  $('carTopNote').textContent = '차가 ' + n(state.carTop) + ' rpm일 때 가상 엔진이 최고 회전(' + n(carTopRpm()) + ' rpm)에 닿습니다. 차의 공회전은 가상 엔진의 공회전에 맞추고 그 사이는 비례로 늘립니다.';
+}
 function carPedal(raw) {                                        // 0..255 → 0..1 between the released value and the largest value seen
   const pc = raw * 100 / 255;
   if (!CAR.cal) { CAR.cal = true; CAR.min = pc < 40 ? pc : 15; CAR.max = CAR.min + 55; CAR.lowRun = 0; CAR.lowMax = 0; }
@@ -584,7 +606,7 @@ async function carLoop(gen) {
       const r = await carCmd('01' + (CAR.multi ? '0C' + CAR.pid : ped ? CAR.pid : '0C') + (CAR.one ? '1' : ''), 700);
       if (!live()) break;
       const m = carParse(r), now = performance.now(), msg = { t: 'car' };
-      if (m.has('0C')) { CAR.rpm = m.get('0C') / 4; msg.rpm = CAR.rpm; cnt++; n5++; lagSum += now - tA; lag5 += now - tA; if (CAR.rpm < lo) lo = CAR.rpm; if (CAR.rpm > hi) hi = CAR.rpm; }
+      if (m.has('0C')) { CAR.rpm = m.get('0C') / 4; msg.rpm = carMap(CAR.rpm); msg.top = carTopRpm(); cnt++; n5++; lagSum += now - tA; lag5 += now - tA; if (CAR.rpm < lo) lo = CAR.rpm; if (CAR.rpm > hi) hi = CAR.rpm; }
       if (CAR.pid && m.has(CAR.pid)) { CAR.raw = m.get(CAR.pid); CAR.ped = carPedal(CAR.raw); msg.pedal = CAR.ped; }
       if (msg.rpm !== undefined || msg.pedal !== undefined) {
         post(msg);
@@ -605,7 +627,7 @@ async function carLoop(gen) {
     const now = performance.now();
     if (now - t1 >= 1000) { CAR.rate = cnt * 1000 / (now - t1); CAR.lag = cnt ? lagSum / cnt : 0; cnt = 0; lagSum = 0; t1 = now; carShow(); }
     if (now - t5 >= 5000) {
-      carLog('읽기 초당 ' + (n5 * 1000 / (now - t5)).toFixed(1) + '회 · 응답 ' + (n5 ? Math.round(lag5 / n5) : 0) + 'ms · rpm ' + (n5 ? Math.round(lo) + '~' + Math.round(hi) : '—') +
+      carLog('읽기 초당 ' + (n5 * 1000 / (now - t5)).toFixed(1) + '회 · 응답 ' + (n5 ? Math.round(lag5 / n5) : 0) + 'ms · 차 rpm ' + (n5 ? Math.round(lo) + '~' + Math.round(hi) + ' → 가상 ' + Math.round(carMap(lo)) + '~' + Math.round(carMap(hi)) : '—') +
         (CAR.pid ? ' · 페달 값 ' + (CAR.raw * 100 / 255).toFixed(1) + ' (뗀 값 ' + CAR.min.toFixed(1) + ', 최대 ' + CAR.max.toFixed(1) + ') → ' + Math.round(CAR.ped * 100) + '%' : '') +
         ' · 실패 ' + errs + ' · 계산 부하 ' + Math.round(tele.cpu * 100) + '%' + (CAR.still ? ' · 3D 멈춤' : ' · 화면 ' + Math.round(fpsShown) + '장/초'));
       t5 = now; n5 = 0; lag5 = 0; lo = 1e9; hi = 0; errs = 0;
@@ -734,6 +756,8 @@ function showPopVol() {
 }
 $('popVol').value = state.popVol;
 $('popVol').oninput = () => { state.popVol = +$('popVol').value; postLevel(); showPopVol(); save(); };
+$('carTop').value = state.carTop;
+$('carTop').oninput = () => { state.carTop = +$('carTop').value; showCarTop(); save(); };
 $('popTrim').value = state.popTrim;
 $('popTrim').oninput = () => { state.popTrim = +$('popTrim').value; $('popTrimV').textContent = state.popTrim + '%'; post({ t: 'popAir', v: state.popTrim / 100 }); save(); };
 $('popTrimV').textContent = state.popTrim + '%';
@@ -784,7 +808,7 @@ function showEngine() {
   $('engName').textContent = U.title;
   $('rpmRed').style.width = Math.max(0, (1 - viz.P.revLimit / E.rpmMax) * 100) + '%';
   $('lump').value = state.lump; $('lumpV').textContent = state.lump + '%'; $('lumpNote').textContent = U.lumpNote;
-  listExhausts();
+  listExhausts(); showCarTop();
   for (const c of $('pickList').children) c.setAttribute('aria-checked', c.dataset.k === state.engine);
 }
 /* Another engine: the sounding engine, the 3D model and the exhaust choices all change; what was chosen for the old engine is kept for next time. */
