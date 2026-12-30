@@ -2,10 +2,10 @@
 // Reports the exhaust peak at full throttle, the pop peak after the lift, their ratio, and how often the soft limit is touched.
 const path = require('path');
 const C = require('../load.js'), W = require('../wav.js');
-const fs = 44100, PRE = C.exhaustPresets(), ex = process.env.EX || 'borla', pr = PRE[ex], map = +(process.env.MAP || 1), vol = +(process.env.VOL || 70);
+const fs = 44100, EK = process.env.ENGKEY || 'coyote', PRE = C.exhaustPresets(EK), ex = process.env.EX || C.engines()[EK].exhaust, pr = PRE[ex], map = +(process.env.MAP || 1), vol = +(process.env.VOL || 70);
 const FILES = { smooth: ['smooth_39.wav', 0.001], open1: ['minimal_muffling_01.wav', 0.01], open2: ['minimal_muffling_02.wav', 0.01] };
 const { ir } = W.readIR(path.join(__dirname, '..', 'ir', FILES[pr.ir][0]), FILES[pr.ir][1]);
-const host = new C.EngineHost(fs, {}, {});
+const host = new C.EngineHost(fs, { key: EK }, {});
 host.message({ t: 'exhaust', xmix: pr.xmix, synth: pr.synth }); host.message({ t: 'pop', v: map }); host.message({ t: 'mode', v: 1 }); host.message({ t: 'start' });
 const T = [[0, 0], [4, 1], [6.5, 0], [11, 0]], N = Math.round(fs * 11), L = new Float32Array(N), R = new Float32Array(N), P = new Float32Array(N);
 let seg = 0;
@@ -14,7 +14,7 @@ for (let i = 0; i < N; i += 128) {
   const m = Math.min(128, N - i); host.render(L.subarray(i, i + m), R.subarray(i, i + m), m, P.subarray(i, i + m));
 }
 let marked = 0; for (let i = 0; i < N; i++) if (P[i] > 0.5) marked++;
-console.log(ex, 'map', map, 'volume', vol + '%', '| pockets lit', host.ea.sim.abCount, '| marker above half for', (marked / fs).toFixed(2), 's');
+console.log(EK, ex, 'map', map, 'volume', vol + '%', '| pockets lit', host.ea.sim.abCount, '| marker above half for', (marked / fs).toFixed(2), 's');
 const cL = W.convolveFFT(L, ir), cR = W.convolveFFT(R, ir);
 const volGain = Math.pow(vol / 100, 2) * 1.4, level = pr.level * volGain, on = map > 0;
 function run(pv, withMarker) {
@@ -30,7 +30,7 @@ function run(pv, withMarker) {
 const ref = run(1, true), plain = run(1, false);
 let same = true; for (let i = 0; i < N; i++) if (ref.oL[i] !== plain.oL[i]) { same = false; break; }
 console.log('at 100% the output is', same ? 'identical' : 'DIFFERENT', 'to the output stage without a marker');
-for (const pv of [0.25, 0.5, 1, 1.5, 2, 3]) {
+for (const pv of (process.env.PVS || '0.25,0.5,1,1.5,2,3').split(',').map(Number)) {
   const r = run(pv, true);
   console.log(`pop volume ${String(Math.round(pv * 100)).padStart(3)}%: exhaust peak ${r.full.toFixed(3)} (rms ${r.fullRms.toFixed(3)}), idle peak ${r.idle.toFixed(3)}, pop peak ${r.pop.toFixed(3)}, pop/exhaust ${(r.pop / r.full).toFixed(2)} (${(r.pop / r.full / (ref.pop / ref.full)).toFixed(2)}x of 100%), lift rms ${r.liftRms.toFixed(3)}, samples over 0.8: ${r.over}, exhaust factor ${r.base.toFixed(2)}`);
 }
