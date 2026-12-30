@@ -902,7 +902,8 @@ class EngineHost {
   message(m) {
     const s = this.ea.sim;
     if (m.t === 'car') {
-      // readings from a real car (OBD): engine speed in rpm and pedal 0..1, each whenever it arrives; off: back to the page's controls
+      // readings from a real car (OBD): engine speed in rpm (already stretched by the page to this engine's range) and pedal 0..1,
+      // each whenever it arrives; top: the speed never to go past (just under the rev limit); off: back to the page's controls
       if (m.off) { if (this.car) { this.car = null; s.driveRpm = -1; s.ignition = false; s.starter = false; s.pedal = 0; } return; }
       let c = this.car;
       if (!c) c = this.car = { rpm: m.rpm || 0, out: m.rpm || 0, slope: 0, gap: 0.1, t: this.clock, pedal: m.pedal || 0, pout: m.pedal || 0 };
@@ -912,6 +913,7 @@ class EngineHost {
         c.rpm = m.rpm; c.t = this.clock;
       }
       if (m.pedal !== undefined) c.pedal = m.pedal;
+      if (m.top !== undefined) c.top = m.top;
       return;
     }
     if (m.t === 'pedal') s.pedal = m.v;
@@ -939,7 +941,7 @@ class EngineHost {
     const c = this.car, s = this.ea.sim, el = (this.clock - c.t) / this.fs, k = 1 - Math.exp(-m / this.fs / 0.03);
     const a = Math.abs(c.slope), w = a < 250 ? 0 : a > 900 ? 1 : (a - 250) / 650;
     let target = el > 1.5 ? c.rpm : c.rpm + c.slope * w * 0.8 * Math.min(el, c.gap * 1.2, 0.2);
-    if (target < 0) target = 0;
+    if (target < 0) target = 0; else if (c.top && target > c.top) target = c.top;
     c.out += (target - c.out) * k; c.pout += (c.pedal - c.pout) * k;
     if (target === 0 && c.out < 20) c.out = 0;
     s.driveRpm = c.out; s.pedal = c.pout; s.ignition = c.out > 250; s.starter = false;
