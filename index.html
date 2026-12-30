@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>코요테 5.0 V8 가상 엔진</title>
-<meta name="claude:search" content="엔진을 화면 전체의 3D 공간에 띄워 놓고 돌려 보는 가상 엔진입니다. 위쪽 엔진 이름을 누르면 엔진 선택 창이 열려 포드 코요테 5.0 V8과 람보르기니 6.5 V12 가운데 고를 수 있습니다. 공간 안에 떠 있는 설정 창에서 시동, 내부 보기(엔진 바깥쪽 반이 사라져 피스톤·밸브·폭발·배기 흐름이 보임), 움직임 속도(슬로모션 또는 실제 속도), 스로틀 밸브, 배기(순정, 볼라 어택, 코르사 익스트림), 고동감을 조절하고, ECU 모양 창에서 감속 맵 4단계(순정, 팝 엔 뱅, 팝콘 튜닝, 대포 팝콘)를 고릅니다. 팝콘 소리는 맵대로 점화를 끊거나 늦췄을 때 배기관 안에서 혼합기가 타며 생기는 압력을 계산해서 냅니다. 차량 연결: 블루투스 OBD 동글(ELM327)로 실제 차의 회전수와 페달 값을 읽어 그대로 소리를 내며, 안드로이드 크롬에서 일반 웹 주소로 열었을 때만 동작합니다. 엔진 시뮬레이터, 배기음 시뮬레이터입니다.">
+<meta name="claude:search" content="엔진을 화면 전체의 3D 공간에 띄워 놓고 돌려 보는 가상 엔진입니다. 위쪽 엔진 이름을 누르면 엔진 선택 창이 열려 포드 코요테 5.0 V8과 람보르기니 6.5 V12 가운데 고를 수 있습니다. 터널 울림 스위치를 켜면 터널 모양에서 계산한 벽·천장 반사가 소리에 더해지고 울림 양을 조절할 수 있습니다. 공간 안에 떠 있는 설정 창에서 시동, 내부 보기(엔진 바깥쪽 반이 사라져 피스톤·밸브·폭발·배기 흐름이 보임), 움직임 속도(슬로모션 또는 실제 속도), 스로틀 밸브, 배기(순정, 볼라 어택, 코르사 익스트림), 고동감을 조절하고, ECU 모양 창에서 감속 맵 4단계(순정, 팝 엔 뱅, 팝콘 튜닝, 대포 팝콘)를 고릅니다. 팝콘 소리는 맵대로 점화를 끊거나 늦췄을 때 배기관 안에서 혼합기가 타며 생기는 압력을 계산해서 냅니다. 차량 연결: 블루투스 OBD 동글(ELM327)로 실제 차의 회전수와 페달 값을 읽어 그대로 소리를 내며, 안드로이드 크롬에서 일반 웹 주소로 열었을 때만 동작합니다. 엔진 시뮬레이터, 배기음 시뮬레이터입니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
@@ -281,6 +281,14 @@ body.car #startBtn, body.car .manual { opacity: .38; pointer-events: none; }
         <div class="row"><h2><label for="lump">고동감</label></h2><output id="lumpV">60%</output></div>
         <input type="range" id="lump" min="0" max="100" step="5" value="60">
         <div class="note" id="lumpNote"></div>
+      </div>
+      <div class="group">
+        <button id="tunBtn" class="ghost" aria-pressed="false"><span class="dot"></span><span>터널 울림<small>터널 안을 달리는 것처럼 소리가 벽에 울립니다</small></span></button>
+        <div class="trim" id="tunBox" hidden>
+          <div class="row"><label for="tunAmt">울림 양</label><output id="tunAmtV">50%</output></div>
+          <input type="range" id="tunAmt" min="10" max="100" step="5" value="50">
+          <div class="note">녹음이 아니라 터널 모양(폭 9.5 m, 높이 6 m)에서 벽·천장 반사를 계산한 울림입니다. 올릴수록 울림이 커지고 직접 들리는 소리는 그만큼 줄어, 전체 크기는 비슷하게 유지됩니다.</div>
+        </div>
       </div>
       <div class="group manual">
         <h2>부하</h2>
@@ -1343,6 +1351,78 @@ class LevelHost {
 }
 function lev_raw(l) { return l.peak; }
 
+/* ---------- tunnel (addition) ----------
+   The echo of a road tunnel, worked out from its shape instead of taken from a recording. The tunnel is a long straight tube
+   with a rectangular cross-section (w wide, h high). The tailpipes are at (sx, sy) in that cross-section and the sound is picked
+   up at two points to the left and right of the driver, dz further along. Every reflection off the walls, the roof and the road
+   is a mirror image of the tailpipes; each one arrives after its distance / speed of sound, weaker by 1 / distance, and loses
+   more of its highs the further it travelled (rt: seconds for each band to fade by 60 dB; tone: how much of each band the
+   walls give back at all). late lifts the far reflections above what an endless, perfectly straight tube would return (0: none;
+   0.5: the echo fades evenly, as it does when bends, portals and other traffic send sound back). The first few arrive exactly where
+   the geometry puts them; later ones are moved about at random (a real tunnel is arched and rough, a perfect box would ring at
+   one pitch) and get a random sign, which leaves a dense, smooth tail. The direct sound and the bare road reflection are left
+   out: the dry signal already is that. Returns [left, right], each scaled so that below 1 kHz it is on average as loud as the dry signal. */
+function tunnelResponse(fs, o) {
+  o = Object.assign({ w: 9.5, h: 6.0, sx: 6.3, sy: 0.35, lx: [5.6, 7.0], ly: 1.15, dz: 2.5, len: 2.2, late: 0.5,
+    rt: [2.4, 2.2, 1.8, 1.2, 0.7], tone: [1, 1, 0.85, 0.6, 0.35], cuts: [250, 1000, 3000, 7000], lowCut: 60, seed: 20261230 }, o);
+  const C = 343, n = Math.round(o.len * fs), rmax = o.len * C, nb = o.rt.length, out = [];
+  const d0 = Math.sqrt(o.dz * o.dz + (o.lx[0] - o.sx) * (o.lx[0] - o.sx) + (o.ly - o.sy) * (o.ly - o.sy));
+  const kb = o.rt.map(rt => 6.908 / (C * rt));              // amplitude loss per metre in each band
+  const fall = 1 - o.late;
+  for (let ch = 0; ch < 2; ch++) {
+    const rnd = mulberry(o.seed + 7919 * ch), bands = []; for (let b = 0; b < nb; b++) bands.push(new Float32Array(n));
+    const gauss = () => { let u = 0; for (let k = 0; k < 6; k++) u += rnd(); return (u - 3) * 1.4142; };
+    const mMax = Math.ceil(rmax / (2 * o.w)) + 1, nMax = Math.ceil(rmax / (2 * o.h)) + 1, lx = o.lx[ch];
+    for (let m = -mMax; m <= mMax; m++) for (let px = 0; px < 2; px++) {
+      const x = 2 * m * o.w + (px ? -o.sx : o.sx), ox = px ? Math.abs(2 * m - 1) : Math.abs(2 * m), dx = x - lx;
+      if (Math.abs(dx) > rmax) continue;
+      for (let q = -nMax; q <= nMax; q++) for (let py = 0; py < 2; py++) {
+        const y = 2 * q * o.h + (py ? -o.sy : o.sy), oy = py ? Math.abs(2 * q - 1) : Math.abs(2 * q), order = ox + oy;
+        if (order === 0 || (ox === 0 && py === 1 && q === 0)) continue;   // the direct sound; the road reflection alone
+        const dy = y - o.ly;
+        let r = Math.sqrt(dx * dx + dy * dy + o.dz * o.dz);
+        if (order > 1) r += gauss() * Math.min(4, 0.5 * (order - 1));
+        if (r > rmax || r < d0) continue;
+        const i = Math.round(r / C * fs); if (i >= n) continue;
+        const sign = order > 2 && rnd() < 0.5 ? -1 : 1, a = sign * Math.pow(d0 / r, fall), dr = r - d0;
+        for (let b = 0; b < nb; b++) bands[b][i] += a * o.tone[b] * Math.exp(-kb[b] * dr);
+      }
+    }
+    // each band keeps only its own part of the spectrum, then they are added up
+    const y = new Float32Array(n);
+    for (let b = 0; b < nb; b++) {
+      const lo = b > 0 ? new Butter4(o.cuts[b - 1], fs) : null, hi = b < nb - 1 ? new Butter4(o.cuts[b], fs) : null, x = bands[b];
+      for (let i = 0; i < n; i++) { const v = x[i]; y[i] += (hi ? hi.f(v) : v) - (lo ? lo.f(v) : 0); }
+    }
+    // no rumble below the engine's lowest notes, and a soft end instead of a cut
+    const k = Math.exp(-2 * Math.PI * o.lowCut / fs), fade = Math.round(0.15 * fs);
+    for (let pass = 0; pass < 2; pass++) { let lp = 0; for (let i = 0; i < n; i++) { lp = k * lp + (1 - k) * y[i]; y[i] -= lp; } }
+    for (let i = 0; i < fade; i++) y[n - 1 - i] *= i / fade;
+    out.push(y);
+  }
+  // loudness: the part below 1 kHz, where the engine's notes are, carries as much as the dry signal does there
+  for (let ch = 0; ch < 2; ch++) {
+    const lp = new Butter4(1000, fs), y = out[ch]; let e = 0;
+    for (let i = 0; i < y.length; i++) { const v = lp.f(y[i]); e += v * v; }
+    const g = Math.sqrt((1000 / (fs / 2)) / e);
+    for (let i = 0; i < y.length; i++) y[i] *= g;
+  }
+  return out;
+}
+/* How the page mixes the tunnel in. amount 0..1 → the echo's level against the dry sound (wet), with both turned down together
+   (dry) so the total stays about as loud as without the tunnel. */
+function tunnelMix(amount) {
+  const w = 1.25 * Math.pow(Math.max(0, Math.min(1, amount)), 1.2), d = 1 / Math.sqrt(1 + w * w);
+  return { dry: d, wet: w * d };
+}
+/* The same soft limit as the output stage (straight up to 0.8, then bending towards 1), as a table for sums as large as ±2:
+   the dry sound and the echo are added after the output stage, and their sum must not run into the hard end of the scale. */
+function softLimitCurve(points) {
+  const c = new Float32Array(points);
+  for (let i = 0; i < points; i++) { const a = 4 * i / (points - 1) - 2, m = a < 0 ? -a : a; c[i] = m <= 0.8 ? a : (a < 0 ? -1 : 1) * (0.8 + 0.2 * Math.tanh((m - 0.8) / 0.2)); }
+  return c;
+}
+
 /* Holds the engine at fixed speeds with the pedal down and measures torque (used for the dyno chart). */
 function dynoPoint(params, rpm) {
   const e = new EngineSim(params);
@@ -1380,7 +1460,7 @@ const MAP_UI = [
   ['팝콘 튜닝', '타다다닥. 촘촘하게 이어짐', '#ff9a3c'],
   ['대포 팝콘', '빵! 빠 빵! 크게 몇 발', '#ff5252']
 ];
-const state = { engine: 'coyote', per: {}, carTop: 4000, exhaust: 'borla', pop: 1, popTrim: 100, popVol: 100, vol: 70, cut: false, mode: 1, lump: 60, real: false, tab: 'set', win: { winEcu: {}, winSet: {} } };
+const state = { engine: 'coyote', per: {}, carTop: 4000, tunnel: true, tunAmt: 50, exhaust: 'borla', pop: 1, popTrim: 100, popVol: 100, vol: 70, cut: false, mode: 1, lump: 60, real: false, tab: 'set', win: { winEcu: {}, winSet: {} } };
 try { const s = JSON.parse(localStorage.getItem('coyote-v2') || 'null'); if (s) Object.assign(state, s); } catch (e) {}
 try { const d = window.claude && window.claude.hot && window.claude.hot.data; if (d && d.exhaust) Object.assign(state, d); } catch (e) {}
 try { const q = new URLSearchParams(location.search).get('engine'); if (q) { if (q !== state.engine) { delete state.exhaust; delete state.lump; } state.engine = q; } } catch (e) {}
@@ -1393,6 +1473,8 @@ if (!(state.lump >= 0 && state.lump <= 100)) state.lump = ENGINE_UI[state.engine
 if (!(state.popTrim >= 50 && state.popTrim <= 200)) state.popTrim = 100;
 if (!(state.popVol >= 25 && state.popVol <= 300)) state.popVol = 100;
 if (!(state.carTop >= 1500 && state.carTop <= 7000)) state.carTop = 4000;
+if (!(state.tunAmt >= 10 && state.tunAmt <= 100)) state.tunAmt = 50;
+state.tunnel = !!state.tunnel;
 state.real = !!state.real; delete state.borlaOld;
 if (!state.win || !state.win.winEcu || !state.win.winSet) state.win = { winEcu: {}, winSet: {} };
 if (!['set', 'ecu', 'none'].includes(state.tab)) state.tab = 'set';
@@ -1400,7 +1482,7 @@ function save() { try { localStorage.setItem('coyote-v2', JSON.stringify(state))
 try { window.claude && window.claude.hot && window.claude.hot.snapshot(() => state); } catch (e) {}
 
 /* ---------- audio ---------- */
-let ctx = null, engNode = null, lvlNode = null, convs = [], master = null, analyser = null, host = null, lvlHost = null, useWorklet = false, running = false;
+let ctx = null, engNode = null, lvlNode = null, convs = [], master = null, direct = null, tun = null, analyser = null, host = null, lvlHost = null, useWorklet = false, running = false;
 let tele = { rpm: 0, tq: 0, map: 101325, thr: 0.006, cpu: 0, ign: false, lim: false, starter: false, adv: 18, heat: 0, over: 0, lifted: true, popCount: 0, exT: 300 }, lvlTele = { gain: 1, dyn: 1, peak: 0, over: 0 };
 let snap = null;
 const popEvents = [];
@@ -1481,9 +1563,44 @@ async function initAudio() {
   merge.connect(lvlNode);
   master = ctx.createGain(); master.gain.value = 1;
   analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
-  lvlNode.connect(master); master.connect(analyser); analyser.connect(ctx.destination);
+  // straight path (tunnel off): through a gain of exactly 1, so nothing about the sound changes
+  direct = ctx.createGain(); direct.gain.value = 1;
+  lvlNode.connect(direct); direct.connect(master); master.connect(analyser); analyser.connect(ctx.destination);
   applyExhaust(); post({ t: 'pop', v: state.pop }); post({ t: 'mode', v: state.mode }); post({ t: 'lump', v: lumpRatio() }); post({ t: 'popAir', v: state.popTrim / 100 });
+  if (state.tunnel) setTimeout(applyTunnel, 0);               // working out the echo takes a moment: after the engine has been told to start
 }
+/* ---------- tunnel ----------
+   After the output stage the sound splits: the dry sound, and the same sound through the computed tunnel echo (a second
+   convolution). Both are added and pass the same soft limit the output stage has, so the sum cannot run into the end of the
+   scale. With the tunnel off the sound takes the straight path and none of this is in its way; the echo is only fed while on. */
+function tunnelNodes() {
+  if (tun) return tun;
+  const t0 = performance.now(), ir = tunnelResponse(ctx.sampleRate), m = tunnelMix(state.tunAmt / 100);
+  const buf = ctx.createBuffer(2, ir[0].length, ctx.sampleRate); buf.getChannelData(0).set(ir[0]); buf.getChannelData(1).set(ir[1]);
+  const conv = ctx.createConvolver(); conv.normalize = false; conv.buffer = buf;
+  const dry = ctx.createGain(), wet = ctx.createGain(), sum = ctx.createGain(), shape = ctx.createWaveShaper(), out = ctx.createGain();
+  dry.gain.value = m.dry; wet.gain.value = m.wet; sum.gain.value = 0.5; out.gain.value = 0;
+  shape.curve = softLimitCurve(8193);                         // the table covers sums up to ±2, hence the 0.5 in front of it
+  dry.connect(sum); conv.connect(wet); wet.connect(sum); sum.connect(shape); shape.connect(out); out.connect(master);
+  return (tun = { conv, dry, wet, out, fed: false, timer: 0, ms: performance.now() - t0 });
+}
+function applyTunnel() {
+  if (!ctx) return;
+  const t = ctx.currentTime, tc = 0.03;
+  if (state.tunnel) {
+    const T = tunnelNodes(), m = tunnelMix(state.tunAmt / 100);
+    clearTimeout(T.timer);
+    if (!T.fed) { lvlNode.connect(T.dry); lvlNode.connect(T.conv); T.fed = true; }
+    T.dry.gain.setTargetAtTime(m.dry, t, tc); T.wet.gain.setTargetAtTime(m.wet, t, tc);
+    T.out.gain.setTargetAtTime(1, t, tc); direct.gain.setTargetAtTime(0, t, tc);
+  } else if (tun) {
+    const T = tun;
+    T.out.gain.setTargetAtTime(0, t, tc); direct.gain.setTargetAtTime(1, t, tc);
+    clearTimeout(T.timer);
+    T.timer = setTimeout(() => { if (!state.tunnel && T.fed) { lvlNode.disconnect(T.dry); lvlNode.disconnect(T.conv); T.fed = false; direct.gain.setValueAtTime(1, ctx.currentTime); } }, 500);
+  }
+}
+function showTunnel() { $('tunBtn').setAttribute('aria-pressed', state.tunnel); $('tunBox').hidden = !state.tunnel; $('tunAmtV').textContent = state.tunAmt + '%'; }
 let quiet = true;                                             // starter turning the engine, or ignition off: output turned down
 function onTele(t) {
   tele = t; if (t.snap) snap = t.snap; if (t.pops && t.pops.length) for (const p of t.pops) popEvents.push(p);
@@ -1800,6 +1917,9 @@ function showPopVol() {
 }
 $('popVol').value = state.popVol;
 $('popVol').oninput = () => { state.popVol = +$('popVol').value; postLevel(); showPopVol(); save(); };
+$('tunAmt').value = state.tunAmt; showTunnel();
+$('tunBtn').onclick = () => { state.tunnel = !state.tunnel; showTunnel(); applyTunnel(); save(); };
+$('tunAmt').oninput = () => { state.tunAmt = +$('tunAmt').value; showTunnel(); applyTunnel(); save(); };
 $('carTop').value = state.carTop;
 $('carTop').oninput = () => { state.carTop = +$('carTop').value; showCarTop(); save(); };
 $('popTrim').value = state.popTrim;
