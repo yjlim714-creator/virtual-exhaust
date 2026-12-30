@@ -26,7 +26,7 @@ body[data-stage="13"]{--ink:#fff;--f:"Black Han Sans","Apple SD Gothic Neo",sans
 body[data-stage="14"]{--ink:#e8fbff;--f:"Black Han Sans","Apple SD Gothic Neo",sans-serif;--k:.92;--sh:0 0 4px #1b2a66,0 2px 3px #1b2a66,0 0 12px #2bc4d8;--bar:#5fe6e8}
 body[data-stage="15"]{--ink:#fff3d8;--f:"Black Han Sans","Apple SD Gothic Neo",sans-serif;--k:.95;--sh:3px 3px 0 #2a0f2e,0 0 3px #2a0f2e;--bar:#ff7a3a}
 #boost{position:absolute;left:2px;bottom:calc(100% + 2px);transform-origin:left center;opacity:.8}#boost b{display:none;font-weight:400;font-size:calc(30px*var(--k));color:var(--bar)}#boost span{display:block;width:64px;height:6px;border:1.5px solid var(--ink)}#boost i{display:block;height:100%;background:var(--bar);transform-origin:left;transform:scaleX(0)}
-#boost.on{opacity:1;animation:bo .5s cubic-bezier(.2,1.6,.4,1)}#boost.on b{display:block}#boost.on span{display:none}@keyframes bo{0%{transform:scale(2.2)}100%{transform:none}}
+#boost.lit{opacity:1}#boost.lit b{display:block}#boost.pop b{transform-origin:left center;animation:bo .5s cubic-bezier(.2,1.6,.4,1)}#boost.on span{display:none}@keyframes bo{0%{transform:scale(2.2)}100%{transform:none}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--paper);user-select:none;-webkit-user-select:none;touch-action:none}
 body{color:var(--ink);font-family:var(--f);text-shadow:var(--sh);line-height:1.1}
@@ -80,7 +80,7 @@ h1{font-weight:400;font-size:clamp(70px,21vw,132px);line-height:.9;margin:0;tran
   <div id="banner" role="status"></div>
   <div id="loss"></div>
   <div id="hint"></div>
-  <div id="sp"><div id="bk">브레이크</div><span id="kmh">0</span> km/h<div id="boost"><b>부스트 ×1.3</b><span><i id="cl"></i></span></div></div>
+  <div id="sp"><div id="bk">브레이크</div><span id="kmh">0</span> km/h<div id="boost"><b id="mul"></b><span><i id="cl"></i></span></div></div>
   <div id="ev"><span id="nx"></span><div id="track"></div></div>
 </div>
 <section class="card" id="title">
