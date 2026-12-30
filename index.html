@@ -185,6 +185,11 @@ body.car #startBtn, body.car .manual { opacity: .38; pointer-events: none; }
       <div id="maps" role="radiogroup" aria-label="팝콘 맵"></div>
       <div id="mapInfo"></div>
       <div class="trim">
+        <div class="row"><label for="popVol">팝콘 음량</label><output id="popVolV">100%</output></div>
+        <input type="range" id="popVol" min="25" max="300" step="5" value="100">
+        <div class="note" id="popVolNote"></div>
+      </div>
+      <div class="trim">
         <div class="row"><label for="popTrim">팝콘 세기</label><output id="popTrimV">100%</output></div>
         <input type="range" id="popTrim" min="50" max="200" step="5" value="100">
         <div class="note">감속 때 엔진으로 흘려보내는 공기·연료 양입니다.</div>
@@ -529,7 +534,7 @@ class EngineSim {
     this.limTimer = 0; this.idleI = 0.006; this.mode = 0; this.driveRpm = -1;
     this.gearInertia = 1.0; this.speedLoad = 7e-4; this.brakeTorque = 0;
     this.map = null; this.mapOn = false; this.liftT = 99; this.popAir = 1; this.cnPhase = 0; this.cnT = 0; this.abArm = 0;
-    this.abEvents = []; this.abCount = 0; this.abHeat = 0;
+    this.abEvents = []; this.abCount = 0; this.abHeat = 0; this.popMark = 0;
     this.torque = 0; this.torqueAvg = 0; this.out = new Float64Array(2);
     this.cycleTorque = 0; this.cycleSteps = 0; this.lastCycleTorque = 0;
     this.cycleAir = 0; this.lastCycleAir = 0;
@@ -730,7 +735,7 @@ class EngineSim {
       this.abTauV[j] = P.abTau * Math.sqrt(Math.max(0.02, lv * this.abLen[j] / P.abLref));
       const pipe = j >= this.nc, size = live / (pipe ? 0.08 : 0.012);
       if (size > 0.15) {
-        this.abCount++;
+        this.abCount++; this.popMark = 1;
         if (this.abEvents.length < 64) this.abEvents.push({ b: pipe ? j - this.nc : this.bank[j], a: size > 1.5 ? 1.5 : size, k: pipe ? 3 : 0, c: pipe ? -1 : j });
       }
     }
@@ -834,7 +839,7 @@ class EngineSim {
         const adv = this.advC[c] > -9 ? this.advC[c] : tadv;
         let a = (this.fire[c] - adv) % FOURPI;
         if (a < 0) a += FOURPI;
-        if ((a >= th0 && a < th1) || (a + FOURPI >= th0 && a + FOURPI < th1)) this.ignite(c);
+        if ((a >= th0 && a < th1) || (a + FOURPI >= th0 && a + FOURPI < th1)) { this.ignite(c); if (this.advC[c] > -9) this.popMark = 1; }   // a late spark of the overrun map counts as a pop for the pop volume
       }
     }
     this.limTimer -= dt;
@@ -1083,13 +1088,22 @@ class EngineAudio {
     this.pre = new SynthPre(fs, this.sim.nb, synthParams);
     this.xmix = 0;
     this.acc = 0; this.prev = new Float64Array(2); this.cur = new Float64Array(2);
+    this.pop = 0; this.popHold = 0; this.popHoldN = Math.round(0.035 * fs); this.popK = Math.exp(-1 / (0.06 * fs));
   }
-  /* L, Rr: signal per bank, before the impulse response */
-  render(L, Rr, n) {
+  /* Pop marker (addition): 1 from the moment a pocket lights in the exhaust, held for 35 ms, then falling away over about 60 ms,
+     which covers the time the pipe response rings. It is not heard; the output stage uses it to turn pops up or down. */
+  mark() {
+    if (this.sim.popMark) { this.sim.popMark = 0; this.pop = 1; this.popHold = this.popHoldN; }
+    else if (this.popHold > 0) this.popHold--;
+    else if (this.pop > 0) { this.pop *= this.popK; if (this.pop < 1e-4) this.pop = 0; }
+    return this.pop;
+  }
+  /* L, Rr: signal per bank, before the impulse response; Pc (optional): the pop marker */
+  render(L, Rr, n, Pc) {
     const sim = this.sim, inc = sim.P.simHz / this.fs, pv = this.prev, cu = this.cur, m = this.xmix;
     if (sim.omega === 0 && !sim.starter && sim.driveRpm <= 0) {
       // engine at rest: nothing moves, let the filters ring out
-      for (let i = 0; i < n; i++) { L[i] = this.pre.f(0, 0); Rr[i] = this.pre.f(1, 0); }
+      for (let i = 0; i < n; i++) { L[i] = this.pre.f(0, 0); Rr[i] = this.pre.f(1, 0); const c = this.mark(); if (Pc) Pc[i] = c; }
       pv[0] = pv[1] = cu[0] = cu[1] = 0;
       return;
     }
@@ -1102,6 +1116,7 @@ class EngineAudio {
       const f = this.acc, a = pv[0] * (1 - f) + cu[0] * f, b = pv[1] * (1 - f) + cu[1] * f;
       L[i] = this.pre.f(0, a + m * (b - a));
       Rr[i] = this.pre.f(1, b + m * (a - b));
+      const c = this.mark(); if (Pc) Pc[i] = c;
     }
   }
 }
@@ -1155,10 +1170,10 @@ class EngineHost {
     if (target === 0 && c.out < 20) c.out = 0;
     s.driveRpm = c.out; s.pedal = c.pout; s.ignition = c.out > 250; s.starter = false;
   }
-  render(L, Rr, n) {
+  render(L, Rr, n, Pc) {
     const t0 = Date.now();
-    if (!this.car) { this.ea.render(L, Rr, n); this.clock += n; }
-    else for (let i = 0; i < n; i += 128) { const m = Math.min(128, n - i); this.follow(m); this.ea.render(L.subarray(i, i + m), Rr.subarray(i, i + m), m); this.clock += m; }
+    if (!this.car) { this.ea.render(L, Rr, n, Pc); this.clock += n; }
+    else for (let i = 0; i < n; i += 128) { const m = Math.min(128, n - i); this.follow(m); this.ea.render(L.subarray(i, i + m), Rr.subarray(i, i + m), m, Pc ? Pc.subarray(i, i + m) : undefined); this.clock += m; }
     this.busy += Date.now() - t0; this.frames += n;
   }
   telemetry() {
@@ -1188,6 +1203,7 @@ class LevelHost {
     this.fs = fs || 44100;
     this.lev = new Leveler(); this.lev.maxGain = 10; this.keep = 0.3; this.ref = 2.0e7; this.width = 0.3; this.env = 0; this.dyn = 1; this.dynMax = 1;
     this.on = true; this.gain = 1; this.k = 0; this.outPeak = 0; this.relK = 0.0001; this.level = 1; this.over = 0; this.duck = 1; this.duckT = 1;
+    this.popVol = 1; this.base = 1; this.pc = 0;
     this.lev.slowK = Math.exp(-1 / (0.15 * this.fs));
   }
   message(m) {
@@ -1200,9 +1216,14 @@ class LevelHost {
     if (m.hold !== undefined) this.lev.hold = m.hold;
     if (m.dynMax !== undefined) this.dynMax = m.dynMax;
     if (m.duck !== undefined) this.duckT = m.duck;
+    if (m.popVol !== undefined) this.popVol = m.popVol;
+    if (m.base !== undefined) this.base = m.base;
   }
-  process(aL, aR, oL, oR, n) {
-    const lev = this.lev, w = this.width;
+  /* pc (optional): the pop marker from the engine. Pop volume (addition): while a pop sounds the output is multiplied by popVol,
+     otherwise by 1; base lowers everything by the same factor when a louder pop would not fit under the output limit, so the
+     pop keeps its place and the exhaust steps back instead. With popVol 1 and base 1 nothing changes. */
+  process(aL, aR, oL, oR, n, pc) {
+    const lev = this.lev, w = this.width, pv1 = this.popVol - 1, base = this.base;
     for (let i = 0; i < n; i++) {
       const a = aL[i], b = aR ? aR[i] : 0;
       const g = lev.f(a + b);
@@ -1212,7 +1233,12 @@ class LevelHost {
       // duck: while the starter turns the engine, or it runs down with the ignition off, there is almost no real signal and the
       // leveler would lift the rounding of the calculation up to listening level; the page turns the output down for that time
       this.duck += (this.duckT - this.duck) * 0.0004;
-      const k = (this.on ? g : 1e-5) * this.dyn * this.duck * 0.58 * this.level / (32768 * (1 + w));
+      let k = (this.on ? g : 1e-5) * this.dyn * this.duck * 0.58 * this.level / (32768 * (1 + w));
+      if (pv1 !== 0 || base !== 1) {
+        const c = pc ? pc[i] : 0;
+        this.pc += (c - this.pc) * (c > this.pc ? 0.2 : 1);
+        k *= base * (1 + pv1 * this.pc);
+      }
       let l = k * (a * (1 + w) + b * (1 - w)), r = k * (a * (1 - w) + b * (1 + w));
       const al = l < 0 ? -l : l, ar = r < 0 ? -r : r;
       if (al > 0.8) { l = (l < 0 ? -1 : 1) * (0.8 + 0.2 * Math.tanh((al - 0.8) / 0.2)); this.over++; }
@@ -1258,13 +1284,14 @@ const MAP_UI = [
   ['팝콘 튜닝', '타다다닥. 촘촘하게 이어짐', '#ff9a3c'],
   ['대포 팝콘', '빵! 빠 빵! 크게 몇 발', '#ff5252']
 ];
-const state = { exhaust: 'borla', pop: 1, popTrim: 100, vol: 70, cut: false, mode: 1, lump: 60, real: false, tab: 'set', win: { winEcu: {}, winSet: {} } };
+const state = { exhaust: 'borla', pop: 1, popTrim: 100, popVol: 100, vol: 70, cut: false, mode: 1, lump: 60, real: false, tab: 'set', win: { winEcu: {}, winSet: {} } };
 try { const s = JSON.parse(localStorage.getItem('coyote-v2') || 'null'); if (s) Object.assign(state, s); } catch (e) {}
 try { const d = window.claude && window.claude.hot && window.claude.hot.data; if (d && d.exhaust) Object.assign(state, d); } catch (e) {}
 if (!EXH[state.exhaust]) state.exhaust = 'borla';
 if (!(state.pop >= 0 && state.pop <= 3)) state.pop = 1;
 if (!(state.lump >= 0 && state.lump <= 100)) state.lump = 60;
 if (!(state.popTrim >= 50 && state.popTrim <= 200)) state.popTrim = 100;
+if (!(state.popVol >= 25 && state.popVol <= 300)) state.popVol = 100;
 state.real = !!state.real; delete state.borlaOld;
 if (!state.win || !state.win.winEcu || !state.win.winSet) state.win = { winEcu: {}, winSet: {} };
 if (!['set', 'ecu', 'none'].includes(state.tab)) state.tab = 'set';
@@ -1277,11 +1304,17 @@ let tele = { rpm: 0, tq: 0, map: 101325, thr: 0.006, cpu: 0, ign: false, lim: fa
 let snap = null;
 const popEvents = [];
 function post(m) { if (!ctx) return; if (useWorklet) engNode.port.postMessage(m); else host.message(m); }
+let popBase = 1;
 function postLevel() {
   if (!ctx) return;
   // the volume is applied here, before the output stage's soft limit, so a loud pop can never overdrive the output
   const pr = EXH[state.exhaust], on = state.pop > 0;
-  const m = { level: pr.level * volGain(), ref: pr.ref, hold: on ? 0.3 : 0, dynMax: on ? 1.7 : 1, duck: quiet ? 0.12 : 1 };
+  const level = pr.level * volGain(), pv = state.popVol / 100;
+  // pop volume: below 100% the pops alone get quieter. Above 100% they get louder while there is room under the output limit
+  // (room = how far a full-size pop at 100% stays below it); past that the exhaust steps back instead, so the ratio still holds
+  const room = Math.max(1, 0.8 / (level * 1.7 + 1e-9)), base = pv > 1 ? Math.min(1, room / pv) : 1;
+  popBase = base;
+  const m = { level, ref: pr.ref, hold: on ? 0.3 : 0, dynMax: on ? 1.7 : 1, duck: quiet ? 0.12 : 1, popVol: pv, base };
   if (useWorklet) lvlNode.port.postMessage(m); else lvlHost.message(m);
 }
 const irCache = {};
@@ -1308,13 +1341,13 @@ const WORKLET_GLUE = `
 class EngineProc extends AudioWorkletProcessor {
   constructor(o) { super(); const p = o.processorOptions; this.h = new EngineHost(sampleRate, p.engine, p.synth); this.n = 0;
     this.port.onmessage = e => this.h.message(e.data); }
-  process(i, o) { const c = o[0]; this.h.render(c[0], c[1], c[0].length); this.n += c[0].length;
+  process(i, o) { const c = o[0]; this.h.render(c[0], c[1], c[0].length, c[2]); this.n += c[0].length;
     if (this.n >= sampleRate / 30) { this.n = 0; const t = this.h.telemetry(); this.port.postMessage(t, t.snap ? [t.snap.buffer] : []); } return true; }
 }
 class LevelProc extends AudioWorkletProcessor {
   constructor() { super(); this.h = new LevelHost(sampleRate); this.n = 0; this.z = new Float32Array(128); this.port.onmessage = e => this.h.message(e.data); }
   process(i, o) { const a = i[0], c = o[0]; if (!a || !a.length) return true; const z = this.z;
-    this.h.process(a[0], a[1] || z, c[0], c[1] || c[0], c[0].length);
+    this.h.process(a[0], a[1] || z, c[0], c[1] || c[0], c[0].length, a[2]);
     this.n += c[0].length; if (this.n >= sampleRate / 20) { this.n = 0; this.port.postMessage(this.h.telemetry()); } return true; }
 }
 registerProcessor('engine-proc', EngineProc); registerProcessor('level-proc', LevelProc);`;
@@ -1325,23 +1358,24 @@ async function initAudio() {
   try {
     const url = URL.createObjectURL(new Blob([coreSrc + WORKLET_GLUE], { type: 'application/javascript' }));
     await ctx.audioWorklet.addModule(url);
-    engNode = new AudioWorkletNode(ctx, 'engine-proc', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { engine: {}, synth: {} } });
-    lvlNode = new AudioWorkletNode(ctx, 'level-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'discrete' });
+    engNode = new AudioWorkletNode(ctx, 'engine-proc', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [3], processorOptions: { engine: {}, synth: {} } });
+    lvlNode = new AudioWorkletNode(ctx, 'level-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 3, channelCountMode: 'explicit', channelInterpretation: 'discrete' });
     engNode.port.onmessage = e => onTele(e.data);
     lvlNode.port.onmessage = e => { lvlTele = e.data; };
     useWorklet = true;
   } catch (err) {
     // no worklet here (for example a page opened straight from a file): run the same code on the main thread
     host = new EngineHost(ctx.sampleRate, {}, {}); lvlHost = new LevelHost(ctx.sampleRate);
-    engNode = ctx.createScriptProcessor(2048, 0, 2);
+    engNode = ctx.createScriptProcessor(2048, 0, 3);
     let acc = 0;
-    engNode.onaudioprocess = e => { const b = e.outputBuffer; host.render(b.getChannelData(0), b.getChannelData(1), b.length); acc += b.length; if (acc >= ctx.sampleRate / 30) { acc = 0; onTele(host.telemetry()); } };
-    lvlNode = ctx.createScriptProcessor(2048, 2, 2);
-    lvlNode.onaudioprocess = e => { const i = e.inputBuffer, o = e.outputBuffer; lvlHost.process(i.getChannelData(0), i.getChannelData(1), o.getChannelData(0), o.getChannelData(1), o.length); lvlTele = lvlHost.telemetry(); };
+    engNode.onaudioprocess = e => { const b = e.outputBuffer; host.render(b.getChannelData(0), b.getChannelData(1), b.length, b.getChannelData(2)); acc += b.length; if (acc >= ctx.sampleRate / 30) { acc = 0; onTele(host.telemetry()); } };
+    lvlNode = ctx.createScriptProcessor(2048, 3, 2); lvlNode.channelInterpretation = 'discrete';
+    lvlNode.onaudioprocess = e => { const i = e.inputBuffer, o = e.outputBuffer; lvlHost.process(i.getChannelData(0), i.getChannelData(1), o.getChannelData(0), o.getChannelData(1), o.length, i.getChannelData(2)); lvlTele = lvlHost.telemetry(); };
     useWorklet = false;
   }
-  const split = ctx.createChannelSplitter(2), merge = ctx.createChannelMerger(2);
-  engNode.connect(split);
+  // third channel: the pop marker, which goes round the pipe responses straight to the output stage
+  const split = ctx.createChannelSplitter(3), merge = ctx.createChannelMerger(3);
+  engNode.connect(split); split.connect(merge, 2, 2);
   for (let i = 0; i < 2; i++) { const c = ctx.createConvolver(); c.normalize = false; split.connect(c, i); c.connect(merge, 0, i); convs.push(c); }
   merge.connect(lvlNode);
   master = ctx.createGain(); master.gain.value = 1;
@@ -1641,7 +1675,14 @@ window.addEventListener('keyup', e => { if (e.code === 'Space') { e.preventDefau
 window.addEventListener('blur', up);
 $('thr').oninput = setThrottle;
 $('vol').value = state.vol;
-$('vol').oninput = () => { state.vol = +$('vol').value; postLevel(); save(); };
+$('vol').oninput = () => { state.vol = +$('vol').value; postLevel(); showPopVol(); save(); };
+function showPopVol() {
+  $('popVolV').textContent = state.popVol + '%';
+  $('popVolNote').textContent = state.popVol <= 100 || popBase > 0.995 ? '팝콘이 터지는 순간의 소리 크기입니다.'
+    : '출력 한계 때문에 팝콘을 더 키우는 대신 배기음을 ' + Math.round((1 - popBase) * 100) + '% 낮춰 비율을 맞췄습니다. 전체가 작게 들리면 차 볼륨을 올리세요.';
+}
+$('popVol').value = state.popVol;
+$('popVol').oninput = () => { state.popVol = +$('popVol').value; postLevel(); showPopVol(); save(); };
 $('popTrim').value = state.popTrim;
 $('popTrim').oninput = () => { state.popTrim = +$('popTrim').value; $('popTrimV').textContent = state.popTrim + '%'; post({ t: 'popAir', v: state.popTrim / 100 }); save(); };
 $('popTrimV').textContent = state.popTrim + '%';
