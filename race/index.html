@@ -53,6 +53,7 @@ button:focus-visible{outline:3px solid #1c7ff0;outline-offset:3px}
 .card{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;text-align:center;padding:calc(9vh + env(safe-area-inset-top)) 22px calc(5vh + env(safe-area-inset-bottom));pointer-events:none;--f:"Nanum Pen Script","Apple SD Gothic Neo",cursive;--ink:#2b2b31;--sh:0 0 8px #fbf8f0,0 0 8px #fbf8f0;color:var(--ink);font-family:var(--f);text-shadow:var(--sh)}
 #title,#over{background:linear-gradient(#f8f5ea 0,#f8f5eae8 27%,#f8f5ea00 42%,#f8f5ea00 78%,#f8f5eae0 90%)}#over{background:linear-gradient(#f8f5ea 0,#f8f5eaf0 40%,#f8f5ea00 54%,#f8f5ea00 78%,#f8f5eae0 90%)}.card>*{pointer-events:auto}.card p{margin:.35em 0;font-size:25px;line-height:1.2;max-width:22em;word-break:keep-all}
 h1{font-weight:400;font-size:clamp(70px,21vw,132px);line-height:.9;margin:0;transform:rotate(-3deg);white-space:nowrap}
+#logo{transform:none;font-size:0;width:min(94vw,540px)}#logo svg{display:block;width:100%;height:auto;filter:drop-shadow(0 0 5px #fbf8f0) drop-shadow(0 0 5px #fbf8f0)}
 .big{margin-top:auto;min-width:210px;padding:12px 34px 14px;font-size:40px;background:var(--paper);border:3px solid var(--ink);border-radius:255px 18px 225px 18px/18px 225px 18px 255px;text-shadow:none}
 .big:active{transform:translateY(2px)}
 #odist{font-size:clamp(68px,20vw,120px);line-height:1;margin-top:.1em}
@@ -65,7 +66,7 @@ h1{font-weight:400;font-size:clamp(70px,21vw,132px);line-height:.9;margin:0;tran
 #count{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;font:120px "Black Han Sans",sans-serif;color:#fff;text-shadow:0 0 30px #06122ecc}
 #paused{background:#fbf8f0d9;justify-content:center}#paused .big{margin-top:20px}
 #fail{position:fixed;inset:0;display:grid;place-items:center;background:var(--paper);font-size:26px;padding:30px;text-align:center}
-@media(max-height:480px){.card{padding-top:3vh}h1{font-size:72px}.card p{font-size:20px;margin:.15em 0}.big{font-size:28px;padding:6px 28px}#odist{font-size:60px}#banner{inset:20% 0 auto}.row{margin-top:8px}#pickrow{margin-top:6px}#pickrow button{height:46px}}
+@media(max-height:480px){.card{padding-top:3vh}#logo{width:min(60vw,360px)}h1{font-size:72px}.card p{font-size:20px;margin:.15em 0}.big{font-size:28px;padding:6px 28px}#odist{font-size:60px}#banner{inset:20% 0 auto}.row{margin-top:8px}#pickrow{margin-top:6px}#pickrow button{height:46px}}
 @media(prefers-reduced-motion:reduce){#banner.go{animation-timing-function:linear}}
 </style>
 </head>
@@ -81,7 +82,7 @@ h1{font-weight:400;font-size:clamp(70px,21vw,132px);line-height:.9;margin:0;tran
   <div id="ev"><span id="nx"></span><div id="track"></div></div>
 </div>
 <section class="card" id="title">
-  <h1 lang="en">ZERO LINE</h1>
+  <h1 id="logo"><svg viewBox="0 0 1124 166" role="img" aria-label="ZERO LINE"><defs><linearGradient id="zl"><stop stop-color="#ff2d17" stop-opacity="0"/><stop offset=".07" stop-color="#ff2d17"/><stop offset=".93" stop-color="#ff2d17"/><stop offset="1" stop-color="#ff2d17" stop-opacity="0"/></linearGradient><clipPath id="zu"><path d="M0 0H1200V80H0Z"/></clipPath><clipPath id="zd"><path d="M0 93H1200V166H0Z"/></clipPath><path id="zp" d="M86,8L204,8L198.4,43L117.2,123L185.6,123L180,158L62,158L67.6,123L148.8,43L80.4,43ZM217,8L335,8L320.4,40.5L244.8,40.5L240.6,66.8L311.4,66.8L296.8,99.2L235.4,99.2L231.2,125.5L316.2,125.5L301.6,158L193,158ZM348,8L442.4,8L462,33L454.8,78L431.1,100.5L444.4,158L406.6,158L396.1,105.5L365.4,105.5L357,158L324,158ZM375.8,40.5L427.8,40.5L422.6,73L370.6,73ZM502.6,8L573.4,8L593,33L577,133L549.4,158L478.6,158L459,133L475,33ZM506.6,41.8L558.6,41.8L545.4,124.3L493.4,124.3ZM645,8L678,8L659.2,125.5L744.2,125.5L729.6,158L621,158ZM776,8L810,8L786,158L752,158ZM823,8L858.4,8L894.8,90.5L908,8L941,8L917,158L881.6,158L845.2,75.5L832,158L799,158ZM954,8L1072,8L1057.4,40.5L981.8,40.5L977.6,66.8L1048.4,66.8L1033.8,99.2L972.4,99.2L968.2,125.5L1053.2,125.5L1038.6,158L930,158Z" fill-rule="evenodd"/></defs><g fill="#17181f"><use href="#zp" clip-path="url(#zu)"/><g clip-path="url(#zd)"><use href="#zp" x="-9"/></g></g><path d="M0 83.5H1124v6H0Z" fill="url(#zl)"/></svg></h1>
   <p id="tbest">빨라질수록 세상이 그려집니다</p>
   <div class="row" id="modes" role="group" aria-label="게임 모드"><button id="m0" aria-pressed="true">그래픽 진화</button><button id="m1" aria-pressed="false">한 장면</button></div>
   <div id="pickrow" hidden><button id="prev" aria-label="이전 장면">◀</button><span id="pname" aria-live="polite"></span><button id="next" aria-label="다음 장면">▶</button></div>
