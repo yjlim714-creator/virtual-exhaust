@@ -36,6 +36,8 @@ button{cursor:pointer;touch-action:manipulation}
 #menu button:hover,#panel button:hover{background:var(--plum2)}
 #start{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:14px;padding:max(6vh,24px) max(6vw,20px);background:linear-gradient(0deg,rgb(38 21 43/.94),rgb(38 21 43/.55) 45%,transparent 75%)}
 #pause{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgb(38 21 43/.72)}
+#resume,#toMenu{min-width:190px}#toMenu{border:1px solid rgb(255 243 226/.45);border-radius:12px;background:rgb(38 21 43/.82);color:#fff3e2;min-height:52px;font-size:17px;font-weight:700}
+@media(max-width:460px){#menu{gap:5px!important}#menu button{padding:0 9px}}
 #pause h2{margin:0;font-size:clamp(34px,6vw,56px);font-weight:400}
 #pause p{margin:0;color:var(--soft)}
 #start h1{margin:0;font-size:clamp(36px,7.4vw,68px);font-weight:400}
@@ -81,7 +83,7 @@ body.touch #combo{top:24%}
   <div id="wheel">핸들<i></i></div>
   <button class="ped" id="tKick" type="button">클러치</button><button class="ped" id="tHand" type="button">핸드</button><button class="ped" id="tBrk" type="button">브레이크</button><button class="ped" id="tGas" type="button">가속</button>
 </div>
-<div id="menu"><button id="bCam" type="button">시점</button><button id="bReset" type="button">복귀</button><button id="bSet" type="button" aria-expanded="false" aria-controls="panel">설정</button></div>
+<div id="menu"><button id="bPause" type="button">정지</button><button id="bCam" type="button">시점</button><button id="bReset" type="button">복귀</button><button id="bSet" type="button" aria-expanded="false" aria-controls="panel">설정</button></div>
 <section id="panel" aria-label="설정" hidden>
   <label for="oCar">차<select id="oCar"><option value="v12">하늬 V12 (주황 · 700마력)</option><option value="v8">머슬카 V8 (노랑)</option><option value="bus">골목대장 버스 (1,600마력)</option></select></label>
   <label for="oFeel">조작감<select id="oFeel"><option value="sim">새 물리 (네 바퀴 계산)</option><option value="classic">첫 버전</option></select></label>
@@ -97,7 +99,8 @@ body.touch #combo{top:24%}
 <section id="pause" role="dialog" aria-label="일시 정지" hidden>
   <h2 class="big">일시 정지</h2>
   <button id="resume" type="button">계속하기</button>
-  <p>Esc를 다시 눌러도 이어서 달립니다</p>
+  <button id="toMenu" type="button">메뉴로</button>
+  <p>메뉴에서 차와 장소를 다시 고를 수 있습니다</p>
 </section>
 <section id="start">
   <h1 class="big">V8 드리프트</h1>
@@ -1143,11 +1146,13 @@ function size(){ const w=innerWidth,h=innerHeight, pr=Math.min(devicePixelRatio|
 /* ---------- 설정판 ---------- */
 const RNG={oAssist:'assist',oPower:'power',oRear:'rear',oVol:'vol'}, SEL={oCar:'car',oFeel:'feel',oMap:'map',oEng:'eng',oGear:'gear'};
 function show(){ for(const i in RNG){ $(i).value=O[RNG[i]]; $(i).parentNode.querySelector('output').textContent=O[RNG[i]]+'%'; } for(const i in SEL) $(i).value=O[SEL[i]]; }
-const vol=()=>{ if(A) A.master.gain.setTargetAtTime(document.hidden||paused?0:O.vol/100,A.ctx.currentTime,.05); };
+const vol=()=>{ if(A) A.master.gain.setTargetAtTime(document.hidden||paused||demo?0:O.vol/100,A.ctx.currentTime,.05); };
 for(const i in RNG){ $(i).addEventListener('input',e=>{ O[RNG[i]]=+e.target.value; show(); vol(); save(); }); $(i).addEventListener('pointerup',e=>e.target.blur()); }
 for(const i in SEL) $(i).addEventListener('change',e=>{ if(i==='oMap') bank(); O[SEL[i]]=e.target.value; save(); if(i==='oMap') restart(); if(i==='oEng') setEngine(); if(i==='oCar'){ bank(); useCar(); dial(); setEngine(); place(); } if(i==='oFeel'){ bank(); place(); } e.target.blur(); });
 $('bDef').onclick=()=>{ bank(); const m=O.map; O={...DEF}; useCar(); dial(); show(); vol(); setEngine(); save(); if(m!==O.map) restart(); };
-$('resume').onclick=()=>setPause(false);
+$('resume').onclick=()=>setPause(false); $('bPause').onclick=()=>setPause(!paused);
+/* 메뉴로: 달리던 점수를 저장하고 시작 화면으로 돌아간다 */
+$('toMenu').onclick=()=>{ bank(); save(); setPause(false); demo=true; vol(); for(const k in K) K[k]=0; Object.assign(touch,{s:0,g:0,b:0,h:0,k:0}); $('hud').hidden=true; $('touch').hidden=true; $('menu').hidden=true; $('menu').style.display='none'; $('start').hidden=false; marks(); restart(); go.disabled=false; go.focus({preventScroll:true}); };
 $('bSet').onclick=e=>{ const p=$('panel'); p.hidden=!p.hidden; e.currentTarget.setAttribute('aria-expanded',String(!p.hidden)); e.currentTarget.blur(); };
 $('bCam').onclick=e=>{ nextView(); e.currentTarget.blur(); }; $('bReset').onclick=e=>{ reset(); e.currentTarget.blur(); };
 addEventListener('visibilitychange',vol);
@@ -1156,7 +1161,7 @@ $('menu').hidden=true; $('menu').style.display='none';
 const picks=[]; for(const [box,id] of [['pCar','oCar'],['pMap','oMap']]) for(const op of $(id).options){ const b=document.createElement('button'); b.type='button'; b.textContent=op.text.replace(/ \(.*/,''); b.onclick=()=>{ $(id).value=op.value; $(id).dispatchEvent(new Event('change')); }; $(box).append(b); picks.push([b,id,op.value]); }
 const marks=()=>picks.forEach(([b,id,v])=>b.setAttribute('aria-pressed',$(id).value===v)); marks(); for(const id of ['oCar','oMap']) $(id).addEventListener('change',marks); $('bDef').addEventListener('click',marks);
 const go=$('go'); go.disabled=false; go.textContent='시동 걸고 출발'; if(coarse) $('keys').hidden=true, $('keys').style.display='none';
-go.onclick=async()=>{ go.disabled=true; demo=false; $('start').hidden=true; $('hud').hidden=false; $('menu').style.display=''; $('menu').hidden=false; if(coarse) showTouch(); restart(); go.blur(); try{ await buildAudio(); await A.ctx.resume(); vol(); }catch(e){ A=null; } };
+go.onclick=async()=>{ go.disabled=true; demo=false; $('start').hidden=true; $('hud').hidden=false; $('menu').style.display=''; $('menu').hidden=false; if(coarse) showTouch(); restart(); go.blur(); try{ if(!A) await buildAudio(); setEngine(); await A.ctx.resume(); vol(); }catch(e){ A=null; } };
 show(); restart(); requestAnimationFrame(t=>{ last=t; frame(t); });
 /* 점검용 */
 window.__drift={O,SIM,get car(){return car},get gy(){return gy},set gy(v){gy=v},scene,cam,gl:R,setTheme,get lapOn(){return lapOn},get LAPS(){return LAPS},get city(){return CITY},get c(){return c},get demo(){return demo},get paused(){return paused},get lapT(){return lapT},TR,U,get score(){return score},get combo(){return combo},K,A:()=>A,update,draw,pilot,setView:v=>view=v};
